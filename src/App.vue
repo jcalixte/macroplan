@@ -599,7 +599,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           @focusin="holdUndo"
           @focusout="releaseUndo"
         >
-          <div class="min-w-0">
+          <div class="w-full min-w-0">
             <p class="truncate">Archived “{{ undoToast.name }}”</p>
             <p v-if="undoToast.evicted" class="truncate text-xs text-ink-muted">
               “{{ undoToast.evicted }}” left the Archive for good.
