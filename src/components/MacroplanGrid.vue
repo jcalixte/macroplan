@@ -675,11 +675,13 @@ const bandStyle = computed(() => ({
      Area's row would grow to the label's full length. The floor is the label's
      longest word (--area-ch, set inline; Fira Code is monospace, so 1ch per
      letter plus its tracking), so it wraps between words, never inside one.
-     An unlabelled band has no floor and leaves its rows alone. */
+     One spare character absorbs sub-pixel rounding and the bold weight's
+     overhang, which otherwise clip the last letter. An unlabelled band has no
+     floor and leaves its rows alone. */
   contain: size;
   font-size: 0.6875rem;
   letter-spacing: 0.03em;
-  min-height: calc(var(--area-ch, 0) * (1ch + 0.03em) + 0.75rem);
+  min-height: calc((var(--area-ch, 0) + 1) * (1ch + 0.03em) + 0.75rem);
   padding-block: 0.375rem;
   background: var(--color-base-200);
   border-right: 1px solid var(--color-base-300);
