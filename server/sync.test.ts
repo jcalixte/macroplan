@@ -140,9 +140,10 @@ interface AwarenessChange {
 
 function refusal(client: Client): Promise<number | undefined> {
   return new Promise((resolve) => {
-    client.ws.on("unexpected-response", (_request, response) => {
+    client.ws.on("error", () => {})
+    client.ws.on("unexpected-response", (request, response) => {
       resolve(response.statusCode)
-      client.ws.terminate()
+      request.destroy()
     })
     client.ws.on("open", () => resolve(undefined))
   })

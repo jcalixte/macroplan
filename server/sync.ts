@@ -197,6 +197,7 @@ export function attachSync(
       return
     }
     if (!sameOrigin(request)) {
+      socket.on("error", () => {})
       socket.once("finish", () => socket.destroy())
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
       return
