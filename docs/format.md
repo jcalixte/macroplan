@@ -246,7 +246,8 @@ A Step carries:
   that Feature, naming the Step itself, or forming a cycle is rejected.
 - **Name scopes.** Feature names are unique across the plan. Step names are
   unique within their Feature, at any depth, and may repeat across Features:
-  both "Payments" and "Search" can have a Step named "Design". A Step is
+  both "Payments" and "Search" can have a Step named "Design". A Step may also
+  share its name with a Feature. A Step is
   identified by its Feature and its name, written `Payments › Design`
   (U+203A) in messages and in the app.
 - **Siblings form a chain, in file order**: each starts the week after the one

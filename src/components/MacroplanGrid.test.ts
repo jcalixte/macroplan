@@ -211,6 +211,32 @@ describe("MacroplanGrid — nested Features (F10, F11)", () => {
     expect(w.find(".childcount").text()).toBe("(2)")
   })
 
+  it("labels a fold toggle by the Step's id, not its bare name", () => {
+    const src =
+      `[[feature]]\nname = "Payments"\n` +
+      `[[step]]\nname = "Design"\nfeature = "Payments"\n` +
+      `[[step]]\nname = "Mock"\nfeature = "Payments"\nparent = "Design"\nstart = 2026-06-01\nweeks = 1\n`
+    const w = mount(MacroplanGrid, {
+      props: {
+        plan: buildPlan(parseMacroplan(src), "2026-06-17"),
+        expanded: new Set(["Payments"]),
+      },
+    })
+    const labels = w.findAll(".disclosure").map((b) => b.attributes("aria-label"))
+    expect(labels).toContain("Unfold Payments › Design")
+  })
+
+  it("words the out-of-order warning in terms of Steps", () => {
+    const src =
+      `[[feature]]\nname = "P"\n` +
+      `[[step]]\nname = "One"\nfeature = "P"\nstart = 2026-06-01\nweeks = 1\n` +
+      `[[step]]\nname = "Two"\nfeature = "P"\nweeks = 1\ndelivered = 2026-06-02\n`
+    const w = mount(MacroplanGrid, {
+      props: { plan: buildPlan(parseMacroplan(src), "2026-06-17"), expanded: new Set(["P"]) },
+    })
+    expect(w.html()).toContain("Delivered before an earlier Step in its chain")
+  })
+
   it("keeps two Features' same-named Steps apart, folding only the Feature toggled", () => {
     const src =
       `[[feature]]\nname = "Payments"\n[[feature]]\nname = "Auth"\n` +

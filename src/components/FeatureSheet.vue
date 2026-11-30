@@ -158,7 +158,7 @@ function onDialogClick(e: MouseEvent) {
         </li>
         <li v-if="row.outOfOrder">
           <span class="text-ink-warning" aria-hidden="true">⚠</span> Delivered before an earlier
-          Feature in its chain
+          Step in its chain
         </li>
       </ul>
     </div>

@@ -316,7 +316,7 @@ const bandStyle = computed(() => ({
             type="button"
             class="disclosure"
             :aria-expanded="expanded.has(row.id)"
-            :aria-label="`${expanded.has(row.id) ? 'Fold' : 'Unfold'} ${row.name}`"
+            :aria-label="`${expanded.has(row.id) ? 'Fold' : 'Unfold'} ${row.id}`"
             @click="emit('toggle', row.id)"
           >
             <span class="chevron" aria-hidden="true">▸</span>
@@ -342,7 +342,7 @@ const bandStyle = computed(() => ({
           <span
             v-if="row.outOfOrder"
             class="out-of-order text-ink-warning"
-            title="Delivered before an earlier Feature in its chain"
+            title="Delivered before an earlier Step in its chain"
             >⚠</span
           >
         </div>

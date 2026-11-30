@@ -34,6 +34,14 @@ describe("completion context", () => {
     ])
   })
 
+  it("describes start and original for a Feature in Step terms", () => {
+    const [source, caret] = atCaret("[[feature]]\n|")
+    const items = getCompletions(source, caret)?.items ?? []
+    const detail = (l: string) => items.find((i) => i.label === l)?.detail
+    expect(detail("start")).toBe("date — required unless it has Steps")
+    expect(detail("original")).toBe("Original Estimate — date")
+  })
+
   it("offers milestone keys inside a [[milestone]] block, no headers on the first line", () => {
     expect(labelsAt("[[milestone]]\n|")).toEqual(["name", "week", "requires"])
   })

@@ -34,9 +34,9 @@ const FEATURE_KEYS: Completion[] = [
   {
     label: "start",
     insert: "start = ",
-    detail: "date — a chain's first Feature, or one to unlink",
+    detail: "date — required unless it has Steps",
   },
-  { label: "original", insert: "original = ", detail: "Original Estimate — date, top-level" },
+  { label: "original", insert: "original = ", detail: "Original Estimate — date" },
   { label: "reestimates", insert: "reestimates = ", detail: "list of dates" },
   { label: "delivered", insert: "delivered = ", detail: "date" },
   { label: "status", insert: "status = ", detail: "on-track | at-risk | off-track" },
@@ -292,7 +292,6 @@ function blockRegion(source: string, lineStart: number, block: Block): string {
   return source.slice(start, end)
 }
 
-/** Names declared in `[[feature]]` blocks — the valid targets for `requires`. */
 /** Areas already used in the plan. Case-insensitively deduplicated, keeping the
  *  first spelling — the same rule the renderer labels a band by. */
 function areaNames(source: string): string[] {
@@ -320,6 +319,7 @@ function stepNames(source: string, feature: string | undefined): string[] {
   return names
 }
 
+/** Names declared in `[[feature]]` blocks — the valid targets for `requires`. */
 function featureNames(source: string): string[] {
   const re = /^[ \t]*\[\[(feature|step|milestone|break)\]\]|^[ \t]*name\s*=\s*"([^"]*)"/gm
   const names = new Set<string>()
