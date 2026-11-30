@@ -890,13 +890,15 @@ const bandStyle = computed(() => ({
 .bar.dashed {
   background: repeating-linear-gradient(to right, currentColor 0 4px, transparent 4px 7px);
 }
+/* Fixed height, not a share of the cell: a tall Area stretches its rows, and
+   the tick must stay in scale with the line and glyphs beside it. */
 .riser {
   position: absolute;
   left: 50%;
-  top: 28%;
-  bottom: 28%;
+  top: 50%;
+  height: 0.875rem;
   width: 2px;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   background: currentColor;
   opacity: 0.55;
 }
