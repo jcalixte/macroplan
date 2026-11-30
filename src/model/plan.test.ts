@@ -1,10 +1,15 @@
 import { describe, it, expect } from "vitest"
 import exampleToml from "../../docs/macroplan.example.toml?raw"
-import { parseMacroplan, PlanParseError } from "./parse"
+import { parseMacroplan as parseCurrent, PlanParseError } from "./parse"
 import { buildPlan, tallyPlan } from "./plan"
 import { mondayOf, weekRange } from "./week"
 import type { FeatureRow } from "./types"
 import { SAMPLE_PLAN } from "../data/sample"
+
+// Nested [[feature]] blocks are the legacy (v2/v3) spelling of Steps: these
+// fixtures read as v3 unless they pin a version themselves.
+const parseMacroplan = (source: string) =>
+  parseCurrent(/^macroplan_version/m.test(source) ? source : `macroplan_version = 3\n${source}`)
 
 const TODAY = "2026-06-17" // a Wednesday → week of Mon 2026-06-15
 
@@ -195,7 +200,7 @@ describe("format version (macroplan_version)", () => {
   })
 
   it("rejects a future/unsupported version rather than mis-rendering it", () => {
-    expect(() => parseMacroplan(`macroplan_version = 4\n${feature}`)).toThrow(/unsupported/)
+    expect(() => parseMacroplan(`macroplan_version = 5\n${feature}`)).toThrow(/unsupported/)
   })
 
   it("rejects a non-integer version", () => {

@@ -13,11 +13,14 @@ export type StatusLevel = "on-track" | "at-risk" | "off-track"
 //                    and a later leaf may carry one to unlink from its predecessor
 //   parent         → no dates at all — they are derived from its children
 export interface RawFeature {
+  /** A Feature's id is its name; a Step's is `Feature › Step` (see `stepId`). */
+  id: string
+  kind: "feature" | "step"
   name: string
   start?: string // yyyy-mm-dd
   original?: string // yyyy-mm-dd — the Original Estimate
   reestimates: string[] // yyyy-mm-dd[]
-  parent?: string // name of the parent Feature; absent → top-level
+  parent?: string // id of the parent (a Feature or a Step); absent → top-level
   weeks?: number // a child's planned Duration, in Weeks (≥ 1)
   reestimateWeeks: number[] // a child's re-estimated Durations, each longer than the last
   delivered?: string // yyyy-mm-dd
@@ -31,7 +34,7 @@ export interface RawFeature {
 export interface RawMilestone {
   name: string
   week: string // yyyy-mm-dd
-  requires: string[] // Feature names
+  requires: string[] // Feature ids (= names); in v2/v3 a nested item's id
 }
 
 /** A run of Weeks the whole team is off (holidays, shutdown, offsite). Drawn
@@ -67,6 +70,8 @@ export interface Marker {
 }
 
 export interface FeatureRow {
+  id: string // the Feature's name, or `Feature › Step` for a Step
+  kind: "feature" | "step"
   name: string
   startWeek: WeekId
   barEndWeek: WeekId
@@ -80,7 +85,7 @@ export interface FeatureRow {
   slipCount: number // number of Re-estimates
   area?: string // as authored on the top-level Feature — children inherit their root's
   depth: number // 0 for a top-level Feature, 1 for its children, …
-  parent?: string // the parent Feature's name; absent → top-level
+  parent?: string // the parent's id; absent → top-level
   childCount: number // > 0 makes this a parent row, foldable in the grid
   /** The Forecast, when it lands after the latest estimate: the bar runs
    *  dashed from `committedEndWeek` (exclusive) to here (inclusive). */
@@ -95,7 +100,7 @@ export interface FeatureRow {
 /** A slip nobody has recorded yet: the Forecast past the latest estimate. */
 export interface Slip {
   weeks: number // Forecast minus the latest estimate
-  /** The Feature this slip comes from, when the chain pushed it here. Absent →
+  /** The id of the Feature or Step this slip comes from, when the chain pushed it here. Absent →
    *  the slip is this Feature's own: it is overdue, and is itself a cause. */
   pushedBy?: string
 }

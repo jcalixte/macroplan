@@ -1,7 +1,12 @@
 import { describe, it, expect } from "vitest"
-import { parseMacroplan, PlanParseError } from "./parse"
+import { parseMacroplan as parseCurrent, PlanParseError } from "./parse"
 import { buildPlan, troubleBelow, visibleRows } from "./plan"
 import type { FeatureRow, Plan } from "./types"
+
+// Nested [[feature]] blocks are the legacy (v2/v3) spelling of Steps: these
+// fixtures read as v3 unless they pin a version themselves.
+const parseMacroplan = (source: string) =>
+  parseCurrent(/^macroplan_version/m.test(source) ? source : `macroplan_version = 3\n${source}`)
 
 const TODAY = "2026-06-17" // week of Mon 2026-06-15
 
@@ -243,7 +248,7 @@ describe("troubleBelow — a parent's descendants in trouble", () => {
   it("reports the worst Status and the count, at every ancestor", () => {
     const t = troubleBelow(tree(atRisk, offTrack).rows)
     expect(t.get("Checkout")).toEqual({ level: "off-track", count: 2 })
-    expect(t.get("Payments")).toEqual({ level: "off-track", count: 1 })
+    expect(t.get("Checkout › Payments")).toEqual({ level: "off-track", count: 1 })
   })
 
   it("leaves out a parent whose descendants are all fine, and every leaf", () => {
@@ -274,24 +279,36 @@ describe("a slip names its cause: the Feature it comes from", () => {
 
   it("every later Feature it pushes names it, however far down the chain", () => {
     const plan = build(chain())
-    expect(row(plan, "Integration").slip).toEqual({ weeks: 1, pushedBy: "Vendor contract" })
-    expect(row(plan, "Rollout").slip).toEqual({ weeks: 1, pushedBy: "Vendor contract" })
+    expect(row(plan, "Integration").slip).toEqual({
+      weeks: 1,
+      pushedBy: "Payments › Vendor contract",
+    })
+    expect(row(plan, "Rollout").slip).toEqual({ weeks: 1, pushedBy: "Payments › Vendor contract" })
   })
 
   it("a late Delivery is a cause too", () => {
     const plan = build(chain("delivered = 2026-06-15"))
     expect(row(plan, "Vendor contract").slip).toBeUndefined()
-    expect(row(plan, "Integration").slip).toEqual({ weeks: 1, pushedBy: "Vendor contract" })
+    expect(row(plan, "Integration").slip).toEqual({
+      weeks: 1,
+      pushedBy: "Payments › Vendor contract",
+    })
   })
 
   it("a recorded Re-estimate that pushes the chain is a cause", () => {
     const plan = onPlan(chain("reestimate_weeks = [3]"))
     expect(row(plan, "Vendor contract").slip).toBeUndefined() // its slip is recorded, not forecast
-    expect(row(plan, "Integration").slip).toEqual({ weeks: 1, pushedBy: "Vendor contract" })
+    expect(row(plan, "Integration").slip).toEqual({
+      weeks: 1,
+      pushedBy: "Payments › Vendor contract",
+    })
   })
 
   it("a parent's slip names the cause of its latest child", () => {
-    expect(row(build(chain()), "Payments").slip).toEqual({ weeks: 1, pushedBy: "Vendor contract" })
+    expect(row(build(chain()), "Payments").slip).toEqual({
+      weeks: 1,
+      pushedBy: "Payments › Vendor contract",
+    })
   })
 
   it("a re-estimated Feature that is now overdue owns that slip", () => {
@@ -302,7 +319,7 @@ describe("a slip names its cause: the Feature it comes from", () => {
     )
     expect(row(plan, "Integration").slip).toEqual({ weeks: 1 })
     // Rollout is 3 weeks late, but the nearest cause is the overdue Integration.
-    expect(row(plan, "Rollout").slip).toEqual({ weeks: 3, pushedBy: "Integration" })
+    expect(row(plan, "Rollout").slip).toEqual({ weeks: 3, pushedBy: "Payments › Integration" })
   })
 
   it("a chain on plan has no slip", () => {

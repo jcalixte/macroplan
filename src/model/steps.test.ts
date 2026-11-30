@@ -1,0 +1,191 @@
+import { describe, it, expect } from "vitest"
+import { parseMacroplan } from "./parse"
+import { buildPlan } from "./plan"
+import type { FeatureRow, Plan } from "./types"
+
+const TODAY = "2026-06-17" // week of Mon 2026-06-15
+
+const build = (source: string): Plan => buildPlan(parseMacroplan(source), TODAY)
+const onPlan = (source: string): Plan => buildPlan(parseMacroplan(source), "2026-06-01")
+const row = (plan: Plan, id: string): FeatureRow => {
+  const r = plan.rows.find((x) => x.id === id)
+  if (!r) throw new Error(`no row ${id}`)
+  return r
+}
+
+const feature = (name: string, extra = "") => `[[feature]]\nname = "${name}"\n${extra}\n`
+const step = (feature: string, name: string, extra = "") =>
+  `[[step]]\nfeature = "${feature}"\nname = "${name}"\n${extra}\n`
+const payments =
+  feature("Payments") +
+  step("Payments", "Design", "start = 2026-06-01\nweeks = 2") +
+  step("Payments", "Build", "weeks = 3")
+
+describe("[[step]] blocks", () => {
+  it("parses steps under a feature", () => {
+    const plan = onPlan(payments)
+    expect(plan.rows.map((r) => r.id)).toEqual([
+      "Payments",
+      "Payments › Design",
+      "Payments › Build",
+    ])
+    expect(plan.rows.map((r) => r.kind)).toEqual(["feature", "step", "step"])
+    expect(row(plan, "Payments › Build").startWeek).toBe("2026-06-15")
+  })
+
+  it("nests a step under a step", () => {
+    const plan = onPlan(
+      feature("Payments") +
+        step("Payments", "Build") +
+        step("Payments", "API", 'parent = "Build"\nstart = 2026-06-01\nweeks = 1'),
+    )
+    const api = row(plan, "Payments › API")
+    expect(api.parent).toBe("Payments › Build")
+    expect(api.depth).toBe(2)
+  })
+
+  it("allows the same step name under different features", () => {
+    const plan = onPlan(
+      payments +
+        feature("Onboarding") +
+        step("Onboarding", "Design", "start = 2026-06-01\nweeks = 1"),
+    )
+    const ids = plan.rows.map((r) => r.id)
+    expect(ids).toContain("Payments › Design")
+    expect(ids).toContain("Onboarding › Design")
+  })
+
+  it("rejects duplicate step name within a feature", () => {
+    expect(() => parseMacroplan(payments + step("Payments", "Design", "weeks = 1"))).toThrow(
+      /duplicate step name "Design" in "Payments"/,
+    )
+  })
+
+  it("rejects parent from another feature", () => {
+    const source =
+      payments +
+      feature("Onboarding") +
+      step("Onboarding", "Welcome", "start = 2026-06-01\nweeks = 1") +
+      step("Payments", "API", 'parent = "Welcome"\nweeks = 1')
+    expect(() => parseMacroplan(source)).toThrow(/names no Step of "Payments"/)
+  })
+
+  it("rejects a step naming itself or a cycle", () => {
+    expect(() =>
+      parseMacroplan(payments + step("Payments", "X", 'parent = "X"\nweeks = 1')),
+    ).toThrow(/names the Step itself/)
+    expect(() =>
+      parseMacroplan(
+        payments +
+          step("Payments", "A", 'parent = "B"\nweeks = 1') +
+          step("Payments", "B", 'parent = "A"\nweeks = 1'),
+      ),
+    ).toThrow(/forms a cycle/)
+  })
+
+  it("rejects feature naming no Feature", () => {
+    expect(() => parseMacroplan(payments + step("Nope", "X", "weeks = 1"))).toThrow(
+      /step "Nope › X": `feature` "Nope" names no Feature/,
+    )
+  })
+
+  it("rejects original on a step", () => {
+    expect(() => parseMacroplan(payments + step("Payments", "X", "original = 2026-06-01"))).toThrow(
+      /use `weeks`/,
+    )
+  })
+
+  it("rejects area on a step", () => {
+    expect(() =>
+      parseMacroplan(payments + step("Payments", "X", 'area = "Ops"\nweeks = 1')),
+    ).toThrow(/sits in its Feature's Area/)
+  })
+
+  it("rejects weeks on a feature", () => {
+    expect(() =>
+      parseMacroplan(feature("Solo", "start = 2026-06-01\noriginal = 2026-06-08\nweeks = 2")),
+    ).toThrow(/never sized in weeks/)
+  })
+
+  it("names a Step in a missing-weeks error", () => {
+    expect(() => parseMacroplan(payments + step("Payments", "X"))).toThrow(
+      /step "Payments › X": missing `weeks` — a Step plans its Duration/,
+    )
+  })
+
+  it("names the anchor by Feature", () => {
+    expect(() => parseMacroplan(feature("P") + step("P", "A", "weeks = 1"))).toThrow(
+      /the first Step under "P" anchors the chain/,
+    )
+  })
+
+  it("keeps file order per feature, whatever the block order", () => {
+    const source =
+      step("Payments", "Design", "start = 2026-06-01\nweeks = 2") +
+      step("Onboarding", "Welcome", "start = 2026-06-01\nweeks = 1") +
+      feature("Payments") +
+      step("Payments", "Build", "weeks = 3") +
+      feature("Onboarding") +
+      step("Onboarding", "Tour", "weeks = 1")
+    const plan = onPlan(source)
+    expect(plan.rows.map((r) => r.id)).toEqual([
+      "Payments",
+      "Payments › Design",
+      "Payments › Build",
+      "Onboarding",
+      "Onboarding › Welcome",
+      "Onboarding › Tour",
+    ])
+    expect(row(plan, "Payments › Build").startWeek).toBe("2026-06-15")
+  })
+
+  it("names the cause of a slip by id", () => {
+    const plan = build(payments) // Design was due 06-08 and is still open
+    expect(row(plan, "Payments › Build").slip?.pushedBy).toBe("Payments › Design")
+  })
+})
+
+describe("versions", () => {
+  const legacy = `[[feature]]\nname = "Root"\n[[feature]]\nname = "Child"\nparent = "Root"\nstart = 2026-06-01\nweeks = 1\n`
+
+  it("rejects legacy nesting without a marker", () => {
+    expect(() => parseMacroplan(legacy)).toThrow(/write this block as \[\[step\]\]/)
+  })
+
+  it("reads v3 nesting as steps", () => {
+    const source =
+      `macroplan_version = 3\n` +
+      legacy +
+      `[[milestone]]\nname = "M"\nweek = 2026-06-08\nrequires = ["Child"]\n`
+    const done = buildPlan(
+      parseMacroplan(source.replace("weeks = 1\n", "weeks = 1\ndelivered = 2026-06-01\n")),
+      TODAY,
+    )
+    const child = row(done, "Root › Child")
+    expect(child.kind).toBe("step")
+    expect(child.parent).toBe("Root")
+    expect(done.milestones[0].unmet).toEqual([])
+    expect(buildPlan(parseMacroplan(source), TODAY).milestones[0].unmet).toEqual(["Root › Child"])
+  })
+
+  it("rejects step in a v3 file", () => {
+    expect(() => parseMacroplan(`macroplan_version = 3\n` + payments)).toThrow(
+      /`\[\[step\]\]` needs macroplan_version = 4/,
+    )
+  })
+
+  it("rejects a milestone requiring a step in v4", () => {
+    expect(() =>
+      parseMacroplan(
+        payments + `[[milestone]]\nname = "M"\nweek = 2026-06-22\nrequires = ["Design"]\n`,
+      ),
+    ).toThrow(/requires Features, not Steps/)
+  })
+
+  it("lets a milestone require a Feature in v4", () => {
+    const plan = build(
+      payments + `[[milestone]]\nname = "M"\nweek = 2026-06-22\nrequires = ["Payments"]\n`,
+    )
+    expect(plan.milestones[0].unmet).toEqual(["Payments"])
+  })
+})

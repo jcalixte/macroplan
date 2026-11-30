@@ -1,8 +1,13 @@
 import { describe, it, expect } from "vitest"
-import { parseMacroplan } from "./parse"
+import { parseMacroplan as parseCurrent } from "./parse"
 import { buildPlan } from "./plan"
 import { featureFacts } from "./facts"
 import { SAMPLE_PLAN } from "../data/sample"
+
+// Nested [[feature]] blocks are the legacy (v2/v3) spelling of Steps: these
+// fixtures read as v3 unless they pin a version themselves.
+const parseMacroplan = (source: string) =>
+  parseCurrent(/^macroplan_version/m.test(source) ? source : `macroplan_version = 3\n${source}`)
 
 const plan = buildPlan(parseMacroplan(SAMPLE_PLAN), "2026-06-17")
 const facts = (name: string) => featureFacts(plan, name)!

@@ -14,7 +14,7 @@ export function longTextHints(plan: Plan): string[] {
     for (const field of FIELDS) {
       const length = row[field]?.length ?? 0
       if (length > ONE_LINE) {
-        hints.push(`${row.name}: \`${field}\` is ${length} characters, keep it within ${ONE_LINE}`)
+        hints.push(`${row.id}: \`${field}\` is ${length} characters, keep it within ${ONE_LINE}`)
       }
     }
   }

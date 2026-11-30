@@ -10,9 +10,9 @@ function planWith(rows: Partial<FeatureRow>[]): Plan {
 describe("longTextHints", () => {
   it("says nothing when every text fits on one line", () => {
     const fits = "x".repeat(ONE_LINE)
-    expect(longTextHints(planWith([{ name: "A", problem: fits, countermeasure: fits }]))).toEqual(
-      [],
-    )
+    expect(
+      longTextHints(planWith([{ id: "A", name: "A", problem: fits, countermeasure: fits }])),
+    ).toEqual([])
   })
 
   it("names the Feature, the field and the length of each long text", () => {
@@ -20,8 +20,8 @@ describe("longTextHints", () => {
     expect(
       longTextHints(
         planWith([
-          { name: "Search", problem: long },
-          { name: "Auth", learning: long },
+          { id: "Search", problem: long },
+          { id: "Auth", learning: long },
         ]),
       ),
     ).toEqual([
