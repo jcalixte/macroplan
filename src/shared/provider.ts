@@ -17,6 +17,8 @@ export type PlanStatus = "connecting" | "live" | "offline" | "signed-out" | "gon
 
 export interface PlanConnection {
   status: Ref<PlanStatus>
+  /** Local edits the server has not yet acknowledged (a pong after they were sent). */
+  pending: Ref<boolean>
   destroy(): void
 }
 
@@ -60,7 +62,14 @@ export function connectPlan(
   const pingMs = opts.pingMs ?? 2000
   const backoff = opts.backoff ?? backoffMs
   const status = ref<PlanStatus>("connecting")
+  const pending = ref(false)
   const provider = {}
+  // Local edits are counted; a pong acknowledges every edit sent before its ping,
+  // since the server appends each update before it reads the next frame.
+  let localSeq = 0
+  let sentSeq = 0
+  let pingSeq = 0
+  let ackedSeq = 0
 
   let socket: WebSocket | null = null
   let attempt = 0
@@ -112,6 +121,7 @@ export function connectPlan(
     pingTimer = setInterval(() => {
       if (!socket || socket.readyState !== OPEN || pongTimer !== undefined) return
       send(new Uint8Array([MESSAGE_PING]))
+      pingSeq = sentSeq
       pongTimer = setTimeout(retry, pingMs)
     }, pingMs)
   }
@@ -124,6 +134,8 @@ export function connectPlan(
       encoding.writeVarUint(encoder, MESSAGE_SYNC)
       const kind = syncProtocol.readSyncMessage(decoder, encoder, doc, provider)
       if (encoding.length(encoder) > 1) send(encoding.toUint8Array(encoder))
+      // Answering the server's step 1 sends every edit it lacks, offline ones included.
+      if (kind === syncProtocol.messageYjsSyncStep1) sentSeq = localSeq
       if (kind === syncProtocol.messageYjsSyncStep2) {
         attempt = 0
         status.value = "live"
@@ -137,6 +149,8 @@ export function connectPlan(
     } else if (type === MESSAGE_PING) {
       clearTimeout(pongTimer)
       pongTimer = undefined
+      ackedSeq = pingSeq
+      pending.value = ackedSeq < localSeq
     }
   }
 
@@ -180,7 +194,12 @@ export function connectPlan(
 
   function onDoc(update: Uint8Array, origin: unknown): void {
     if (origin === provider) return
-    send(frame(MESSAGE_SYNC, (encoder) => syncProtocol.writeUpdate(encoder, update)))
+    localSeq += 1
+    pending.value = true
+    if (socket && socket.readyState === OPEN) {
+      send(frame(MESSAGE_SYNC, (encoder) => syncProtocol.writeUpdate(encoder, update)))
+      sentSeq = localSeq
+    }
   }
 
   function onAwareness({ added, updated, removed }: AwarenessChange, origin: unknown): void {
@@ -202,6 +221,7 @@ export function connectPlan(
 
   return {
     status,
+    pending,
     destroy() {
       destroyed = true
       clearTimeout(retryTimer)

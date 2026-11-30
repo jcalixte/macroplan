@@ -178,4 +178,47 @@ describe("connectPlan", () => {
     expect(backoffMs(5)).toBe(30000)
     expect(backoffMs(40)).toBe(30000)
   })
+
+  it("is pending until a pong follows a local edit", async () => {
+    const { db, id, cookie } = seeded()
+    const port = await startSync(db)
+    const ada = client(port, id, cookie, { pingMs: 50 })
+    await until(() => ada.provider.status.value === "live")
+    expect(ada.provider.pending.value).toBe(false)
+    ada.doc.getText("source").insert(0, "# acked\n")
+    expect(ada.provider.pending.value).toBe(true)
+    await until(() => !ada.provider.pending.value)
+    const row = db.prepare("SELECT COUNT(*) AS n FROM updates WHERE plan_id = ?").get(id) as {
+      n: number
+    }
+    expect(Number(row.n)).toBeGreaterThan(0)
+  })
+
+  it("sends offline edits after reconnect", async () => {
+    const { db, id, cookie } = seeded()
+    const server = createServer()
+    let sync = attachSync(server, db)
+    const port = await listen(server)
+    cleanups.push(
+      () =>
+        new Promise<void>((resolve) => {
+          sync.close()
+          server.close(() => resolve())
+        }),
+    )
+    const ada = client(port, id, cookie, { pingMs: 50, backoff: () => 50 })
+    await until(() => ada.provider.status.value === "live")
+
+    sync.close()
+    await until(() => ada.provider.status.value !== "live")
+    ada.doc.getText("source").insert(0, "# written offline\n")
+    expect(ada.provider.pending.value).toBe(true)
+    sync = attachSync(server, db)
+
+    await until(() => ada.provider.status.value === "live")
+    await until(() => !ada.provider.pending.value)
+    const grace = client(port, id, cookie)
+    await until(() => grace.provider.status.value === "live")
+    expect(grace.text()).toBe('# written offline\ntitle = "Q3"\n')
+  })
 })
