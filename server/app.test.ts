@@ -154,3 +154,77 @@ describe("auth routes", () => {
     expect(await (await shared().request("/healthz")).json()).toEqual({ ok: true })
   })
 })
+
+describe("plan routes", () => {
+  const json = (cookie: string, body?: unknown) => ({
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+
+  it("refuses every plan route without a session", async () => {
+    const app = shared()
+    for (const [method, path] of [
+      ["GET", "/api/plans"],
+      ["POST", "/api/plans"],
+      ["POST", "/api/plans/x/archive"],
+      ["POST", "/api/plans/x/restore"],
+      ["GET", "/api/archive"],
+    ]) {
+      expect((await app.request(path, { method })).status).toBe(401)
+    }
+  })
+
+  it("creates, lists, archives and restores over HTTP", async () => {
+    const app = shared()
+    const { header } = await signIn(app)
+    expect((await app.request("/api/plans", json(header, { source: 1 }))).status).toBe(400)
+    const created = await app.request("/api/plans", json(header, { source: 'title = "Q3"' }))
+    expect(created.status).toBe(201)
+    const plan = (await created.json()) as { id: string }
+    expect(plan).toMatchObject({ title: "Q3", creatorEmail: COLLEAGUE.email, mine: true })
+
+    const list = await app.request("/api/plans", { headers: { cookie: header } })
+    expect(await list.json()).toEqual([plan])
+
+    expect((await app.request(`/api/plans/${plan.id}/archive`, json(header))).status).toBe(204)
+    expect(await (await app.request("/api/plans", { headers: { cookie: header } })).json()).toEqual(
+      [],
+    )
+    const archive = await app.request("/api/archive", { headers: { cookie: header } })
+    expect(((await archive.json()) as { id: string }[]).map((p) => p.id)).toEqual([plan.id])
+
+    expect((await app.request(`/api/plans/${plan.id}/restore`, json(header))).status).toBe(204)
+    expect(await (await app.request("/api/plans", { headers: { cookie: header } })).json()).toEqual(
+      [plan],
+    )
+    expect((await app.request("/api/plans/nope/archive", json(header))).status).toBe(404)
+  })
+
+  it("answers 403 when a non-Creator archives", async () => {
+    const people: Record<string, Colleague> = {
+      ada: COLLEAGUE,
+      grace: { sub: "s2", email: "grace@sezane.com", name: "Grace" },
+    }
+    const app = shared({ verify: async (credential) => people[credential] })
+    const login = async (credential: string) => {
+      const res = await app.request("/api/auth/google", json("", { credential }))
+      return (res.headers.get("set-cookie") ?? "").split(";")[0]
+    }
+    const ada = await login("ada")
+    const grace = await login("grace")
+    const plan = (await (await app.request("/api/plans", json(ada, { source: "" }))).json()) as {
+      id: string
+    }
+    expect((await app.request(`/api/plans/${plan.id}/archive`, json(grace))).status).toBe(403)
+    expect((await app.request(`/api/plans/${plan.id}/restore`, json(grace))).status).toBe(403)
+  })
+
+  it("answers 404 JSON on an unknown /api route instead of the app shell", async () => {
+    const app = shared()
+    const { header } = await signIn(app)
+    const res = await app.request("/api/nothing", { headers: { cookie: header } })
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: "not found" })
+  })
+})

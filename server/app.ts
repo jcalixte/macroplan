@@ -1,6 +1,6 @@
 import { Hono } from "hono"
 import { deleteCookie, getCookie, setCookie } from "hono/cookie"
-import type { MiddlewareHandler } from "hono"
+import type { Context, MiddlewareHandler } from "hono"
 import {
   createSession,
   endSession,
@@ -11,6 +11,7 @@ import {
 } from "./auth.ts"
 import type { Session } from "./auth.ts"
 import type { Database } from "./db.ts"
+import { archivePlan, createPlan, listArchive, listPlans, restorePlan } from "./plans.ts"
 import { libraryMeta, serveDist } from "./static.ts"
 
 export interface Config {
@@ -77,6 +78,32 @@ export function createApp(db: Database | null, config: Config): Hono<Env> {
 
     app.use("/api/plans*", signedIn(db))
     app.use("/api/archive*", signedIn(db))
+
+    app.get("/api/plans", (c) => c.json(listPlans(db, c.get("session").sub)))
+
+    app.post("/api/plans", async (c) => {
+      const body = await c.req.json().catch(() => null)
+      if (typeof body?.source !== "string") return c.json({ error: "source must be a string" }, 400)
+      return c.json(createPlan(db, c.get("session"), body.source), 201)
+    })
+
+    const outcome = (result: "ok" | "not-found" | "forbidden", c: Context<Env>) =>
+      result === "ok"
+        ? c.body(null, 204)
+        : result === "forbidden"
+          ? c.json({ error: "Only its Creator can do that" }, 403)
+          : c.json({ error: "not found" }, 404)
+
+    app.post("/api/plans/:id/archive", (c) =>
+      outcome(archivePlan(db, c.req.param("id"), c.get("session").sub), c),
+    )
+    app.post("/api/plans/:id/restore", (c) =>
+      outcome(restorePlan(db, c.req.param("id"), c.get("session").sub), c),
+    )
+
+    app.get("/api/archive", (c) => c.json(listArchive(db, c.get("session").sub)))
+
+    app.all("/api/*", (c) => c.json({ error: "not found" }, 404))
   }
 
   app.get("*", serveDist(config.staticRoot, libraryMeta(config)))
