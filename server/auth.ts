@@ -20,15 +20,19 @@ export interface Session extends Colleague {
   expiresAt: string
 }
 
+/** A refusal whose message is safe to show the Colleague. */
+export class SignInRefused extends Error {}
+
 export function colleagueFrom(payload: JWTPayload, domains: string[]): Colleague {
   const { sub, email, email_verified: verified, hd, name } = payload
-  if (typeof sub !== "string" || typeof email !== "string") throw new Error("Token has no identity")
-  if (verified !== true) throw new Error("Email is not verified")
+  if (typeof sub !== "string" || typeof email !== "string")
+    throw new SignInRefused("Token has no identity")
+  if (verified !== true) throw new SignInRefused("Email is not verified")
   if (typeof hd !== "string" || !domains.includes(hd.toLowerCase())) {
-    throw new Error("Domain is not allowed")
+    throw new SignInRefused("Domain is not allowed")
   }
   if (!email.toLowerCase().endsWith(`@${hd.toLowerCase()}`)) {
-    throw new Error("Email does not belong to the hosted domain")
+    throw new SignInRefused("Email does not belong to the hosted domain")
   }
   return {
     sub,

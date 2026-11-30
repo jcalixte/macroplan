@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.ts"
 import type { Config } from "./app.ts"
-import { SESSION_COOKIE } from "./auth.ts"
+import { SESSION_COOKIE, SignInRefused } from "./auth.ts"
 import type { Colleague } from "./auth.ts"
 import { openDatabase } from "./db.ts"
 
@@ -136,12 +136,24 @@ describe("auth routes", () => {
   it("refuses sign-in with 403 when verification throws", async () => {
     const app = shared({
       verify: async () => {
-        throw new Error("Domain is not allowed")
+        throw new SignInRefused("Domain is not allowed")
       },
     })
     const { res, cookie } = await signIn(app)
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: "Domain is not allowed" })
+    expect(cookie).toBe("")
+  })
+
+  it("hides a token library's error behind a generic refusal", async () => {
+    const app = shared({
+      verify: async () => {
+        throw new Error("JWS Protected Header is invalid")
+      },
+    })
+    const { res, cookie } = await signIn(app)
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: "Sign-in refused" })
     expect(cookie).toBe("")
   })
 

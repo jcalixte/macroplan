@@ -8,6 +8,7 @@ import {
   readSession,
   SESSION_COOKIE,
   SESSION_DAYS,
+  SignInRefused,
   verifyCredential,
 } from "./auth.ts"
 import type { Session } from "./auth.ts"
@@ -80,7 +81,10 @@ export function createApp(db: Database | null, config: Config): Hono<Env> {
         })
         return c.json({ email: session.email, name: session.name, expiresAt: session.expiresAt })
       } catch (error) {
-        return c.json({ error: error instanceof Error ? error.message : "Sign-in refused" }, 403)
+        return c.json(
+          { error: error instanceof SignInRefused ? error.message : "Sign-in refused" },
+          403,
+        )
       }
     })
 
