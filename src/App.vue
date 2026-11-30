@@ -173,12 +173,6 @@ const areaMenuLabel = computed(() => (canShare ? t.value.app.areaMenuShare : t.v
 // a DaisyUI dropdown stays open while focus is inside it.
 function pickArea(area: string) {
   ;(document.activeElement as HTMLElement | null)?.blur()
-  return onAreaLabel(area)
-}
-
-// Clicking an Area's label does what the header button does: share on a phone,
-// copy elsewhere.
-function onAreaLabel(area: string) {
   if (!canShare) return copyArea(area)
   const title = `${plan.value?.title ?? activeName.value} · ${area}`
   return exportArea(area, (t) => sharePng(t, areaFilename(area), title))
@@ -918,7 +912,6 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
               :zoom="zoom"
               @toggle="toggleExpanded"
               @inspect="inspecting = $event"
-              @export-area="onAreaLabel"
             />
           </div>
           <div v-else class="empty" role="status">
@@ -1232,11 +1225,6 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
   left: -100000px;
   width: max-content;
   pointer-events: none;
-}
-/* The Area label is a button on screen, plain text in a PNG. */
-.export-root.exporting :deep(.arealabel) {
-  outline: none;
-  cursor: default;
 }
 /* A PNG has no hover, so text that ellipses on screen (feature names, Learnings,
    Problems and Countermeasures) must wrap to its full length in the capture instead of being cut.

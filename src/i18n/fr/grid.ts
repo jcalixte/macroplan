@@ -17,7 +17,6 @@ export default {
   breakTitle: (name: string, span: string) => `${name} — pause, ${span}`,
   breakDetail: (span: string) => `Pause, ${span}`,
   weekBreak: (name: string) => `${name} — pause`,
-  areaTitle: (area: string) => `${area} — cliquer pour copier en PNG`,
   areaExport: (area: string) => `Exporter ${area} en PNG`,
   fold: (id: string) => `Replier ${id}`,
   unfold: (id: string) => `Déplier ${id}`,

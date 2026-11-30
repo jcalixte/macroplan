@@ -13,7 +13,6 @@ export default {
   breakTitle: (name: string, span: string) => `${name} — break, ${span}`,
   breakDetail: (span: string) => `Break, ${span}`,
   weekBreak: (name: string) => `${name} — break`,
-  areaTitle: (area: string) => `${area} — click to copy as PNG`,
   areaExport: (area: string) => `Export ${area} as PNG`,
   fold: (id: string) => `Fold ${id}`,
   unfold: (id: string) => `Unfold ${id}`,

@@ -30,7 +30,7 @@ Dashboard              ┣━━━━━◯                             🔴  n
 - **Tutorial**: "Start the tutorial" in the command palette adds six short lesson plans that teach the TOML one idea at a time, dated around the current week.
 - **Keyboard-first**: `⌘K` / `Ctrl+K` (or `?`, or `⌥K` / `Alt+K` when the browser keeps `⌘K` for itself) opens a command palette for every action and plan; `Alt+1/2/3` switch panes, `E` jumps into the source and `Esc` leaves it, `N` new plan, `[` `]` cycle plans, `C` / `D` copy / download the PNG, `S` downloads the `.toml`.
 - Keep a **library** of named plans in localStorage and switch between them; **export** any plan as a `.toml` file, or the rendered view as a **PNG** to share into Slack or a deck.
-- Export one **Area** as its own PNG (pick it from the ▾ menu after _Copy PNG_, `⌘K` → _Copy “Training” as PNG_, or click the Area's label): only its rows, its own Weeks and its Milestones.
+- Export one **Area** as its own PNG (pick it from the ▾ menu after _Copy PNG_, or `⌘K` → _Copy “Training” as PNG_): only its rows, its own Weeks and its Milestones.
 - Stack: Vite + Vue 3 + DaisyUI · `smol-toml` (parse) · `html-to-image` (export). Two modes: a static SPA with no backend, or — when the server is given a Google client ID — a **shared Library** that Colleagues sign into and edit together live (see [Deploy](#deploy)).
 
 ## Deploy

@@ -26,7 +26,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   toggle: [name: string]
   inspect: [name: string]
-  exportArea: [area: string]
 }>()
 
 // The rows and Area bands actually drawn: folded parents hide their subtree,
@@ -329,16 +328,9 @@ const bandStyle = computed(() => ({
         :class="{ 'band-start': bandStarts.has(b.start) }"
         :style="{ gridRow: `${b.start + 2} / span ${b.span}` }"
       >
-        <button
-          v-if="b.area"
-          type="button"
-          class="arealabel"
-          :title="t.grid.areaTitle(b.area)"
-          :aria-label="t.grid.areaExport(b.area)"
-          @click="emit('exportArea', b.area)"
-        >
+        <span v-if="b.area" class="arealabel" :title="b.area">
           <span class="arealabel-text">{{ b.area }}</span>
-        </button>
+        </span>
       </div>
 
       <!-- feature rows -->
@@ -671,10 +663,6 @@ const bandStyle = computed(() => ({
   font-weight: 700;
   letter-spacing: 0.03em;
   color: color-mix(in oklab, var(--color-base-content) 70%, var(--color-base-100));
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
 }
 .arealabel-text {
   display: inline-block;
@@ -684,18 +672,6 @@ const bandStyle = computed(() => ({
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-/* Clicking the label exports that Area. The gutter clips overflow, so the ring
-   sits inside the label rather than around it. */
-@media (hover: hover) {
-  .arealabel:hover {
-    color: var(--color-primary);
-  }
-}
-.arealabel:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
-  border-radius: 0.2rem;
 }
 .areacorner {
   left: 0;

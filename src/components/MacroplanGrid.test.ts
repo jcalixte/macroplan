@@ -198,21 +198,7 @@ describe("F8 — Area gutter", () => {
 
   it("truncates a long label with a tooltip rather than overflowing a 1-row band", () => {
     const label = grid(feat("A", "Change management")).find(".arealabel")
-    expect(label.attributes("title")).toBe("Change management — click to copy as PNG")
-  })
-
-  it("emits exportArea when an Area label is clicked", async () => {
-    const w = grouped()
-    const label = w.findAll(".arealabel").find((l) => l.text() === "Training")!
-    await label.trigger("click")
-    expect(w.emitted("exportArea")).toEqual([["Training"]])
-  })
-
-  it("renders the Area label as a button with an accessible name", () => {
-    const label = grouped().findAll(".arealabel")[0]
-    expect(label.element.tagName).toBe("BUTTON")
-    expect(label.attributes("type")).toBe("button")
-    expect(label.attributes("aria-label")).toBe("Export Training as PNG")
+    expect(label.attributes("title")).toBe("Change management")
   })
 })
 
