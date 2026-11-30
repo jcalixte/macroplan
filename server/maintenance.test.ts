@@ -1,12 +1,12 @@
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import type { Colleague } from "./auth.ts"
 import { openDatabase } from "./db.ts"
 import { runMaintenance } from "./maintenance.ts"
-import { archivePlan, createPlan, loadDoc, restoreFromSnapshot } from "./plans.ts"
+import { archivePlan, createPlan, listPlans, loadDoc, restoreFromSnapshot } from "./plans.ts"
 
 const ADA: Colleague = { sub: "s1", email: "ada@sezane.com", name: "Ada" }
 const DAY = 24 * 60 * 60 * 1000
@@ -69,7 +69,7 @@ describe("maintenance", () => {
 })
 
 describe("restoreFromSnapshot", () => {
-  it("restores a plan from a snapshot and un-archives it", () => {
+  it("restores a snapshot as a new plan and leaves the original untouched", () => {
     const db = openDatabase(":memory:")
     const plan = createPlan(db, ADA, 'title = "Before"\n')
     runMaintenance(db, NOW)
@@ -78,16 +78,28 @@ describe("restoreFromSnapshot", () => {
       "After",
       plan.id,
     )
-    db.prepare("INSERT INTO updates (plan_id, bytes) VALUES (?, ?)").run(
-      plan.id,
-      new Uint8Array([0, 0]),
-    )
-    archivePlan(db, plan.id, ADA.sub, NOW)
-    expect(restoreFromSnapshot(db, plan.id, "2026-06-30")).toBe("ok")
-    const row = db.prepare("SELECT title, toml, archived_at FROM plans WHERE id = ?").get(plan.id)
-    expect(row).toEqual({ title: "Before", toml: 'title = "Before"\n', archived_at: null })
-    expect(db.prepare("SELECT COUNT(*) AS n FROM updates").get()).toEqual({ n: 0 })
+    const restored = restoreFromSnapshot(db, plan.id, "2026-06-30")
+    if (restored === "no-snapshot") throw new Error("expected a restore")
+    expect(restored.id).not.toBe(plan.id)
+    expect(listPlans(db, ADA.sub).map((p) => [p.id, p.title, p.mine])).toEqual([
+      [plan.id, "After", true],
+      [restored.id, "Before (restored 2026-06-30)", true],
+    ])
+    expect(loadDoc(db, restored.id)?.getText("source").toString()).toBe('title = "Before"\n')
     expect(loadDoc(db, plan.id)?.getText("source").toString()).toBe('title = "Before"\n')
+    expect(db.prepare("SELECT toml FROM plans WHERE id = ?").get(plan.id)).toEqual({
+      toml: 'title = "After"\n',
+    })
+  })
+
+  it("restores an archived plan's snapshot for the same Creator", () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Gone"\n')
+    runMaintenance(db, NOW)
+    archivePlan(db, plan.id, ADA.sub, NOW)
+    const restored = restoreFromSnapshot(db, plan.id, "2026-06-30")
+    if (restored === "no-snapshot") throw new Error("expected a restore")
+    expect(listPlans(db, ADA.sub).map((p) => p.id)).toEqual([restored.id])
   })
 
   it("reports a missing snapshot", () => {
@@ -99,28 +111,29 @@ describe("restoreFromSnapshot", () => {
 })
 
 describe("restore CLI", () => {
-  it("restores through MACROPLAN_DB and exits 1 without a snapshot", () => {
+  it("restores through MACROPLAN_DB, exits 1 without a snapshot and 2 without a database", () => {
     const dir = mkdtempSync(join(tmpdir(), "macroplan-restore-"))
     try {
       const path = join(dir, "macroplan.db")
       const db = openDatabase(path)
       const plan = createPlan(db, ADA, 'title = "Before"\n')
       runMaintenance(db, NOW)
-      db.prepare("UPDATE plans SET toml = 'x' WHERE id = ?").run(plan.id)
       db.close()
-      const run = (day: string) =>
+      const run = (day: string, dbPath = path) =>
         spawnSync("node", ["server/restore.ts", plan.id, day], {
-          env: { ...process.env, MACROPLAN_DB: path },
+          env: { ...process.env, MACROPLAN_DB: dbPath },
           encoding: "utf8",
         })
       const ok = run("2026-06-30")
-      expect([ok.status, ok.stdout.trim()]).toEqual([0, "restored"])
+      expect(ok.status).toBe(0)
+      expect(ok.stdout.trim()).toMatch(/^restored as [0-9a-f-]{36}$/)
       const missing = run("2026-01-01")
       expect([missing.status, missing.stdout.trim()]).toEqual([1, "no snapshot"])
+      const absent = join(dir, "absent.db")
+      expect(run("2026-06-30", absent).status).toBe(2)
+      expect(existsSync(absent)).toBe(false)
       const check = openDatabase(path)
-      expect(check.prepare("SELECT toml FROM plans WHERE id = ?").get(plan.id)).toEqual({
-        toml: 'title = "Before"\n',
-      })
+      expect(check.prepare("SELECT COUNT(*) AS n FROM plans").get()).toEqual({ n: 2 })
       check.close()
     } finally {
       rmSync(dir, { recursive: true, force: true })

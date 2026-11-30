@@ -155,23 +155,33 @@ export function compact(db: Database, id: string, doc: Y.Doc): void {
   }
 }
 
-export function restoreFromSnapshot(db: Database, id: string, day: string): "ok" | "no-snapshot" {
+export function restoreFromSnapshot(
+  db: Database,
+  id: string,
+  day: string,
+  now = new Date(),
+): { id: string } | "no-snapshot" {
   const row = db
-    .prepare("SELECT toml FROM snapshots WHERE plan_id = ? AND day = ?")
-    .get(id, day) as { toml: string } | undefined
+    .prepare(
+      `SELECT s.toml, p.creator_sub, p.creator_email FROM snapshots s
+       JOIN plans p ON p.id = s.plan_id WHERE s.plan_id = ? AND s.day = ?`,
+    )
+    .get(id, day) as { toml: string; creator_sub: string; creator_email: string } | undefined
   if (!row) return "no-snapshot"
   const doc = new Y.Doc()
   doc.getText("source").insert(0, row.toml)
-  db.exec("BEGIN")
-  try {
-    db.prepare(
-      "UPDATE plans SET state = ?, toml = ?, title = ?, archived_at = NULL WHERE id = ?",
-    ).run(Y.encodeStateAsUpdate(doc), row.toml, planTitle(row.toml), id)
-    db.prepare("DELETE FROM updates WHERE plan_id = ?").run(id)
-    db.exec("COMMIT")
-  } catch (error) {
-    db.exec("ROLLBACK")
-    throw error
-  }
-  return "ok"
+  const restoredId = crypto.randomUUID()
+  db.prepare(
+    `INSERT INTO plans (id, title, creator_sub, creator_email, created_at, state, toml)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    restoredId,
+    `${planTitle(row.toml)} (restored ${day})`,
+    row.creator_sub,
+    row.creator_email,
+    now.toISOString(),
+    Y.encodeStateAsUpdate(doc),
+    row.toml,
+  )
+  return { id: restoredId }
 }

@@ -34,8 +34,15 @@ export function startServer(env: Record<string, string | undefined>): ServerType
   const server = serve({ fetch: app.fetch, port: Number(env.PORT || 8000), hostname: "::" })
   if (db) {
     sync = attachSync(server as Server, db)
-    runMaintenance(db)
-    setInterval(() => runMaintenance(db), 60 * 60 * 1000).unref()
+    const maintain = () => {
+      try {
+        runMaintenance(db)
+      } catch (error) {
+        console.error("maintenance failed", error)
+      }
+    }
+    maintain()
+    setInterval(maintain, 60 * 60 * 1000).unref()
   }
   return server
 }

@@ -21,7 +21,11 @@ export function runMaintenance(db: Database, now = new Date()): void {
     db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now.toISOString())
     db.exec("COMMIT")
   } catch (error) {
-    db.exec("ROLLBACK")
+    try {
+      db.exec("ROLLBACK")
+    } catch {
+      // keep the original error
+    }
     throw error
   }
 }
