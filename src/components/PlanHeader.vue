@@ -3,11 +3,8 @@ import { computed } from "vue"
 import type { Plan } from "../model/types"
 import { tallyPlan } from "../model/plan"
 import { weekLabel } from "../model/week"
-import { initials, textOn } from "../library/presenceView"
-import type { Person } from "../library/presenceView"
-import PersonFace from "./PersonFace.vue"
 
-const props = defineProps<{ plan: Plan; people?: Person[] }>()
+const props = defineProps<{ plan: Plan }>()
 
 const tally = computed(() => tallyPlan(props.plan))
 
@@ -44,18 +41,6 @@ const items = computed(() => {
   <header class="plan-header">
     <div class="title-line">
       <h2 class="plan-title">{{ plan.title }}</h2>
-      <ul v-if="people?.length" class="avatars" aria-label="Colleagues in this Macroplan">
-        <li
-          v-for="p in people"
-          :key="p.clientId"
-          class="avatar"
-          :class="{ 'has-face': p.picture }"
-          :title="p.name"
-          :style="{ backgroundColor: p.color, color: textOn(p.color) }"
-        >
-          <PersonFace :picture="p.picture" class="avatar-face">{{ initials(p.name) }}</PersonFace>
-        </li>
-      </ul>
     </div>
     <p class="plan-span">
       {{ span }} · {{ tally.features }} feature{{ tally.features === 1 ? "" : "s" }}
@@ -91,34 +76,6 @@ const items = computed(() => {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-}
-.avatars {
-  display: flex;
-  flex-shrink: 0;
-}
-.avatar {
-  display: grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  margin-left: -0.375rem;
-  border-radius: 9999px;
-  border: 2px solid var(--color-base-100);
-  font-size: 0.625rem;
-  font-weight: 700;
-  line-height: 1;
-}
-/* A photo sits inside a ring of the Colleague's colour, so it still matches
-   their caret and chips. */
-.avatar.has-face {
-  padding: 2px;
-}
-.avatar-face {
-  width: 100%;
-  height: 100%;
-}
-.avatar:first-child {
-  margin-left: 0;
 }
 .plan-title {
   font-size: 1.25rem;

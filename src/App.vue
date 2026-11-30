@@ -24,6 +24,7 @@ import { sourceFilename, downloadSource } from "./composables/useSourceExport"
 import PlanEditor from "./components/PlanEditor.vue"
 import MacroplanGrid from "./components/MacroplanGrid.vue"
 import PlanSwitcher from "./components/PlanSwitcher.vue"
+import PresenceStack from "./components/PresenceStack.vue"
 import PlanHeader from "./components/PlanHeader.vue"
 import CommandPalette, { type Command } from "./components/CommandPalette.vue"
 import FeatureSheet from "./components/FeatureSheet.vue"
@@ -528,6 +529,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           @restore="restoreArchived"
         />
       </div>
+      <PresenceStack v-if="presencePeople?.length" :people="presencePeople" :max="narrow ? 2 : 4" />
       <div class="join" role="group" aria-label="Choose which panes to show">
         <button
           class="btn btn-sm join-item"
@@ -762,7 +764,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
 
         <div class="min-h-0 flex-1 overflow-auto px-4 pb-4">
           <div v-if="plan" ref="exportRoot" class="export-root">
-            <PlanHeader :plan="plan" :people="presencePeople" />
+            <PlanHeader :plan="plan" />
             <MacroplanGrid
               :key="activeId"
               :plan="plan"
@@ -1032,7 +1034,6 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
   overflow: visible;
 }
 /* Who is in the plan right now is live presence, not part of the Macroplan. */
-.export-root.exporting :deep(.avatars),
 .export-root.exporting :deep(.presence-chip) {
   display: none;
 }

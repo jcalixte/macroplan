@@ -114,8 +114,8 @@ describe("render target", () => {
   it("leaves live presence and its photos out of the image", async () => {
     const live = document.createElement("div")
     live.innerHTML =
-      '<ul class="avatars"><li><img src="https://lh3.googleusercontent.com/a/x"></li></ul>' +
-      '<div class="macroplan">Payments<span class="presence-chip">Ada</span></div>'
+      '<div class="macroplan">Payments<span class="presence-chip">' +
+      '<img src="https://lh3.googleusercontent.com/a/x">Ada</span></div>'
     let html = ""
     vi.doMock("html-to-image", () => ({
       toBlob: async (node: HTMLElement) => {

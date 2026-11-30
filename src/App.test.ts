@@ -519,7 +519,7 @@ describe("App — the shared Library", () => {
     return mount(App, { global: { stubs, provide: { [LIBRARY_KEY as symbol]: library } } })
   }
 
-  it("shows header avatars", () => {
+  it("shows who is in the plan in the navbar, whichever panes are open", async () => {
     const bob: Person = {
       clientId: 2,
       name: "Bob Ray",
@@ -529,7 +529,15 @@ describe("App — the shared Library", () => {
       block: "Payments",
     }
     const w = mountShared(stubLibrary({ people: [bob] }))
-    expect(w.find(".avatar").attributes("title")).toBe("Bob Ray")
+    const title = () => w.find("header .avatar").attributes("title")
+    expect(title()).toBe("Bob Ray · editing Payments")
+    await w.find("button[aria-keyshortcuts='Alt+1']").trigger("click")
+    expect(w.findComponent({ name: "MacroplanGrid" }).exists()).toBe(false)
+    expect(title()).toBe("Bob Ray · editing Payments")
+    await w.find("button[aria-keyshortcuts='Alt+3']").trigger("click")
+    expect(title()).toBe("Bob Ray · editing Payments")
+    // The view rides in the URL: put back the default for the tests after this one.
+    await w.find("button[aria-keyshortcuts='Alt+2']").trigger("click")
     const calm = mountShared(stubLibrary())
     expect(calm.find(".avatar").exists()).toBe(false)
   })
@@ -616,10 +624,9 @@ describe("App — the shared Library", () => {
     }
     const w = mountShared(stubLibrary({ people: [bob] }))
     const root = w.find(".export-root")
-    expect(root.find(".avatars").exists()).toBe(true)
+    expect(root.find(".avatar").exists()).toBe(false)
     expect(root.findComponent({ name: "MacroplanGrid" }).props("presence")).toBeDefined()
-    const rule =
-      /\.export-root\.exporting :deep\(\.avatars\),\s*\.export-root\.exporting :deep\(\.presence-chip\)\s*\{\s*display: none;/
+    const rule = /\.export-root\.exporting :deep\(\.presence-chip\)\s*\{\s*display: none;/
     expect(appSource).toMatch(rule)
   })
 })
