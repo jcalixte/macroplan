@@ -65,6 +65,19 @@ describe("PlanEditor completion keys", () => {
     expect(wrapper.find(".completion").exists()).toBe(false)
   })
 
+  it("a fresh line stays closed, so Enter there is a newline", async () => {
+    const wrapper = mountEditor()
+    await type(wrapper, "[[feature]]\n")
+    expect(wrapper.find(".completion").exists()).toBe(false)
+  })
+
+  it("Ctrl+Space opens the keys on a bare line", async () => {
+    const wrapper = mountEditor()
+    await type(wrapper, "[[feature]]\n")
+    await wrapper.find("textarea").trigger("keydown", { key: " ", ctrlKey: true })
+    expect(wrapper.findAll(".completion .label").map((el) => el.text())).toContain("name")
+  })
+
   it("Escape dismisses the popup so the next Enter is a newline, not an accept", async () => {
     const wrapper = mountEditor()
     await type(wrapper, "t")

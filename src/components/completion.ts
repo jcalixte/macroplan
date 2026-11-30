@@ -93,12 +93,15 @@ const STATUSES = ["on-track", "at-risk", "off-track"] // keep in sync with parse
 
 /** What to suggest at `caret` in `source`, or null when nothing applies.
  *  `today` (yyyy-mm-dd) seeds the date suggestions; injectable for tests.
- *  `details` words the greyed hints; English unless the caller passes another. */
+ *  `details` words the greyed hints; English unless the caller passes another.
+ *  `invoked` is true when the author asked for suggestions (Ctrl+Space): only
+ *  then does a bare line offer its keys, so Enter on a fresh line stays a newline. */
 export function getCompletions(
   source: string,
   caret: number,
   today: string = todayYmd(),
   details: CompletionDetails = enEditor.completion,
+  invoked = false,
 ): CompletionContext | null {
   const lineStart = source.lastIndexOf("\n", caret - 1) + 1
   const linePrefix = source.slice(lineStart, caret)
@@ -189,6 +192,7 @@ export function getCompletions(
         filter(headerItems(source, lineStart, details), word),
       )
     }
+    if (!word && !invoked) return null
     const keys = keysOf(details)[block]
     const taken = presentKeys(source, lineStart, block)
     const remaining = keys.filter((k) => !taken.has(k.label))

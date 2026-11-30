@@ -82,13 +82,14 @@ function measure() {
   }
 }
 
-/** Recompute suggestions from the live textarea value + caret. */
-function refresh() {
+/** Recompute suggestions from the live textarea value + caret. `invoked` when
+ *  the author asked for them (Ctrl+Space), which also opens them on a bare line. */
+function refresh(invoked = false) {
   const el = textarea.value
   if (!el) return
   completion.value = justEscaped
     ? null
-    : getCompletions(el.value, el.selectionStart, undefined, t.value.editor.completion)
+    : getCompletions(el.value, el.selectionStart, undefined, t.value.editor.completion, invoked)
   selected.value = 0
   if (completion.value) position()
 }
@@ -148,6 +149,11 @@ function accept(i: number) {
 function onKeydown(e: KeyboardEvent) {
   if (e.key !== "Escape") justEscaped = false
   if (props.history === "custom" && historyKey(e)) return
+  if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === " ") {
+    e.preventDefault()
+    if (!props.readonly) refresh(true)
+    return
+  }
   const ctx = completion.value
   if (!ctx) return
   const move = (delta: number) => {

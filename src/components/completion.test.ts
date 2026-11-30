@@ -7,13 +7,25 @@ function atCaret(marked: string): [string, number] {
   return [marked.slice(0, caret) + marked.slice(caret + 1), caret]
 }
 
-/** The labels offered at the `|` marker. */
+/** The labels offered at the `|` marker, as if the author pressed Ctrl+Space. */
 function labelsAt(marked: string): string[] {
   const [source, caret] = atCaret(marked)
-  return getCompletions(source, caret)?.items.map((i) => i.label) ?? []
+  return getCompletions(source, caret, undefined, undefined, true)?.items.map((i) => i.label) ?? []
 }
 
 describe("completion context", () => {
+  it("stays quiet on a bare line until the author types or asks", () => {
+    expect(getCompletions(...atCaret("[[feature]]\n|"))).toBeNull()
+    expect(getCompletions(...atCaret('[[milestone]]\nname = "M"\n\n|'))).toBeNull()
+    expect(getCompletions(...atCaret("[[feature]]\n  |"))).toBeNull()
+  })
+
+  it("opens on the first letter or bracket without being asked", () => {
+    const [source, caret] = atCaret("[[feature]]\ns|")
+    expect(getCompletions(source, caret)?.items.map((i) => i.label)).toEqual(["start", "status"])
+    expect(getCompletions(...atCaret("[|"))).not.toBeNull()
+  })
+
   it("offers plan keys on an empty top-level line", () => {
     // Headers wait for a blank line above; at the very top there's nothing above.
     expect(labelsAt("|")).toEqual(["title", "start", "end"])
@@ -36,7 +48,7 @@ describe("completion context", () => {
 
   it("describes start and original for a Feature in Step terms", () => {
     const [source, caret] = atCaret("[[feature]]\n|")
-    const items = getCompletions(source, caret)?.items ?? []
+    const items = getCompletions(source, caret, undefined, undefined, true)?.items ?? []
     const detail = (l: string) => items.find((i) => i.label === l)?.detail
     expect(detail("start")).toBe("date — required unless it has Steps")
     expect(detail("original")).toBe("Original Estimate — date")
@@ -53,7 +65,7 @@ describe("completion context", () => {
   it("volunteers block headers only after a blank line (two new lines)", () => {
     const filled = '[[milestone]]\nname = "M"\nweek = 2026-01-01\nrequires = []'
     // Directly under the last property: nothing left to add ⇒ no popup.
-    expect(getCompletions(...atCaret(`${filled}\n|`))).toBeNull()
+    expect(getCompletions(...atCaret(`${filled}\n|`), undefined, undefined, true)).toBeNull()
     // A blank line signals a new block is wanted ⇒ offer the headers.
     expect(labelsAt(`${filled}\n\n|`)).toEqual([
       "[[feature]]",
