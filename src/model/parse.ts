@@ -71,7 +71,7 @@ const FeatureSchema = v.object({
 // and `area` are not read here: their presence is an error with a pointer.
 const StepSchema = v.object({
   name: Name,
-  feature: v.pipe(v.string("is required"), v.nonEmpty("is required")),
+  feature: v.pipe(v.string("must be a Feature name"), v.nonEmpty("is required")),
   parent: v.optional(v.pipe(v.string("must be a Step name"), v.nonEmpty("must not be empty"))),
   weeks: v.optional(Weeks),
   reestimate_weeks: v.optional(v.array(Weeks, "must be a list of whole numbers of weeks"), []),
@@ -139,11 +139,11 @@ export function parseMacroplan(source: string): RawPlan {
       ? [...readFeaturesV4(parsed), ...readSteps(stepBlocks, parsed)]
       : legacyToSteps(parsed)
   requireUniqueStepNames(features)
+  requireUniqueIds(features)
   validateNesting(features, version)
   validateTrouble(features, effective)
 
   const featureNames = new Set(parsed.map((f) => f.name))
-  const idOf = new Map(features.map((f) => [f.name, f.id]))
   return {
     title: data.title != null ? String(data.title) : "Untitled Macroplan",
     version,
@@ -163,6 +163,7 @@ export function parseMacroplan(source: string): RawPlan {
         }
         return milestone
       }
+      const idOf = new Map(features.map((f) => [f.name, f.id]))
       return { ...milestone, requires: milestone.requires.map((n) => idOf.get(n) ?? n) }
     }),
     breaks: asBlocks(data.break, "break").map((u, i) => {
@@ -182,12 +183,25 @@ type TextFeature = Omit<RawFeature, "id" | "kind">
 /** v4: a `[[feature]]` is always a Feature — it is dated, never sized, and
  *  never nests; a Step is its own block. */
 function readFeaturesV4(features: readonly TextFeature[]): RawFeature[] {
+  const byName = new Map(features.map((f) => [f.name, f]))
+  const rootNameOf = (f: TextFeature): string => {
+    const seen = new Set<string>()
+    let node = f
+    while (node.parent != null && !seen.has(node.name)) {
+      seen.add(node.name)
+      const up = byName.get(node.parent)
+      if (!up) return node.parent
+      node = up
+    }
+    return node.name
+  }
   return features.map((f) => {
     const where = `feature "${f.name}"`
     if (f.parent != null) {
       throw new PlanParseError(
         `${where}: \`parent\` is gone in macroplan_version 4 — write this block as [[step]] ` +
-          `with feature = "<root>", or declare macroplan_version = 3`,
+          `with feature = "${rootNameOf(f)}", or declare macroplan_version = 3 ` +
+          `(a file without macroplan_version is read as 4)`,
       )
     }
     if (f.weeks != null || f.reestimateWeeks.length) {
@@ -223,6 +237,9 @@ function readSteps(blocks: readonly unknown[], features: readonly TextFeature[])
       throw new PlanParseError(
         `${where}: a Step re-estimates its Duration — use \`reestimate_weeks\`, not \`reestimates\``,
       )
+    }
+    if (raw.note != null) {
+      throw new PlanParseError(`${where}: \`note\` is gone — write the \`problem\``)
     }
     if (raw.area != null) {
       throw new PlanParseError(`${where}: a Step sits in its Feature's Area — remove \`area\``)
@@ -280,6 +297,22 @@ function legacyToSteps(features: readonly TextFeature[]): RawFeature[] {
     parent:
       f.parent == null ? undefined : byName.has(f.parent) ? idOf(byName.get(f.parent)!) : f.parent,
   }))
+}
+
+/** A Feature named "A › B" has the id of Step "B" of "A": reject the clash. */
+function requireUniqueIds(features: readonly RawFeature[]): void {
+  const seen = new Map<string, RawFeature>()
+  for (const f of features) {
+    const other = seen.get(f.id)
+    if (other) {
+      const [feature, step] = other.kind === "feature" ? [other, f] : [f, other]
+      const owner = step.id.slice(0, step.id.length - step.name.length - " › ".length)
+      throw new PlanParseError(
+        `feature "${feature.name}": its name collides with Step "${step.name}" of "${owner}" — rename one`,
+      )
+    }
+    seen.set(f.id, f)
+  }
 }
 
 /** Step names are unique within their Feature, at any depth. */

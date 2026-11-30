@@ -92,7 +92,7 @@ export interface FeatureRow {
    *  dashed from `committedEndWeek` (exclusive) to here (inclusive). */
   forecastWeek?: WeekId
   committedEndWeek?: WeekId // the latest estimate — `◯`, or the last `△`
-  outOfOrder: boolean // delivered while an earlier Feature in its chain was not
+  outOfOrder: boolean // delivered while an earlier Step in its chain was not
   started: boolean // its start week is on or before the current Week
   /** Set while open and the Forecast lands after the latest estimate. */
   slip?: Slip

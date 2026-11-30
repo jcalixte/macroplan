@@ -150,6 +150,13 @@ describe("versions", () => {
 
   it("rejects legacy nesting without a marker", () => {
     expect(() => parseMacroplan(legacy)).toThrow(/write this block as \[\[step\]\]/)
+    expect(() => parseMacroplan(legacy)).toThrow(/feature = "Root"/)
+    expect(() => parseMacroplan(legacy)).toThrow(/read as 4/)
+  })
+
+  it("names the root Feature through a chain of legacy parents", () => {
+    const src = legacy + `[[feature]]\nname = "Leaf"\nparent = "Child"\nweeks = 1\n`
+    expect(() => parseMacroplan(src)).toThrow(/feature = "Root"/)
   })
 
   it("reads v3 nesting as steps", () => {
@@ -187,5 +194,30 @@ describe("versions", () => {
       payments + `[[milestone]]\nname = "M"\nweek = 2026-06-22\nrequires = ["Payments"]\n`,
     )
     expect(plan.milestones[0].unmet).toEqual(["Payments"])
+  })
+})
+
+describe("step validation", () => {
+  it("rejects note on a step, pointing to problem", () => {
+    expect(() =>
+      parseMacroplan(feature("A", "start = 2026-06-01") + step("A", "S", 'weeks = 1\nnote = "x"')),
+    ).toThrow(/`note`.*`problem`/)
+  })
+
+  it("distinguishes a wrong-typed feature from a missing one", () => {
+    const wrong = `[[feature]]\nname = "A"\nstart = 2026-06-01\n[[step]]\nname = "S"\nfeature = 3\nweeks = 1\n`
+    expect(() => parseMacroplan(wrong)).toThrow(/`feature` must be a Feature name/)
+    const missing = `[[feature]]\nname = "A"\nstart = 2026-06-01\n[[step]]\nname = "S"\nweeks = 1\n`
+    expect(() => parseMacroplan(missing)).toThrow(/missing `feature`/)
+  })
+
+  it("rejects a Feature name that collides with a Step id", () => {
+    const src =
+      feature("A", "start = 2026-06-01") +
+      step("A", "B", "weeks = 1") +
+      feature("A › B", "start = 2026-06-01")
+    expect(() => parseMacroplan(src)).toThrow(
+      /feature "A › B": its name collides with Step "B" of "A" — rename one/,
+    )
   })
 })
