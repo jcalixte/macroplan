@@ -245,3 +245,47 @@ describe("App — on a phone", () => {
     expect(mountApp().findComponent({ name: "MacroplanGrid" }).props("compact")).toBe(true)
   })
 })
+
+describe("App — fold all", () => {
+  const nested =
+    `[[feature]]\nname = "Payments"\n` +
+    `[[step]]\nname = "Contract"\nfeature = "Payments"\nstart = 2026-06-01\nweeks = 1\n` +
+    `[[feature]]\nname = "Search"\n` +
+    `[[step]]\nname = "Index"\nfeature = "Search"\nstart = 2026-06-01\nweeks = 2\n`
+
+  function mountNested(expanded: string[] = []) {
+    localStorage.setItem(
+      "macroplan:library",
+      JSON.stringify({
+        version: 1,
+        activeId: "p",
+        plans: [{ id: "p", name: "Nested", source: nested, expanded }],
+      }),
+    )
+    return mount(App, { global: { stubs }, attachTo: document.body })
+  }
+  const toggle = (w: ReturnType<typeof mountNested>) => w.find('[aria-keyshortcuts="F"]')
+  const grid = (w: ReturnType<typeof mountNested>) =>
+    [...(w.findComponent({ name: "MacroplanGrid" }).props("expanded") as Set<string>)].sort()
+
+  it("unfolds everything, then folds everything, from one button", async () => {
+    const w = mountNested(["Payments"])
+    expect(toggle(w).text()).toBe("Unfold all")
+    await toggle(w).trigger("click")
+    expect(grid(w)).toEqual(["Payments", "Search"])
+    expect(toggle(w).text()).toBe("Fold all")
+    await toggle(w).trigger("click")
+    expect(grid(w)).toEqual([])
+  })
+
+  it("toggles on F", async () => {
+    const w = mountNested()
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true }))
+    await nextTick()
+    expect(grid(w)).toEqual(["Payments", "Search"])
+  })
+
+  it("hides the button when no row has Steps", () => {
+    expect(mountApp().find('[aria-keyshortcuts="F"]').exists()).toBe(false)
+  })
+})

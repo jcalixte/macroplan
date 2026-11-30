@@ -160,6 +160,15 @@ function cyclePlan(delta: number) {
 const parentNames = computed(() =>
   (plan.value?.rows ?? []).filter((r) => r.childCount > 0).map((r) => r.id),
 )
+const allUnfolded = computed(() => parentNames.value.every((id) => expanded.value.has(id)))
+const foldAllLabel = computed(() =>
+  allUnfolded.value
+    ? "Fold every Feature and Step with Steps"
+    : "Unfold every Feature and Step with Steps",
+)
+function toggleFoldAll() {
+  setExpanded(allUnfolded.value ? [] : parentNames.value)
+}
 
 const { theme, choice: themeChoice, choose: chooseTheme, toggle: toggleTheme } = useTheme()
 const otherTheme = computed(() => (theme.value === "dark" ? "light" : "dark"))
@@ -201,20 +210,13 @@ const commands = computed<Command[]>(() => {
     ] as Command[]
   ).filter((c) => !(narrow.value && c.id === "view-split"))
   if (parentNames.value.length) {
-    list.push(
-      {
-        id: "unfold-all",
-        group: "View",
-        label: "Unfold every Feature and Step with Steps",
-        run: () => setExpanded(parentNames.value),
-      },
-      {
-        id: "fold-all",
-        group: "View",
-        label: "Fold every Feature and Step with Steps",
-        run: () => setExpanded([]),
-      },
-    )
+    list.push({
+      id: "fold-all-toggle",
+      group: "View",
+      label: foldAllLabel.value,
+      chord: { key: "f" },
+      run: toggleFoldAll,
+    })
   }
 
   list.push({
@@ -494,6 +496,23 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           </span>
           <span class="flex-1"></span>
           <template v-if="plan">
+            <button
+              v-if="parentNames.length"
+              class="btn btn-ghost btn-sm"
+              aria-keyshortcuts="F"
+              :title="foldAllLabel"
+              @click="toggleFoldAll"
+            >
+              <svg v-if="allUnfolded" class="size-4" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 20l5 -5l5 5" />
+                <path d="M7 4l5 5l5 -5" />
+              </svg>
+              <svg v-else class="size-4" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 15l5 5l5 -5" />
+                <path d="M7 9l5 -5l5 5" />
+              </svg>
+              <span class="max-sm:sr-only">{{ allUnfolded ? "Fold all" : "Unfold all" }}</span>
+            </button>
             <button
               v-if="canShare"
               class="btn btn-ghost btn-sm"
