@@ -177,15 +177,15 @@ describe("usePresence", () => {
     expect(carets.value).toMatchObject([{ anchor: 21, head: 13, movedAt }])
   })
 
-  it("shows no caret for my own second tab", () => {
-    const doc = new Y.Doc()
-    const me = track(peer("Ada", "ada@sezane.com", null, doc))
-    const tab = track(peer("Ada", "ada@sezane.com", null, doc))
+  it("shows my own second tab's caret, as the row chips show that tab", () => {
+    const me = track(peer("Ada", "ada@sezane.com", null))
+    const tabDoc = new Y.Doc()
+    const tab = track(peer("Ada", "ada@sezane.com", null, tabDoc))
     const el = { selectionStart: 0, selectionEnd: 0, selectionDirection: "none" }
-    tab.setLocalStateField("caret", caretState(doc.getText("source"), el as HTMLTextAreaElement))
+    tab.setLocalStateField("caret", caretState(tabDoc.getText("source"), el as HTMLTextAreaElement))
     const { carets } = usePresence(me)
     relay(tab, me)
-    expect(carets.value).toEqual([])
+    expect(carets.value).toMatchObject([{ clientId: tab.clientID, name: "Ada", head: 0 }])
   })
 
   it("drops a photo URL another tab publishes from outside Google", () => {

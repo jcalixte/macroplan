@@ -209,18 +209,16 @@ export function usePresence(awareness: MaybeRefOrGetter<Awareness | null>): Pres
   // The published caret of each client the last time it changed, and when.
   const moves = new Map<number, { key: string; at: number }>()
 
-  // Another tab of the same Colleague is not someone else's caret.
+  // Every other tab's caret, my own included, as the row chips show them.
   const carets = computed<RemoteCaret[]>(() => {
     void tick.value
     const a = toValue(awareness)
-    const me = local.value
     if (!a) return []
     const out: RemoteCaret[] = []
     const seen = new Set<number>()
     for (const [clientId, raw] of a.getStates()) {
       const s = raw as Partial<PresenceState>
       if (clientId === a.clientID || !s.user || !s.caret) continue
-      if (me && s.user.email === me.email) continue
       const anchor = resolve(a.doc, s.caret.anchor)
       const head = resolve(a.doc, s.caret.head)
       if (anchor === null || head === null) continue
