@@ -68,12 +68,12 @@ declares `3` or less and uses `[[step]]`.
 
 ## Top-level fields
 
-| Key                 | Required | Type              | Default                | Meaning                                                                               |
-| ------------------- | -------- | ----------------- | ---------------------- | ------------------------------------------------------------------------------------- |
-| `macroplan_version` | no       | integer (`1`–`4`) | `4`                    | Format version (see above).                                                           |
-| `title`             | no       | string            | `"Untitled Macroplan"` | Display name of the plan.                                                             |
-| `start`             | no       | date              | auto-fit               | Left edge of the plan's week span. **Only extends** the span; never clips a feature.  |
-| `end`               | no       | date              | auto-fit               | Right edge of the plan's week span. **Only extends** the span; never clips a feature. |
+| Key                 | Required | Type              | Default                | Meaning                                                                                                             |
+| ------------------- | -------- | ----------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `macroplan_version` | no       | integer (`1`–`4`) | `4`                    | Format version (see above).                                                                                         |
+| `title`             | no       | string            | `"Untitled Macroplan"` | Display name of the plan.                                                                                           |
+| `start`             | no       | date              | auto-fit               | Left edge of the plan's week span. **Only extends** the span; never clips a feature.                                |
+| `end`               | no       | date              | auto-fit               | Right edge of the plan's week span. **Only extends** the span; never clips a feature. Not in a week before `start`. |
 
 Zero or more `[[feature]]`, `[[step]]`, `[[milestone]]` and `[[break]]` blocks
 follow.

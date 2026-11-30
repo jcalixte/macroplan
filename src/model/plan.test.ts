@@ -160,6 +160,17 @@ describe("authored plan span (start / end)", () => {
   it("rejects a non-date span bound", () => {
     expect(() => parseMacroplan("start = 123\n")).toThrow(/start/)
   })
+
+  it("rejects `end` before `start`", () => {
+    expect(() => parseMacroplan("start = 2026-11-30\nend = 2026-03-01\n")).toThrow(
+      /plan: `end` is before `start`/,
+    )
+  })
+
+  it("accepts `start` and `end` in the same week", () => {
+    const plan = buildPlan(parseMacroplan("start = 2026-06-03\nend = 2026-06-01\n"), TODAY)
+    expect(plan.weeks).toEqual(["2026-06-01"])
+  })
 })
 
 describe("parse validation", () => {

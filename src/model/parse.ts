@@ -143,12 +143,18 @@ export function parseMacroplan(source: string): RawPlan {
   validateNesting(features, version)
   validateTrouble(features, effective)
 
+  const start = data.start != null ? check(Ymd, data.start, "plan", "start") : undefined
+  const end = data.end != null ? check(Ymd, data.end, "plan", "end") : undefined
+  if (start != null && end != null && mondayOf(end) < mondayOf(start)) {
+    throw new PlanParseError("plan: `end` is before `start`")
+  }
+
   const featureNames = new Set(parsed.map((f) => f.name))
   return {
     title: data.title != null ? String(data.title) : "Untitled Macroplan",
     version,
-    start: data.start != null ? check(Ymd, data.start, "plan", "start") : undefined,
-    end: data.end != null ? check(Ymd, data.end, "plan", "end") : undefined,
+    start,
+    end,
     features,
     milestones: asBlocks(data.milestone, "milestone").map((m, i) => {
       const where = blockWhere("milestone", m, i)
