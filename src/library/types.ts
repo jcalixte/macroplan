@@ -12,6 +12,8 @@ export interface PlanEntry {
  *  and the Creator-only Archive. */
 export interface SharedState {
   status: Ref<"connecting" | "live" | "offline" | "signed-out" | "gone">
+  /** The open plan has local edits the server has not acknowledged yet. */
+  pending: ComputedRef<boolean>
   me: Ref<{ email: string; name: string; expiresAt: string } | null>
   /** A one-off message for the Colleague (shown as a toast); App clears it once shown. */
   notice: Ref<string | null>

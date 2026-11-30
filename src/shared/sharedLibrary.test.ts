@@ -76,7 +76,15 @@ function fakeServer(
     return json({ error: "not found" }, 404)
   })
 
-  return { fetch: fetch as unknown as typeof globalThis.fetch, calls, plans, archive }
+  return {
+    fetch: fetch as unknown as typeof globalThis.fetch,
+    calls,
+    plans,
+    archive,
+    setSignedIn: (value: boolean) => {
+      signedIn = value
+    },
+  }
 }
 
 /** A connectPlan stand-in: records each connection and lets the test drive its status. */
@@ -84,13 +92,20 @@ function fakeConnect() {
   const connections: {
     id: string
     status: ReturnType<typeof ref<PlanStatus>>
+    pending: ReturnType<typeof ref<boolean>>
     destroy: ReturnType<typeof vi.fn>
     awareness: Awareness
   }[] = []
   const connect = vi.fn((id: string, _doc: unknown, awareness: Awareness) => {
-    const c = { id, status: ref<PlanStatus>("connecting"), destroy: vi.fn(), awareness }
+    const c = {
+      id,
+      status: ref<PlanStatus>("connecting"),
+      pending: ref(false),
+      destroy: vi.fn(),
+      awareness,
+    }
     connections.push(c)
-    return { status: c.status, destroy: c.destroy }
+    return { status: c.status, pending: c.pending, destroy: c.destroy }
   })
   return { connect: connect as never, connections }
 }
@@ -127,8 +142,9 @@ function setup(
   const net = fakeConnect()
   const server = fakeServer({ ...opts, onArchive: (id) => opts.onArchive?.(id, net) })
   const nav = fakeLocation(opts.path, opts.search)
-  const deps = { fetch: server.fetch, connect: net.connect, storage: localStorage, ...nav }
-  return { server, net, nav, deps, open: () => createSharedLibrary(MODE, deps) }
+  const confirm = vi.fn(() => true)
+  const deps = { fetch: server.fetch, connect: net.connect, storage: localStorage, confirm, ...nav }
+  return { server, net, nav, deps, confirm, open: () => createSharedLibrary(MODE, deps) }
 }
 
 beforeEach(() => localStorage.clear())
@@ -351,5 +367,79 @@ describe("createSharedLibrary", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it("keeps the open plan when signing in again", async () => {
+    const { open, net } = setup({ plans: [plan("a", "Alpha")], path: "/a" })
+    const lib = await open()
+    net.connections[0].status.value = "live"
+    lib.source.value = 'title = "Unsent"\n'
+    await lib.shared?.signIn("token")
+    expect(lib.activeId.value).toBe("a")
+    expect(net.connections).toHaveLength(1)
+    expect(net.connections[0].destroy).not.toHaveBeenCalled()
+    expect(lib.source.value).toBe('title = "Unsent"\n')
+    expect(lib.shared?.me.value).toEqual(ME)
+    expect(lib.shared?.status.value).toBe("live")
+  })
+
+  it("asks before switching with unsynced edits", async () => {
+    const { open, net, confirm } = setup({
+      plans: [plan("a", "Alpha"), plan("b", "Bravo")],
+      path: "/a",
+    })
+    const lib = await open()
+    net.connections[0].pending.value = true
+    expect(lib.shared?.pending.value).toBe(true)
+    confirm.mockReturnValueOnce(false)
+    lib.selectPlan("b")
+    expect(confirm).toHaveBeenCalledWith(
+      "Your latest edits haven't reached the server yet. Switch anyway?",
+    )
+    expect(lib.activeId.value).toBe("a")
+    expect(net.connections[0].destroy).not.toHaveBeenCalled()
+    lib.selectPlan("b")
+    expect(lib.activeId.value).toBe("b")
+    expect(lib.shared?.pending.value).toBe(false)
+    lib.selectPlan("a")
+    expect(confirm).toHaveBeenCalledTimes(2)
+  })
+
+  it("prompts before unload while edits are unsynced", async () => {
+    const { open, net } = setup({ plans: [plan("a", "Alpha")], path: "/a" })
+    await open()
+    const calm = new Event("beforeunload", { cancelable: true })
+    window.dispatchEvent(calm)
+    expect(calm.defaultPrevented).toBe(false)
+    net.connections[0].pending.value = true
+    const risky = new Event("beforeunload", { cancelable: true })
+    window.dispatchEvent(risky)
+    expect(risky.defaultPrevented).toBe(true)
+  })
+
+  it("reconnects on 4401 when the session is still valid", async () => {
+    const { open, net } = setup({ plans: [plan("a", "Alpha")], path: "/a" })
+    const lib = await open()
+    net.connections[0].status.value = "signed-out"
+    await vi.waitFor(() => expect(net.connections).toHaveLength(2))
+    expect(net.connections[1].id).toBe("a")
+    expect(net.connections[0].destroy).toHaveBeenCalled()
+    expect(lib.shared?.me.value).toEqual(ME)
+    expect(lib.shared?.status.value).toBe("connecting")
+  })
+
+  it("asks to sign in on 4401 when the session is gone, then keeps the plan", async () => {
+    const { open, net, server } = setup({ plans: [plan("a", "Alpha")], path: "/a" })
+    const lib = await open()
+    lib.source.value = 'title = "Unsent"\n'
+    server.setSignedIn(false)
+    net.connections[0].status.value = "signed-out"
+    await vi.waitFor(() => expect(lib.shared?.status.value).toBe("signed-out"))
+    expect(lib.shared?.me.value).toBeNull()
+    expect(net.connections).toHaveLength(1)
+    await lib.shared?.signIn("token")
+    expect(net.connections).toHaveLength(2)
+    expect(net.connections[1].id).toBe("a")
+    expect(lib.source.value).toBe('title = "Unsent"\n')
   })
 })

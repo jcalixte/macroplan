@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, watch } from "vue"
+import { computed, ref, shallowRef, triggerRef, watch } from "vue"
 import type { ComputedRef, Ref, WatchStopHandle } from "vue"
 import { Awareness } from "y-protocols/awareness"
 import * as Y from "yjs"
@@ -27,6 +27,7 @@ const TUTORIAL_PREFIX = "tutorial:"
 const GONE_NOTICE = "That Macroplan was archived or never existed."
 const CREATOR_ONLY = "Only its Creator can archive this Macroplan."
 const OFFLINE_NOTICE = "Can’t reach the shared Library. Retrying…"
+const SWITCH_UNSYNCED = "Your latest edits haven't reached the server yet. Switch anyway?"
 
 interface PlanSummary {
   id: string
@@ -57,6 +58,8 @@ interface Session {
   binding: ReturnType<typeof createTextBinding>
   connection: PlanConnection
   stop: WatchStopHandle
+  /** A 4401 already sent this session back after /api/me said it was valid. */
+  rechecked: boolean
 }
 
 const BLOCK_THROTTLE_MS = 250
@@ -67,6 +70,7 @@ export interface SharedLibraryDeps {
   location?: Location
   history?: History
   storage?: Storage
+  confirm?: (message: string) => boolean
 }
 
 class HttpError extends Error {
@@ -99,6 +103,7 @@ export async function createSharedLibrary(
   const loc = deps.location ?? window.location
   const hist = deps.history ?? window.history
   const storage = deps.storage ?? window.localStorage
+  const confirmLeave = deps.confirm ?? ((message: string) => window.confirm(message))
 
   const status = ref<PlanStatus>("connecting")
   const me = ref<Me | null>(null)
@@ -186,7 +191,15 @@ export async function createSharedLibrary(
       awareness.setLocalState({ user, block: null } satisfies PresenceState)
     }
     const connection = connect(id, doc, awareness)
-    const s: Session = { id, doc, awareness, binding, connection, stop: () => {} }
+    const s: Session = {
+      id,
+      doc,
+      awareness,
+      binding,
+      connection,
+      stop: () => {},
+      rechecked: false,
+    }
     session.value = s
     s.stop = watch(connection.status, (st) => onStatus(s, st), { immediate: true, flush: "sync" })
     expandedIds.value = readExpanded(id)
@@ -195,12 +208,48 @@ export async function createSharedLibrary(
     write(LAST_KEY, id)
   }
 
+  /** A fresh socket for the open plan, on the same doc so no local edit is lost. */
+  function reconnect(s: Session): void {
+    s.stop()
+    s.connection.destroy()
+    s.connection = connect(s.id, s.doc, s.awareness)
+    s.stop = watch(s.connection.status, (st) => onStatus(s, st), {
+      immediate: true,
+      flush: "sync",
+    })
+    triggerRef(session)
+  }
+
   function onStatus(s: Session, st: PlanStatus): void {
     if (session.value !== s) return
     if (st === "gone" && s.id === archiving) return
+    if (st === "live") s.rechecked = false
+    if (st === "signed-out" && !s.rechecked) {
+      void recheckSession(s)
+      return
+    }
     status.value = st
     if (st === "signed-out") me.value = null
     if (st === "gone") void leaveGone(s.id)
+  }
+
+  /** On 4401, ask /api/me first: another tab may have signed in again. */
+  async function recheckSession(s: Session): Promise<void> {
+    s.rechecked = true
+    let fresh: Me | null = null
+    try {
+      const res = await fetchImpl("/api/me", { credentials: "same-origin" })
+      if (res.ok) fresh = (await res.json()) as Me
+    } catch {
+      /* unreachable: ask to sign in */
+    }
+    if (session.value !== s) return
+    if (fresh) {
+      me.value = fresh
+      reconnect(s)
+    } else {
+      onStatus(s, "signed-out")
+    }
   }
 
   /** The open plan was archived by its Creator: open another. */
@@ -280,6 +329,14 @@ export async function createSharedLibrary(
       await refreshArchive()
       bootFailed = false
       attempt = 0
+      const current = session.value
+      if (current && isListed(current.id)) {
+        // Signing in again keeps the open plan and any edits not yet sent.
+        current.rechecked = false
+        if (current.connection.status.value === "signed-out") reconnect(current)
+        else status.value = current.connection.status.value
+        return
+      }
       const wanted = idFromPath()
       if (wanted && !isListed(wanted)) notice.value = GONE_NOTICE
       const id = wanted && isListed(wanted) ? wanted : fallbackId()
@@ -297,15 +354,24 @@ export async function createSharedLibrary(
     if (bootFailed) void boot()
   })
 
+  const pending = computed(() => session.value?.connection.pending.value ?? false)
+  window.addEventListener("beforeunload", (event) => {
+    if (!pending.value) return
+    event.preventDefault()
+    event.returnValue = ""
+  })
+
   // ── Library operations ──────────────────────────────────────────────────────
   function selectPlan(id: string): void {
     if (lessons.value.some((l) => l.id === id)) {
+      if (pending.value && !confirmLeave(SWITCH_UNSYNCED)) return
       teardown()
       activeId.value = id
       derived.resetLastGood()
       return
     }
     if (!isListed(id) || session.value?.id === id) return
+    if (pending.value && !confirmLeave(SWITCH_UNSYNCED)) return
     open(id)
   }
 
@@ -394,6 +460,7 @@ export async function createSharedLibrary(
 
   const shared: SharedState = {
     status,
+    pending,
     me,
     notice,
     clientId: mode.clientId,
