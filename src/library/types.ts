@@ -1,5 +1,6 @@
 import type { ComputedRef, InjectionKey, Ref, WritableComputedRef } from "vue"
 import type { Plan } from "../model/types"
+import type { usePresence } from "../shared/presence"
 
 export interface PlanEntry {
   id: string
@@ -26,7 +27,8 @@ export interface SharedState {
   redo: () => void
   /** Hand the Library the editor's textarea, read lazily, so remote edits keep the caret. */
   attachEditor: (get: () => HTMLTextAreaElement | undefined) => void
-  presence?: unknown // typed in Task 10
+  /** Who else is in the open plan and which block each is editing. */
+  presence: ReturnType<typeof usePresence>
 }
 
 /** The seam App talks to: a private Library (localStorage) or a shared one. */

@@ -20,6 +20,7 @@ import { downloadSource } from "./composables/useSourceExport"
 import { SAMPLE_PLAN } from "./data/sample"
 import { useDerivedPlan } from "./library/derive"
 import { LIBRARY_KEY, type Library, type SharedState } from "./library/types"
+import type { Person } from "./shared/presence"
 
 // The editor lazy-loads Shiki and the grid is heavy; neither is under test here.
 const stubs = { PlanEditor: true, MacroplanGrid: true }
@@ -373,7 +374,14 @@ describe("App — the shared Library", () => {
   type Status = "connecting" | "live" | "offline" | "signed-out" | "gone"
 
   function stubLibrary(
-    opts: { status?: Status; mine?: boolean; expiresAt?: string; signedIn?: boolean } = {},
+    opts: {
+      status?: Status
+      mine?: boolean
+      expiresAt?: string
+      signedIn?: boolean
+      people?: Person[]
+      clash?: Person
+    } = {},
   ) {
     const source = ref(SAMPLE_PLAN)
     const derived = useDerivedPlan(source)
@@ -401,6 +409,11 @@ describe("App — the shared Library", () => {
       undo: vi.fn(),
       redo: vi.fn(),
       attachEditor: vi.fn(),
+      presence: {
+        people: computed(() => opts.people ?? []),
+        byRow: computed(() => new Map()),
+        clash: computed(() => opts.clash ?? null),
+      },
     }
     const library: Library = {
       source: computed({ get: () => source.value, set: (v) => (source.value = v) }),
@@ -427,6 +440,22 @@ describe("App — the shared Library", () => {
   function mountShared(library: Library) {
     return mount(App, { global: { stubs, provide: { [LIBRARY_KEY as symbol]: library } } })
   }
+
+  it("shows header avatars and warns when another Colleague is in my block", async () => {
+    const bob: Person = {
+      clientId: 2,
+      name: "Bob Ray",
+      email: "bob@sezane.com",
+      color: "#1d4ed8",
+      block: "Payments",
+    }
+    const w = mountShared(stubLibrary({ people: [bob], clash: bob }))
+    expect(w.find(".avatar").attributes("title")).toBe("Bob Ray")
+    expect(w.text()).toContain("Bob Ray is also editing Payments")
+    const calm = mountShared(stubLibrary())
+    expect(calm.find(".avatar").exists()).toBe(false)
+    expect(calm.text()).not.toContain("is also editing")
+  })
 
   const google = {
     accounts: { id: { initialize: vi.fn(), renderButton: vi.fn(), disableAutoSelect: vi.fn() } },

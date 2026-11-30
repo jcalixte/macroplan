@@ -5,11 +5,19 @@ import { GLYPH, MARKER_CLASS, TONE_TEXT, TONE_CHIP, chipClass } from "./glyphs"
 import { rowTone as tone, trouble, stateWord, slipCause, type Tone } from "../model/status"
 import { troubleBelow, visibleRows } from "../model/plan"
 import { weekLabel, type WeekId } from "../model/week"
+import { firstName, textOn } from "../shared/presence"
+import type { Person } from "../shared/presence"
 
 // `compact` narrows the name and Week columns for a phone, where a 16rem name
 // column would leave room for four Weeks.
 const props = withDefaults(
-  defineProps<{ plan: Plan; expanded?: ReadonlySet<string>; compact?: boolean }>(),
+  defineProps<{
+    plan: Plan
+    expanded?: ReadonlySet<string>
+    compact?: boolean
+    /** Colleagues per row id; absent in a private Library. */
+    presence?: Map<string, Person[]>
+  }>(),
   { expanded: () => new Set<string>(), compact: false },
 )
 const emit = defineEmits<{
@@ -351,6 +359,14 @@ const bandStyle = computed(() => ({
           >
             {{ row.name }}
           </button>
+          <span
+            v-for="p in presence?.get(row.id)"
+            :key="p.clientId"
+            class="presence-chip"
+            :title="`${p.name} is editing ${row.id}`"
+            :style="{ backgroundColor: p.color, color: textOn(p.color) }"
+            >{{ firstName(p.name) }}</span
+          >
           <span v-if="row.childCount" class="childcount">({{ row.childCount }})</span>
           <span
             v-if="hiddenTrouble(row)"
@@ -774,6 +790,15 @@ const bandStyle = computed(() => ({
 }
 /* The name opens the Feature's details: the one place a cut-off name, its
    Status and its Problem can all be read without hover or a long scroll. */
+.presence-chip {
+  flex-shrink: 0;
+  padding: 0 0.375rem;
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
 .namebtn {
   min-width: 0;
   padding: 0;

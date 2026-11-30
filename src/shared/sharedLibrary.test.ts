@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeEach, vi } from "vitest"
 import { ref } from "vue"
+import type { Awareness } from "y-protocols/awareness"
 import { SAMPLE_PLAN } from "../data/sample"
 import type { PlanStatus } from "./provider"
 import { createSharedLibrary } from "./sharedLibrary"
@@ -84,9 +85,10 @@ function fakeConnect() {
     id: string
     status: ReturnType<typeof ref<PlanStatus>>
     destroy: ReturnType<typeof vi.fn>
+    awareness: Awareness
   }[] = []
-  const connect = vi.fn((id: string) => {
-    const c = { id, status: ref<PlanStatus>("connecting"), destroy: vi.fn() }
+  const connect = vi.fn((id: string, _doc: unknown, awareness: Awareness) => {
+    const c = { id, status: ref<PlanStatus>("connecting"), destroy: vi.fn(), awareness }
     connections.push(c)
     return { status: c.status, destroy: c.destroy }
   })
@@ -315,5 +317,39 @@ describe("createSharedLibrary", () => {
     expect(lib.shared?.me.value).toEqual(ME)
     expect(lib.activeId.value).toBe("a")
     expect(net.connections).toHaveLength(2)
+  })
+
+  it("publishes the Colleague and, throttled, the block under the caret", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] })
+    try {
+      const { open, net } = setup({ plans: [plan("a", "Alpha")], path: "/a" })
+      const lib = await open()
+      const awareness = net.connections[0].awareness
+      expect(awareness.getLocalState()).toMatchObject({
+        user: { name: "Ada", email: "ada@sezane.com" },
+        block: null,
+      })
+
+      const textarea = document.createElement("textarea")
+      document.body.append(textarea)
+      textarea.focus()
+      lib.shared?.attachEditor(() => textarea)
+      const src = '[[feature]]\nname = "Payments"\n\n[[feature]]\nname = "Search"\n'
+      textarea.value = src
+      const at = (line: number) => {
+        textarea.selectionStart = textarea.selectionEnd =
+          src.split("\n").slice(0, line).join("\n").length + 1
+        document.dispatchEvent(new Event("selectionchange"))
+      }
+      at(1)
+      expect((awareness.getLocalState() as { block: string }).block).toBe("Payments")
+      at(4)
+      expect((awareness.getLocalState() as { block: string }).block).toBe("Payments")
+      vi.advanceTimersByTime(250)
+      expect((awareness.getLocalState() as { block: string }).block).toBe("Search")
+      textarea.remove()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

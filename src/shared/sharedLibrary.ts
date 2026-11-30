@@ -9,6 +9,8 @@ import type { LibraryMode } from "../library/mode"
 import type { Library, PlanEntry, SharedState } from "../library/types"
 import { parseMacroplan } from "../model/parse"
 import { createTextBinding } from "./binding"
+import { blockAt, colorFor, throttle, usePresence } from "./presence"
+import type { PresenceState } from "./presence"
 import { forgetGoogleSession } from "./google"
 import { backoffMs, connectPlan } from "./provider"
 import type { PlanConnection, PlanStatus } from "./provider"
@@ -55,6 +57,8 @@ interface Session {
   connection: PlanConnection
   stop: WatchStopHandle
 }
+
+const BLOCK_THROTTLE_MS = 250
 
 export interface SharedLibraryDeps {
   fetch?: typeof fetch
@@ -105,6 +109,7 @@ export async function createSharedLibrary(
   const session = shallowRef<Session | null>(null)
   const expandedIds = ref<string[]>([])
   let textarea: () => HTMLTextAreaElement | undefined = () => undefined
+  const presence = usePresence(() => session.value?.awareness ?? null)
   let lessonCount = 0
   // The plan this tab is archiving: the server closes its sockets with 4404
   // before answering, and that `gone` is ours, not news to show.
@@ -175,6 +180,10 @@ export async function createSharedLibrary(
     const doc = new Y.Doc()
     const awareness = new Awareness(doc)
     const binding = createTextBinding(doc.getText("source"), { textarea: () => textarea() })
+    if (me.value) {
+      const user = { name: me.value.name, email: me.value.email, color: colorFor(me.value.email) }
+      awareness.setLocalState({ user, block: null } satisfies PresenceState)
+    }
     const connection = connect(id, doc, awareness)
     const s: Session = { id, doc, awareness, binding, connection, stop: () => {} }
     session.value = s
@@ -419,7 +428,24 @@ export async function createSharedLibrary(
     attachEditor(get) {
       textarea = get
     },
+    presence,
   }
+
+  // The Feature or Step under the caret, published through awareness. Listening
+  // on the document finds the textarea whenever it is mounted.
+  const publishBlock = throttle(() => {
+    const el = textarea()
+    const aw = session.value?.awareness
+    if (!el || !aw || !aw.getLocalState()) return
+    const line = el.value.slice(0, el.selectionStart).split("\n").length - 1
+    aw.setLocalStateField("block", blockAt(el.value, line))
+  }, BLOCK_THROTTLE_MS)
+  const onCaret = () => {
+    const el = textarea()
+    if (el && document.activeElement === el) publishBlock.call()
+  }
+  document.addEventListener("selectionchange", onCaret)
+  document.addEventListener("keyup", onCaret)
 
   const library: Library = {
     source,

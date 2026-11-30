@@ -75,6 +75,9 @@ const inLesson = computed(
   () => plans.value.find((p) => p.id === activeId.value)?.group === "Tutorial",
 )
 const synced = computed(() => !!shared && !inLesson.value)
+// Presence only exists for a synced plan; a private Library or lesson passes none.
+const presencePeople = computed(() => (synced.value ? shared?.presence.people.value : undefined))
+const presenceByRow = computed(() => (synced.value ? shared?.presence.byRow.value : undefined))
 // Read-only until the open plan is live. The Offline banner waits until it has
 // been live once: a plan still connecting for the first time shows nothing.
 const wasLive = ref(false)
@@ -632,6 +635,14 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
       />
     </div>
 
+    <div
+      v-if="synced && shared?.presence.clash.value"
+      class="banner alert alert-warning alert-soft"
+      role="status"
+    >
+      {{ shared.presence.clash.value.name }} is also editing {{ shared.presence.clash.value.block }}
+    </div>
+
     <main ref="mainEl" class="flex min-h-0 flex-1 flex-col md:flex-row">
       <section
         v-if="showSource"
@@ -756,11 +767,12 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
 
         <div class="min-h-0 flex-1 overflow-auto px-4 pb-4">
           <div v-if="plan" ref="exportRoot" class="export-root">
-            <PlanHeader :plan="plan" />
+            <PlanHeader :plan="plan" :people="presencePeople" />
             <MacroplanGrid
               :key="activeId"
               :plan="plan"
               :expanded="expanded"
+              :presence="presenceByRow"
               :compact="narrow"
               @toggle="toggleExpanded"
               @inspect="inspecting = $event"

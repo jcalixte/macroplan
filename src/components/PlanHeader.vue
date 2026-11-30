@@ -3,8 +3,10 @@ import { computed } from "vue"
 import type { Plan } from "../model/types"
 import { tallyPlan } from "../model/plan"
 import { weekLabel } from "../model/week"
+import { initials, textOn } from "../shared/presence"
+import type { Person } from "../shared/presence"
 
-const props = defineProps<{ plan: Plan }>()
+const props = defineProps<{ plan: Plan; people?: Person[] }>()
 
 const tally = computed(() => tallyPlan(props.plan))
 
@@ -39,7 +41,20 @@ const items = computed(() => {
 
 <template>
   <header class="plan-header">
-    <h2 class="plan-title">{{ plan.title }}</h2>
+    <div class="title-line">
+      <h2 class="plan-title">{{ plan.title }}</h2>
+      <ul v-if="people?.length" class="avatars" aria-label="Colleagues in this Macroplan">
+        <li
+          v-for="p in people"
+          :key="p.clientId"
+          class="avatar"
+          :title="p.name"
+          :style="{ backgroundColor: p.color, color: textOn(p.color) }"
+        >
+          {{ initials(p.name) }}
+        </li>
+      </ul>
+    </div>
     <p class="plan-span">
       {{ span }} · {{ tally.features }} feature{{ tally.features === 1 ? "" : "s" }}
     </p>
@@ -69,6 +84,30 @@ const items = computed(() => {
   display: grid;
   gap: 0.25rem;
   margin-bottom: 1rem;
+}
+.title-line {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.avatars {
+  display: flex;
+  flex-shrink: 0;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-left: -0.375rem;
+  border-radius: 9999px;
+  border: 2px solid var(--color-base-100);
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.avatar:first-child {
+  margin-left: 0;
 }
 .plan-title {
   font-size: 1.25rem;
