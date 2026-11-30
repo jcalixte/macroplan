@@ -46,7 +46,12 @@ One image serves both modes. Without `GOOGLE_CLIENT_ID` it serves the static SPA
 
 - **Google OAuth client**: create a Web application client with an External consent screen, scopes `openid email profile`, and the deployed origin as an authorised JavaScript origin.
 - **Sessions** last a fixed 7 days and never slide; a banner warns one hour before expiry. WebSocket upgrades require `Origin` to match `Host`.
-- **Run**: `pnpm build`, then `pnpm server` (`node server/main.ts`). To try shared mode locally, build with `VITE_LIBRARY=shared`, `VITE_GOOGLE_CLIENT_ID` and `VITE_SIGN_IN_DOMAINS` set, then start the server with `GOOGLE_CLIENT_ID` and `SIGN_IN_DOMAINS`. `pnpm dev` has no proxy for `/api` or `/ws`, so it only serves the private Library.
+- **Run**: `pnpm build`, then `pnpm server` (`node server/main.ts`).
+- **Try the shared Library locally** (`pnpm dev`, which proxies `/api` and `/ws` to `pnpm server` on port 8000):
+  1. Add `http://localhost:5173` to the OAuth client's authorised JavaScript origins.
+  2. Create `.env.local` (git-ignored) with `VITE_LIBRARY=shared`, `VITE_GOOGLE_CLIENT_ID=…` and `VITE_SIGN_IN_DOMAINS=…`.
+  3. Start the server: `GOOGLE_CLIENT_ID=… SIGN_IN_DOMAINS=… MACROPLAN_DB=./data/dev.db pnpm server`.
+  4. In another terminal, run `pnpm dev` and open `http://localhost:5173`.
 - **Check**: `pnpm check:bundle` after `pnpm build`, fails if the shared Library code is statically reachable from `dist/index.html`.
 - **Operate**: data volume, snapshots, restore and reverse-proxy requirements are in [docs/operations.md](docs/operations.md).
 

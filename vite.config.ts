@@ -24,4 +24,12 @@ function versionFile(): Plugin {
 export default defineConfig({
   plugins: [vue(), tailwindcss(), versionFile()],
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
+  // Shared mode under `pnpm dev`. changeOrigin stays off so Host and Origin both read
+  // localhost:5173, which the server's WebSocket Origin check requires.
+  server: {
+    proxy: {
+      "/api": "http://localhost:8000",
+      "/ws": { target: "ws://localhost:8000", ws: true },
+    },
+  },
 })
