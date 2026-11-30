@@ -543,6 +543,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           @download="downloadToml"
           :archived="archived"
           :can-archive="shared?.canArchive"
+          :shared="!!shared"
           @archive="archive"
           @restore="restoreArchived"
         />
@@ -618,7 +619,11 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
     </header>
 
     <div v-if="offline" class="banner alert alert-warning alert-soft" role="status">
-      Offline — read-only
+      {{
+        shared?.pending.value
+          ? "Unsynced edits — keep this tab open until you're back online"
+          : "Offline — read-only"
+      }}
     </div>
     <div
       v-if="shared && sessionEndsSoon && shared.status.value !== 'signed-out'"
@@ -1042,6 +1047,11 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
 }
 .export-root.exporting :deep(.macroplan) {
   overflow: visible;
+}
+/* Who is in the plan right now is live presence, not part of the Macroplan. */
+.export-root.exporting :deep(.avatars),
+.export-root.exporting :deep(.presence-chip) {
+  display: none;
 }
 /* An Area's own Plan is drawn off screen, then cloned by the exporter. */
 .area-host {

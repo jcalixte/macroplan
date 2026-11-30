@@ -55,4 +55,18 @@ describe("PlanSwitcher", () => {
       "Archive “Alpha”",
     ])
   })
+
+  it("says the private Archive keeps the last one", () => {
+    const w = mount(PlanSwitcher, {
+      props: { plans, activeId: "a", archived: { id: "z", name: "Zulu" } },
+    })
+    expect(w.find(".archive-title").text()).toBe("Archive · keeps the last one")
+  })
+
+  it("says the shared Archive keeps 30 days", () => {
+    const w = mount(PlanSwitcher, {
+      props: { plans, activeId: "a", archived: { id: "z", name: "Zulu" }, shared: true },
+    })
+    expect(w.find(".archive-title").text()).toBe("Archive · 30 days")
+  })
 })

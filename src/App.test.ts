@@ -14,6 +14,7 @@ vi.mock("./composables/useSourceExport", async (importOriginal) => {
 vi.mock("html-to-image", () => ({ toBlob: vi.fn(async () => new Blob(["png"])) }))
 
 import App from "./App.vue"
+import appSource from "./App.vue?raw"
 import { toBlob } from "html-to-image"
 import type { Command } from "./components/CommandPalette.vue"
 import { downloadSource } from "./composables/useSourceExport"
@@ -381,14 +382,17 @@ describe("App — the shared Library", () => {
       signedIn?: boolean
       people?: Person[]
       clash?: Person
+      pending?: boolean
     } = {},
   ) {
     const source = ref(SAMPLE_PLAN)
     const derived = useDerivedPlan(source)
     const status = ref<Status>(opts.status ?? "live")
+    const pending = ref(opts.pending ?? false)
     const plans = [{ id: "a", name: "Alpha" }]
     const shared: SharedState = {
       status,
+      pending: computed(() => pending.value),
       me: ref(
         opts.signedIn === false
           ? null
@@ -546,5 +550,38 @@ describe("App — the shared Library", () => {
     w.findComponent({ name: "PlanEditor" }).vm.$emit("redo")
     expect(library.shared!.undo).toHaveBeenCalled()
     expect(library.shared!.redo).toHaveBeenCalled()
+  })
+
+  it("warns to keep the tab open while offline with unsynced edits", async () => {
+    const library = stubLibrary({ status: "live", pending: true })
+    const w = mountShared(library)
+    expect(w.text()).not.toContain("Unsynced edits")
+    library.shared!.status.value = "offline"
+    await nextTick()
+    expect(w.text()).toContain("Unsynced edits — keep this tab open until you're back online")
+    expect(w.text()).not.toContain("Offline — read-only")
+  })
+
+  it("passes the shared Archive label to the switcher", () => {
+    const w = mountShared(stubLibrary())
+    expect(w.findComponent({ name: "PlanSwitcher" }).props("shared")).toBe(true)
+    expect(mountApp().findComponent({ name: "PlanSwitcher" }).props("shared")).toBe(false)
+  })
+
+  it("keeps presence out of exported PNGs", () => {
+    const bob: Person = {
+      clientId: 2,
+      name: "Bob Ray",
+      email: "bob@sezane.com",
+      color: "#1d4ed8",
+      block: "Payments",
+    }
+    const w = mountShared(stubLibrary({ people: [bob] }))
+    const root = w.find(".export-root")
+    expect(root.find(".avatars").exists()).toBe(true)
+    expect(root.findComponent({ name: "MacroplanGrid" }).props("presence")).toBeDefined()
+    const rule =
+      /\.export-root\.exporting :deep\(\.avatars\),\s*\.export-root\.exporting :deep\(\.presence-chip\)\s*\{\s*display: none;/
+    expect(appSource).toMatch(rule)
   })
 })

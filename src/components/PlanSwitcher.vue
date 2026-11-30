@@ -9,8 +9,10 @@ const props = withDefaults(
     archived?: { id: string; name: string } | null
     /** Whether this Colleague may archive a plan; in a shared Library only its Creator can. */
     canArchive?: (id: string) => boolean
+    /** A shared Library keeps archived plans 30 days; a private one keeps the last. */
+    shared?: boolean
   }>(),
-  { archived: null, canArchive: () => true },
+  { archived: null, canArchive: () => true, shared: false },
 )
 
 const emit = defineEmits<{
@@ -97,7 +99,9 @@ function remove(id: string, event: Event) {
       </template>
       <template v-if="archived">
         <div class="my-1 border-t border-base-200"></div>
-        <li class="menu-title archive-title">Archive · keeps the last one</li>
+        <li class="menu-title archive-title">
+          {{ shared ? "Archive · 30 days" : "Archive · keeps the last one" }}
+        </li>
         <li class="plan-row">
           <span class="archived-name min-w-0 flex-1 truncate">{{ archived.name }}</span>
           <button
