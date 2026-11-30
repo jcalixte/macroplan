@@ -491,7 +491,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           Macroplan
         </button>
       </div>
-      <div class="join" role="group" aria-label="Macroplan zoom">
+      <div v-if="!narrow" class="join" role="group" aria-label="Macroplan zoom">
         <button
           class="btn btn-ghost btn-sm btn-square join-item"
           aria-label="Zoom out the Macroplan"

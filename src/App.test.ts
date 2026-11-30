@@ -249,6 +249,15 @@ describe("App — on a phone", () => {
   it("draws the grid compact", () => {
     expect(mountApp().findComponent({ name: "MacroplanGrid" }).props("compact")).toBe(true)
   })
+
+  it("leaves zoom to the palette, keeping the header for the plan switcher", () => {
+    const w = mountApp()
+    expect(w.find('[aria-label="Zoom in the Macroplan"]').exists()).toBe(false)
+    const ids = (w.findComponent({ name: "CommandPalette" }).props("commands") as Command[]).map(
+      (c) => c.id,
+    )
+    expect(ids).toContain("zoom-in")
+  })
 })
 
 describe("App — fold all", () => {
