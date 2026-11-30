@@ -88,6 +88,11 @@ const weeks = computed(() => props.plan.weeks)
 // The gutter collapses to zero width when nothing is grouped, so an Area-less
 // plan spends no room on it. The column always exists, so column math is
 // unconditional — only its width changes.
+// The gutter's height floor, in characters: the label wraps between words but
+// never inside one. Capped so a one-word essay cannot stretch a row too far;
+// past it the label is clipped and its title tooltip carries the rest.
+const longestWord = (area: string) =>
+  Math.min(14, Math.max(...area.split(/\s+/).map((w) => w.length)))
 const hasAreas = computed(() => props.plan.bands.some((b) => b.area != null))
 // CSS zoom scales the whole grid at once, so BAND_CHAR's px flag packing and
 // the scroll-to-now math (in the root's own unzoomed px) stay right.
@@ -350,7 +355,10 @@ const bandStyle = computed(() => ({
         :key="'band-' + b.start"
         class="areacell"
         :class="{ 'band-start': bandStarts.has(b.start) }"
-        :style="{ gridRow: `${b.start + 2} / span ${b.span}` }"
+        :style="{
+          gridRow: `${b.start + 2} / span ${b.span}`,
+          ...(b.area && { '--area-ch': longestWord(b.area) }),
+        }"
       >
         <span v-if="b.area" class="arealabel" :title="b.area">
           <span class="arealabel-text">{{ b.area }}</span>
@@ -664,11 +672,15 @@ const bandStyle = computed(() => ({
   justify-content: center;
   overflow: hidden;
   /* Size containment keeps the label from stretching its rows: a one-Feature
-     Area's row would grow to the label's full length. The min-height is the
-     label's own floor; it wraps onto a second line within it. */
+     Area's row would grow to the label's full length. The floor is the label's
+     longest word (--area-ch, set inline; Fira Code is monospace, so 1ch per
+     letter plus its tracking), so it wraps between words, never inside one.
+     An unlabelled band has no floor and leaves its rows alone. */
   contain: size;
-  min-height: 4rem;
-  padding-block: 0.25rem;
+  font-size: 0.6875rem;
+  letter-spacing: 0.03em;
+  min-height: calc(var(--area-ch, 0) * (1ch + 0.03em) + 0.75rem);
+  padding-block: 0.375rem;
   background: var(--color-base-200);
   border-right: 1px solid var(--color-base-300);
 }
@@ -688,7 +700,7 @@ const bandStyle = computed(() => ({
   border-top: var(--frontier);
 }
 /* Reads bottom-to-top, like a chart's Y-axis label — the one dimension a band
-   has room in. Wraps onto a second line, then truncates (with a title tooltip). */
+   has room in. Wraps between words, then clips (with a title tooltip). */
 .arealabel {
   display: flex;
   align-items: center;
@@ -696,9 +708,7 @@ const bandStyle = computed(() => ({
   width: 100%;
   height: 100%;
   overflow: hidden;
-  font-size: 0.6875rem;
   font-weight: 700;
-  letter-spacing: 0.03em;
   color: color-mix(in oklab, var(--color-base-content) 70%, var(--color-base-100));
 }
 .arealabel-text {
@@ -709,7 +719,6 @@ const bandStyle = computed(() => ({
   overflow: hidden;
   line-height: 1.15;
   text-wrap: balance;
-  overflow-wrap: anywhere;
 }
 .areacorner {
   left: 0;

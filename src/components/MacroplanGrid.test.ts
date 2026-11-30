@@ -196,6 +196,13 @@ describe("F8 — Area gutter", () => {
     expect(grid(feat("A") + feat("B")).findAll(".band-start")).toHaveLength(0)
   })
 
+  it("floors a labelled band at its longest word, so a label never breaks mid-word", () => {
+    const cells = grid(feat("A", "Change management") + feat("B")).findAll(".areacell")
+    const style = (text: string) => cells.find((c) => c.text() === text)!.attributes("style")
+    expect(style("Change management")).toContain("--area-ch: 10")
+    expect(style("")).not.toContain("--area-ch")
+  })
+
   it("truncates a long label with a tooltip rather than overflowing a 1-row band", () => {
     const label = grid(feat("A", "Change management")).find(".arealabel")
     expect(label.attributes("title")).toBe("Change management")
