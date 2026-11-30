@@ -72,6 +72,10 @@ export function usePngExport() {
     // for the length of the render.
     const clone = el.cloneNode(true) as HTMLElement
     clone.classList.add("exporting")
+    // The reader's grid zoom is theirs alone: a shared image is always 100%.
+    for (const z of clone.querySelectorAll<HTMLElement>("[style*='zoom']")) {
+      z.style.removeProperty("zoom")
+    }
     const host = document.createElement("div")
     host.setAttribute("aria-hidden", "true")
     host.inert = true

@@ -94,6 +94,22 @@ describe("render target", () => {
     expect(captured?.isConnected).toBe(false)
     live.remove()
   })
+
+  it("renders the plan at 100% whatever the reader's grid zoom", async () => {
+    const live = document.createElement("div")
+    live.innerHTML = '<div class="macroplan" style="--area-w: 2rem; zoom: 1.5">grid</div>'
+    let zoom: string | undefined
+    vi.doMock("html-to-image", () => ({
+      toBlob: async (node: HTMLElement) => {
+        zoom = node.querySelector<HTMLElement>(".macroplan")!.style.zoom
+        return new Blob(["png"], { type: "image/png" })
+      },
+    }))
+    vi.stubGlobal("navigator", { ...navigator, canShare: () => true, share: vi.fn(async () => {}) })
+    await usePngExport().sharePng(live, "a.png", "A")
+    expect(zoom).toBe("")
+    expect(live.querySelector<HTMLElement>(".macroplan")!.style.zoom).toBe("1.5")
+  })
 })
 
 describe("areaExportFilename", () => {
