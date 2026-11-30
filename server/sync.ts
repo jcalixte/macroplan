@@ -51,6 +51,16 @@ function planId(pathname: string): string | null {
   }
 }
 
+function sameOrigin(request: IncomingMessage): boolean {
+  const { origin, host } = request.headers
+  if (!origin || !host) return false
+  try {
+    return new URL(origin).host === host
+  } catch {
+    return false
+  }
+}
+
 function send(conn: WebSocket, message: Uint8Array): void {
   if (conn.readyState === WebSocket.OPEN) conn.send(message)
 }
@@ -184,6 +194,11 @@ export function attachSync(
     const id = planId(pathname)
     if (id === null) {
       socket.destroy()
+      return
+    }
+    if (!sameOrigin(request)) {
+      socket.once("finish", () => socket.destroy())
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
       return
     }
     wss.handleUpgrade(request, socket, head, (conn) => connect(conn, request, id))

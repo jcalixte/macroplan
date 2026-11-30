@@ -61,10 +61,16 @@ interface Client {
   pongs: number
 }
 
-function connect(port: number, path: string, cookie?: string): Client {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, {
-    headers: cookie ? { cookie } : {},
-  })
+function connect(
+  port: number,
+  path: string,
+  cookie?: string,
+  origin: string | null = `http://127.0.0.1:${port}`,
+): Client {
+  const headers: Record<string, string> = {}
+  if (cookie) headers.cookie = cookie
+  if (origin !== null) headers.origin = origin
+  const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, { headers })
   const doc = new Y.Doc()
   const awareness = new awarenessProtocol.Awareness(doc)
   awareness.setLocalState(null)
@@ -132,6 +138,16 @@ interface AwarenessChange {
   removed: number[]
 }
 
+function refusal(client: Client): Promise<number | undefined> {
+  return new Promise((resolve) => {
+    client.ws.on("unexpected-response", (_request, response) => {
+      resolve(response.statusCode)
+      client.ws.terminate()
+    })
+    client.ws.on("open", () => resolve(undefined))
+  })
+}
+
 function cookieFor(db: Database, colleague = ADA, now?: Date): string {
   return `theme=dark; ${SESSION_COOKIE}=${createSession(db, colleague, now).id}`
 }
@@ -167,6 +183,22 @@ describe("sync loop", () => {
     const client = connect(port, "/elsewhere", cookieFor(db))
     const failed = new Promise<boolean>((resolve) => client.ws.on("error", () => resolve(true)))
     expect(await failed).toBe(true)
+  })
+
+  it("refuses an upgrade from another origin", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db)
+    const client = connect(port, `/ws/${plan.id}`, cookieFor(db), "https://evil.apoena.dev")
+    expect(await refusal(client)).toBe(403)
+  })
+
+  it("refuses an upgrade without an origin", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db)
+    const client = connect(port, `/ws/${plan.id}`, cookieFor(db), null)
+    expect(await refusal(client)).toBe(403)
   })
 
   it("closes a plan's sockets with 4404 when it is archived", async () => {
