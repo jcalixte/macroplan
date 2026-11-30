@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue"
+import type { PlanEntry } from "../library/types"
 
-const props = defineProps<{
-  plans: { id: string; name: string }[]
-  activeId: string
-  archived?: { id: string; name: string } | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    plans: PlanEntry[]
+    activeId: string
+    archived?: { id: string; name: string } | null
+    /** Whether this Colleague may archive a plan; in a shared Library only its Creator can. */
+    canArchive?: (id: string) => boolean
+  }>(),
+  { archived: null, canArchive: () => true },
+)
 
 const emit = defineEmits<{
   select: [id: string]
@@ -14,6 +20,17 @@ const emit = defineEmits<{
   archive: [id: string]
   restore: []
 }>()
+
+// Plans with a group (the tutorial lessons) come after the others, under its name.
+const sections = computed(() => {
+  const groups = new Map<string, PlanEntry[]>([["", []]])
+  for (const plan of props.plans) {
+    const key = plan.group ?? ""
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key)!.push(plan)
+  }
+  return [...groups].map(([group, rows]) => ({ group, rows }))
+})
 
 const activeName = computed(
   () => props.plans.find((p) => p.id === props.activeId)?.name ?? "Untitled",
@@ -25,10 +42,15 @@ const activeName = computed(
 // (A v-for ref array doesn't promise source order, so read the DOM.)
 const menu = ref<HTMLUListElement>()
 
-function remove(index: number) {
-  emit("archive", props.plans[index].id)
+const archiveButtons = () => [
+  ...(menu.value?.querySelectorAll<HTMLButtonElement>("button.archive") ?? []),
+]
+
+function remove(id: string, event: Event) {
+  const index = archiveButtons().indexOf(event.currentTarget as HTMLButtonElement)
+  emit("archive", id)
   nextTick(() => {
-    const next = menu.value?.querySelectorAll<HTMLButtonElement>("button.archive") ?? []
+    const next = archiveButtons()
     next[Math.min(index, next.length - 1)]?.focus()
   })
 }
@@ -45,28 +67,34 @@ function remove(index: number) {
       tabindex="0"
       class="menu dropdown-content z-50 mt-1 w-72 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
     >
-      <li v-for="(p, i) in plans" :key="p.id" class="plan-row">
-        <a
-          class="min-w-0 flex-1"
-          :class="{ active: p.id === activeId }"
-          @click="emit('select', p.id)"
-        >
-          <span class="truncate">{{ p.name }}</span>
-          <span v-if="p.id === activeId" aria-hidden="true">✓</span>
-        </a>
-        <button
-          class="btn btn-ghost btn-sm btn-square archive"
-          :title="`Archive “${p.name}”`"
-          :aria-label="`Archive “${p.name}”`"
-          @click="remove(i)"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 6a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z" />
-            <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" />
-            <path d="M10 12l4 0" />
-          </svg>
-        </button>
-      </li>
+      <template v-for="section in sections" :key="section.group">
+        <li v-if="section.group && section.rows.length" class="menu-title group-title">
+          {{ section.group }}
+        </li>
+        <li v-for="p in section.rows" :key="p.id" class="plan-row">
+          <a
+            class="min-w-0 flex-1"
+            :class="{ active: p.id === activeId }"
+            @click="emit('select', p.id)"
+          >
+            <span class="truncate">{{ p.name }}</span>
+            <span v-if="p.id === activeId" aria-hidden="true">✓</span>
+          </a>
+          <button
+            v-if="canArchive(p.id)"
+            class="btn btn-ghost btn-sm btn-square archive"
+            :title="`Archive “${p.name}”`"
+            :aria-label="`Archive “${p.name}”`"
+            @click="remove(p.id, $event)"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 6a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z" />
+              <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" />
+              <path d="M10 12l4 0" />
+            </svg>
+          </button>
+        </li>
+      </template>
       <template v-if="archived">
         <div class="my-1 border-t border-base-200"></div>
         <li class="menu-title archive-title">Archive · keeps the last one</li>
@@ -112,7 +140,8 @@ function remove(index: number) {
   color: var(--color-ink-muted);
   font-style: italic;
 }
-.archive-title {
+.archive-title,
+.group-title {
   font-size: 0.75rem;
   color: var(--color-ink-muted);
 }

@@ -30,4 +30,29 @@ describe("PlanSwitcher", () => {
     expect(w.emitted("new")).toBeTruthy()
     expect(w.emitted("download")?.[0]).toEqual(["a"])
   })
+
+  it("groups tutorial lessons under Tutorial", () => {
+    const w = mount(PlanSwitcher, {
+      props: {
+        plans: [
+          { id: "tutorial:1", name: "Lesson 1", group: "Tutorial" as const },
+          { id: "a", name: "Alpha" },
+        ],
+        activeId: "a",
+      },
+    })
+    const items = w.findAll("li").map((li) => li.text())
+    const heading = items.indexOf("Tutorial")
+    expect(heading).toBeGreaterThan(items.findIndex((t) => t.includes("Alpha")))
+    expect(items[heading + 1]).toContain("Lesson 1")
+  })
+
+  it("hides the archive button on plans the Colleague may not archive", () => {
+    const w = mount(PlanSwitcher, {
+      props: { plans, activeId: "a", canArchive: (id: string) => id === "a" },
+    })
+    expect(w.findAll("button.archive").map((b) => b.attributes("aria-label"))).toEqual([
+      "Archive “Alpha”",
+    ])
+  })
 })

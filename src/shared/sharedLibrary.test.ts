@@ -1,0 +1,277 @@
+// @vitest-environment happy-dom
+import { describe, it, expect, beforeEach, vi } from "vitest"
+import { ref } from "vue"
+import { SAMPLE_PLAN } from "../data/sample"
+import type { PlanStatus } from "./provider"
+import { createSharedLibrary } from "./sharedLibrary"
+
+const MODE = { kind: "shared" as const, clientId: "cid", domains: ["sezane.com"] }
+const ME = { email: "ada@sezane.com", name: "Ada", expiresAt: "2026-12-07T00:00:00.000Z" }
+
+interface Summary {
+  id: string
+  title: string
+  creatorEmail: string
+  mine: boolean
+}
+
+/** An in-memory stand-in for the server's /api routes. */
+function fakeServer(init: { plans?: Summary[]; signedIn?: boolean } = {}) {
+  const plans: Summary[] = [...(init.plans ?? [])]
+  const archive: (Summary & { archivedAt: string })[] = []
+  let signedIn = init.signedIn ?? true
+  const calls: { method: string; path: string; body?: unknown }[] = []
+  let nextId = 1
+
+  const json = (data: unknown, status = 200) =>
+    new Response(JSON.stringify(data), {
+      status,
+      headers: { "content-type": "application/json" },
+    })
+
+  const fetch = vi.fn(async (input: RequestInfo | URL, initReq?: RequestInit) => {
+    const path = String(input)
+    const method = initReq?.method ?? "GET"
+    const body = initReq?.body ? JSON.parse(String(initReq.body)) : undefined
+    calls.push({ method, path, body })
+    if (path === "/api/auth/google" && method === "POST") {
+      signedIn = true
+      return json(ME)
+    }
+    if (path === "/api/auth/signout") {
+      signedIn = false
+      return new Response(null, { status: 204 })
+    }
+    if (!signedIn) return json({ error: "Sign in first" }, 401)
+    if (path === "/api/me") return json(ME)
+    if (path === "/api/plans" && method === "GET") return json(plans)
+    if (path === "/api/plans" && method === "POST") {
+      const p = { id: `new${nextId++}`, title: "Untitled", creatorEmail: ME.email, mine: true }
+      plans.push(p)
+      return json(p, 201)
+    }
+    if (path === "/api/archive") return json(archive)
+    const m = path.match(/^\/api\/plans\/([^/]+)\/(archive|restore)$/)
+    if (m && method === "POST") {
+      const [, id, action] = m
+      if (action === "archive") {
+        const i = plans.findIndex((p) => p.id === id)
+        if (i === -1) return json({ error: "not found" }, 404)
+        if (!plans[i].mine) return json({ error: "Only its Creator can do that" }, 403)
+        const [p] = plans.splice(i, 1)
+        archive.unshift({ ...p, archivedAt: new Date().toISOString() })
+      } else {
+        const i = archive.findIndex((p) => p.id === id)
+        if (i === -1) return json({ error: "not found" }, 404)
+        const [{ archivedAt: _, ...p }] = archive.splice(i, 1)
+        plans.push(p)
+      }
+      return new Response(null, { status: 204 })
+    }
+    return json({ error: "not found" }, 404)
+  })
+
+  return { fetch: fetch as unknown as typeof globalThis.fetch, calls, plans, archive }
+}
+
+/** A connectPlan stand-in: records each connection and lets the test drive its status. */
+function fakeConnect() {
+  const connections: {
+    id: string
+    status: ReturnType<typeof ref<PlanStatus>>
+    destroy: ReturnType<typeof vi.fn>
+  }[] = []
+  const connect = vi.fn((id: string) => {
+    const c = { id, status: ref<PlanStatus>("connecting"), destroy: vi.fn() }
+    connections.push(c)
+    return { status: c.status, destroy: c.destroy }
+  })
+  return { connect: connect as never, connections }
+}
+
+function fakeLocation(pathname = "/", search = "") {
+  const location = { pathname, search } as Location
+  const history = {
+    state: null,
+    replaceState: vi.fn((_state: unknown, _title: string, url: string) => {
+      const u = new URL(url, "http://localhost")
+      location.pathname = u.pathname
+      location.search = u.search
+    }),
+  } as unknown as History
+  return { location, history }
+}
+
+const plan = (id: string, title: string, mine = true): Summary => ({
+  id,
+  title,
+  creatorEmail: mine ? ME.email : "bob@sezane.com",
+  mine,
+})
+
+function setup(
+  opts: { plans?: Summary[]; signedIn?: boolean; path?: string; search?: string } = {},
+) {
+  const server = fakeServer(opts)
+  const net = fakeConnect()
+  const nav = fakeLocation(opts.path, opts.search)
+  const deps = { fetch: server.fetch, connect: net.connect, storage: localStorage, ...nav }
+  return { server, net, nav, deps, open: () => createSharedLibrary(MODE, deps) }
+}
+
+beforeEach(() => localStorage.clear())
+
+describe("createSharedLibrary", () => {
+  it("is signed-out when /api/me answers 401", async () => {
+    const { open, net } = setup({ signedIn: false })
+    const lib = await open()
+    expect(lib.shared?.status.value).toBe("signed-out")
+    expect(lib.shared?.me.value).toBeNull()
+    expect(lib.plans.value).toEqual([])
+    expect(net.connections).toHaveLength(0)
+  })
+
+  it("seeds the sample when the shared Library is empty", async () => {
+    const { open, server, net } = setup()
+    const lib = await open()
+    expect(server.calls).toContainEqual({
+      method: "POST",
+      path: "/api/plans",
+      body: { source: SAMPLE_PLAN },
+    })
+    expect(lib.plans.value.map((p) => p.id)).toEqual(["new1"])
+    expect(lib.activeId.value).toBe("new1")
+    expect(net.connections.map((c) => c.id)).toEqual(["new1"])
+  })
+
+  it("opens the plan named in the path", async () => {
+    const { open, net } = setup({ plans: [plan("a", "Alpha"), plan("b", "Bravo")], path: "/b" })
+    const lib = await open()
+    expect(lib.activeId.value).toBe("b")
+    expect(net.connections.map((c) => c.id)).toEqual(["b"])
+    expect(lib.shared?.notice.value).toBeNull()
+  })
+
+  it("falls back with a toast for an archived id", async () => {
+    localStorage.setItem("macroplan:shared:last", "b")
+    const { open } = setup({ plans: [plan("a", "Alpha"), plan("b", "Bravo")], path: "/gone" })
+    const lib = await open()
+    expect(lib.activeId.value).toBe("b")
+    expect(lib.shared?.notice.value).toBe("That Macroplan was archived or never existed.")
+  })
+
+  it("writes /<id> on switch and keeps ?view", async () => {
+    const { open, nav, net } = setup({
+      plans: [plan("a", "Alpha"), plan("b", "Bravo")],
+      path: "/a",
+      search: "?view=source",
+    })
+    const lib = await open()
+    lib.selectPlan("b")
+    expect(nav.history.replaceState).toHaveBeenLastCalledWith(null, "", "/b?view=source")
+    expect(localStorage.getItem("macroplan:shared:last")).toBe("b")
+    expect(net.connections.map((c) => c.id)).toEqual(["a", "b"])
+    expect(net.connections[0].destroy).toHaveBeenCalled()
+  })
+
+  it("keeps tutorial lessons in the tab", async () => {
+    const { open, server, nav } = setup({ plans: [plan("a", "Alpha")], path: "/a" })
+    const lib = await open()
+    const before = server.calls.length
+    const urlWrites = vi.mocked(nav.history.replaceState).mock.calls.length
+    lib.startTutorial("2026-06-01")
+    const lessons = lib.plans.value.filter((p) => p.group === "Tutorial")
+    expect(lessons.length).toBeGreaterThan(1)
+    expect(lessons.every((p) => p.id.startsWith("tutorial:"))).toBe(true)
+    expect(lib.activeId.value).toBe(lessons[0].id)
+    expect(lib.source.value).toContain("[[feature]]")
+    lib.source.value = 'title = "Mine"\n'
+    expect(lib.source.value).toBe('title = "Mine"\n')
+    expect(server.calls.length).toBe(before)
+    expect(vi.mocked(nav.history.replaceState).mock.calls.length).toBe(urlWrites)
+
+    const reloaded = await setup({ plans: [plan("a", "Alpha")], path: "/a" }).open()
+    expect(reloaded.plans.value.some((p) => p.group === "Tutorial")).toBe(false)
+  })
+
+  it("rejects archive by a non-Creator with the Creator message", async () => {
+    const { open } = setup({ plans: [plan("a", "Alpha"), plan("b", "Bravo", false)], path: "/b" })
+    const lib = await open()
+    expect(lib.shared?.canArchive("a")).toBe(true)
+    expect(lib.shared?.canArchive("b")).toBe(false)
+    await expect(lib.archivePlan("b")).rejects.toThrow(
+      "Only its Creator can archive this Macroplan.",
+    )
+    expect(lib.activeId.value).toBe("b")
+  })
+
+  it("archives the open plan, opens another and restores it from the Archive", async () => {
+    const { open } = setup({ plans: [plan("a", "Alpha"), plan("b", "Bravo")], path: "/b" })
+    const lib = await open()
+    await expect(lib.archivePlan("b")).resolves.toBeNull()
+    expect(lib.plans.value.map((p) => p.id)).toEqual(["a"])
+    expect(lib.activeId.value).toBe("a")
+    expect(lib.archived.value).toEqual({ id: "b", name: "Bravo" })
+    expect(lib.shared?.archiveList.value).toEqual([{ id: "b", name: "Bravo" }])
+    await lib.shared?.restore("b")
+    expect(lib.plans.value.map((p) => p.id)).toEqual(["a", "b"])
+    expect(lib.activeId.value).toBe("b")
+    expect(lib.archived.value).toBeNull()
+  })
+
+  it("keeps fold state per plan in storage", async () => {
+    const { open } = setup({ plans: [plan("a", "Alpha"), plan("b", "Bravo")], path: "/a" })
+    const lib = await open()
+    lib.toggleExpanded("Payments")
+    expect(JSON.parse(localStorage.getItem("macroplan:shared:expanded:a")!)).toEqual(["Payments"])
+    lib.selectPlan("b")
+    expect([...lib.expanded.value]).toEqual([])
+    lib.setExpanded(["Search"])
+    lib.selectPlan("a")
+    expect([...lib.expanded.value]).toEqual(["Payments"])
+    expect(JSON.parse(localStorage.getItem("macroplan:shared:expanded:b")!)).toEqual(["Search"])
+  })
+
+  it("resolves offline with a notice when the server cannot be reached", async () => {
+    const { deps } = setup()
+    const failing = vi.fn(async () => {
+      throw new TypeError("Failed to fetch")
+    }) as unknown as typeof fetch
+    const lib = await createSharedLibrary(MODE, { ...deps, fetch: failing })
+    expect(lib.shared?.status.value).toBe("offline")
+    expect(lib.shared?.notice.value).not.toBeNull()
+  })
+
+  it("opens another plan with the notice when the open one is archived", async () => {
+    const { open, net, server } = setup({
+      plans: [plan("a", "Alpha"), plan("b", "Bravo", false)],
+      path: "/b",
+    })
+    const lib = await open()
+    server.plans.splice(1, 1) // the Creator archived it elsewhere
+    net.connections[0].status.value = "gone"
+    await vi.waitFor(() => expect(lib.activeId.value).toBe("a"))
+    expect(lib.plans.value.map((p) => p.id)).toEqual(["a"])
+    expect(lib.shared?.notice.value).toBe("That Macroplan was archived or never existed.")
+  })
+
+  it("mirrors the open plan's connection status", async () => {
+    const { open, net } = setup({ plans: [plan("a", "Alpha")], path: "/a" })
+    const lib = await open()
+    expect(lib.shared?.status.value).toBe("connecting")
+    net.connections[0].status.value = "live"
+    await vi.waitFor(() => expect(lib.shared?.status.value).toBe("live"))
+  })
+
+  it("signs out and back in", async () => {
+    const { open, net } = setup({ plans: [plan("a", "Alpha")], path: "/a" })
+    const lib = await open()
+    await lib.shared?.signOut()
+    expect(lib.shared?.status.value).toBe("signed-out")
+    expect(net.connections[0].destroy).toHaveBeenCalled()
+    await lib.shared?.signIn("token")
+    expect(lib.shared?.me.value).toEqual(ME)
+    expect(lib.activeId.value).toBe("a")
+    expect(net.connections).toHaveLength(2)
+  })
+})

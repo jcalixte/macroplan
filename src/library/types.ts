@@ -12,6 +12,11 @@ export interface PlanEntry {
 export interface SharedState {
   status: Ref<"connecting" | "live" | "offline" | "signed-out" | "gone">
   me: Ref<{ email: string; name: string; expiresAt: string } | null>
+  /** A one-off message for the Colleague (shown as a toast); App clears it once shown. */
+  notice: Ref<string | null>
+  /** Google sign-in settings, from the stamped Library mode. */
+  clientId: string
+  domains: string[]
   canArchive: (id: string) => boolean
   archiveList: ComputedRef<{ id: string; name: string }[]>
   restore: (id: string) => Promise<void>
@@ -19,6 +24,8 @@ export interface SharedState {
   signOut: () => Promise<void>
   undo: () => void
   redo: () => void
+  /** Hand the Library the editor's textarea, read lazily, so remote edits keep the caret. */
+  attachEditor: (get: () => HTMLTextAreaElement | undefined) => void
   presence?: unknown // typed in Task 10
 }
 
