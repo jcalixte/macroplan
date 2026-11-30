@@ -10,10 +10,18 @@ const props = withDefaults(
     error: string | null
     hints?: string[]
     versionHint?: string | null
+    readonly?: boolean
+    /** "custom": undo/redo keys are emitted for the owner's own history (a
+     *  shared Library undoes only this author's edits), not left to the browser. */
+    history?: "native" | "custom"
   }>(),
-  { hints: () => [], versionHint: null },
+  { hints: () => [], versionHint: null, readonly: false, history: "native" },
 )
-const emit = defineEmits<{ "update:modelValue": [value: string] }>()
+const emit = defineEmits<{
+  "update:modelValue": [value: string]
+  undo: []
+  redo: []
+}>()
 
 const textarea = ref<HTMLTextAreaElement>()
 const backdrop = ref<HTMLElement>()
@@ -127,6 +135,7 @@ function accept(i: number) {
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key !== "Escape") justEscaped = false
+  if (props.history === "custom" && historyKey(e)) return
   const ctx = completion.value
   if (!ctx) return
   const move = (delta: number) => {
@@ -167,6 +176,31 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
+/** ⌘/Ctrl+Z → undo, ⇧⌘Z / Ctrl+Y → redo. True when the key was one of them. */
+function historyKey(e: KeyboardEvent): boolean {
+  const key = e.key.toLowerCase()
+  const mod = e.metaKey || e.ctrlKey
+  const action =
+    mod && key === "z" ? (e.shiftKey ? "redo" : "undo") : e.ctrlKey && key === "y" ? "redo" : null
+  if (!action) return false
+  e.preventDefault()
+  completion.value = null
+  if (props.readonly) return true
+  if (action === "undo") emit("undo")
+  else emit("redo")
+  return true
+}
+
+/** Edit-menu and gesture undo arrive as input, not keys: route them the same way. */
+function onBeforeinput(e: InputEvent) {
+  if (props.history !== "custom") return
+  if (e.inputType !== "historyUndo" && e.inputType !== "historyRedo") return
+  e.preventDefault()
+  if (props.readonly) return
+  if (e.inputType === "historyUndo") emit("undo")
+  else emit("redo")
+}
+
 const highlighted = computed(() => {
   // a trailing newline needs a trailing char so the last backdrop line keeps height
   const code = props.modelValue.endsWith("\n") ? props.modelValue + " " : props.modelValue
@@ -181,7 +215,7 @@ const highlighted = computed(() => {
   })
 })
 
-defineExpose({ focus: () => textarea.value?.focus() })
+defineExpose({ focus: () => textarea.value?.focus(), textarea })
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)
@@ -214,11 +248,13 @@ function syncScroll() {
         ref="textarea"
         class="input"
         :value="modelValue"
+        :readonly="readonly"
         spellcheck="false"
         autocapitalize="off"
         autocorrect="off"
         autocomplete="off"
         aria-label="Macroplan TOML source"
+        @beforeinput="onBeforeinput"
         @input="onInput"
         @scroll="syncScroll"
         @keydown="onKeydown"
