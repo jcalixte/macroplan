@@ -36,13 +36,13 @@ Dashboard              ┣━━━━━◯                             🔴  n
 
 One image serves both modes. Without `GOOGLE_CLIENT_ID` it serves the static SPA exactly as before: no `/api/*`, no WebSocket, no database. With it, the server adds Google sign-in, the shared Library API and the WebSocket sync, and stamps the mode into `index.html`.
 
-| Variable           | Default                      | Meaning                                                                                                                                       |
-| ------------------ | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GOOGLE_CLIENT_ID` | unset                        | Google OAuth client ID. Unset or empty = private mode.                                                                                        |
-| `SIGN_IN_DOMAINS`  | none                         | Comma-separated Google Workspace domains allowed to sign in. Required when `GOOGLE_CLIENT_ID` is set; the server refuses to start without it. |
-| `MACROPLAN_DB`     | `/data/macroplan.db` (image) | SQLite file holding plans, updates, snapshots and sessions. Mount `/data` as a volume.                                                        |
-| `MACROPLAN_STATIC` | `dist`                       | Directory of the built SPA.                                                                                                                   |
-| `PORT`             | `80` (image)                 | Listening port. Healthcheck path: `/healthz`.                                                                                                 |
+| Variable           | Default                        | Meaning                                                                                                                                       |
+| ------------------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GOOGLE_CLIENT_ID` | unset                          | Google OAuth client ID. Unset or empty = private mode.                                                                                        |
+| `SIGN_IN_DOMAINS`  | none                           | Comma-separated Google Workspace domains allowed to sign in. Required when `GOOGLE_CLIENT_ID` is set; the server refuses to start without it. |
+| `MACROPLAN_DB`     | `/data/macroplan.db` (image)   | SQLite file holding plans, updates, snapshots and sessions. Mount `/data` as a volume.                                                        |
+| `MACROPLAN_STATIC` | `dist`                         | Directory of the built SPA.                                                                                                                   |
+| `PORT`             | `80` (image), `8000` otherwise | Listening port. Healthcheck path: `/healthz`.                                                                                                 |
 
 - **Google OAuth client**: create a Web application client with an External consent screen, scopes `openid email profile`, and the deployed origin as an authorised JavaScript origin.
 - **Sessions** last a fixed 7 days and never slide; a banner warns one hour before expiry. WebSocket upgrades require `Origin` to match `Host`.
