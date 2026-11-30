@@ -11,7 +11,7 @@ const props = withDefaults(
     hints?: string[]
     versionHint?: string | null
     readonly?: boolean
-    /** "custom": undo/redo keys are emitted for the owner's own history (a
+    /** "custom": undo/redo keys are emitted for the parent component's own history (a
      *  shared Library undoes only this author's edits), not left to the browser. */
     history?: "native" | "custom"
   }>(),
