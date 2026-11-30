@@ -8,7 +8,7 @@ import { openDatabase } from "./db.ts"
 import { runMaintenance } from "./maintenance.ts"
 import { archivePlan, createPlan, listPlans, loadDoc, restoreFromSnapshot } from "./plans.ts"
 
-const ADA: Colleague = { sub: "s1", email: "ada@sezane.com", name: "Ada" }
+const ADA: Colleague = { sub: "s1", email: "ada@sezane.com", name: "Ada", picture: null }
 const DAY = 24 * 60 * 60 * 1000
 const NOW = new Date("2026-06-30T10:00:00.000Z")
 

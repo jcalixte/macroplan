@@ -1,7 +1,18 @@
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose"
 import type { JWTPayload } from "jose"
 import { beforeAll, describe, expect, it } from "vitest"
-import { createSession, endSession, readSession, SESSION_DAYS, verifyCredential } from "./auth.ts"
+import {
+  createSession,
+  endSession,
+  pictureFrom,
+  readSession,
+  SESSION_DAYS,
+  verifyCredential,
+} from "./auth.ts"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { openDatabase } from "./db.ts"
 
 const CLIENT_ID = "client-123.apps.googleusercontent.com"
@@ -45,7 +56,19 @@ function sign({ claims = {}, issuer, audience, expiration }: Options = {}) {
 describe("verifyCredential", () => {
   it("admits a verified address from an allowed domain", async () => {
     const colleague = await verifyCredential(await sign(), CLIENT_ID, DOMAINS, keys)
-    expect(colleague).toEqual({ sub: "sub-1", email: "ada@sezane.com", name: "Ada Lovelace" })
+    expect(colleague).toEqual({
+      sub: "sub-1",
+      email: "ada@sezane.com",
+      name: "Ada Lovelace",
+      picture: null,
+    })
+  })
+
+  it("keeps a Google profile photo", async () => {
+    const picture = "https://lh3.googleusercontent.com/a/ACg8oc=s96-c"
+    const token = await sign({ claims: { picture } })
+    const colleague = await verifyCredential(token, CLIENT_ID, DOMAINS, keys)
+    expect(colleague.picture).toBe(picture)
   })
 
   it("falls back to the email's local part when the token has no name", async () => {
@@ -90,8 +113,41 @@ describe("verifyCredential", () => {
   })
 })
 
+describe("pictureFrom", () => {
+  it("trusts only an https URL on googleusercontent.com", () => {
+    expect(pictureFrom("https://lh3.googleusercontent.com/a/x=s96-c")).toBe(
+      "https://lh3.googleusercontent.com/a/x=s96-c",
+    )
+    expect(pictureFrom("http://lh3.googleusercontent.com/a/x")).toBeNull()
+    expect(pictureFrom("https://evil.example.com/a.png")).toBeNull()
+    expect(pictureFrom("https://googleusercontent.com.evil.example/a.png")).toBeNull()
+    expect(pictureFrom("javascript:alert(1)")).toBeNull()
+    expect(pictureFrom(42)).toBeNull()
+    expect(pictureFrom(undefined)).toBeNull()
+  })
+})
+
+describe("database", () => {
+  it("adds the picture column to a sessions table made before it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "macroplan-"))
+    const path = join(dir, "old.db")
+    const old = new DatabaseSync(path)
+    old.exec(
+      "CREATE TABLE sessions (id TEXT PRIMARY KEY, sub TEXT NOT NULL, email TEXT NOT NULL, name TEXT NOT NULL, expires_at TEXT NOT NULL)",
+    )
+    old.exec(
+      "INSERT INTO sessions VALUES ('old', 's', 'ada@sezane.com', 'Ada', '2999-01-01T00:00:00.000Z')",
+    )
+    old.close()
+    const db = openDatabase(path)
+    expect(readSession(db, "old")).toMatchObject({ name: "Ada", picture: null })
+    db.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+})
+
 describe("sessions", () => {
-  const colleague = { sub: "sub-1", email: "ada@sezane.com", name: "Ada Lovelace" }
+  const colleague = { sub: "sub-1", email: "ada@sezane.com", name: "Ada Lovelace", picture: null }
   const start = new Date("2026-11-30T09:00:00.000Z")
 
   it("opens a session that lasts exactly 7 days", () => {

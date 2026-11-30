@@ -17,7 +17,7 @@ import { createPlan } from "../../server/plans.ts"
 import { attachSync } from "../../server/sync.ts"
 import { backoffMs, connectPlan } from "./provider"
 
-const ADA: Colleague = { sub: "s1", email: "ada@sezane.com", name: "Ada" }
+const ADA: Colleague = { sub: "s1", email: "ada@sezane.com", name: "Ada", picture: null }
 const cleanups: (() => void | Promise<void>)[] = []
 
 afterEach(async () => {

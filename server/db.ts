@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   sub TEXT NOT NULL,
   email TEXT NOT NULL,
   name TEXT NOT NULL,
+  picture TEXT NULL,
   expires_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS plans (
@@ -42,5 +43,13 @@ export function openDatabase(path: string): Database {
   db.exec("PRAGMA busy_timeout = 5000")
   db.exec("PRAGMA foreign_keys = ON")
   db.exec(SCHEMA)
+  migrate(db)
   return db
+}
+
+/** Columns added after a table was first created: CREATE IF NOT EXISTS skips them. */
+function migrate(db: Database): void {
+  const columns = db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[]
+  if (!columns.some((c) => c.name === "picture"))
+    db.exec("ALTER TABLE sessions ADD COLUMN picture TEXT NULL")
 }

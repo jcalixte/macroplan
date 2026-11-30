@@ -79,7 +79,8 @@ export function createApp(db: Database | null, config: Config): Hono<Env> {
           path: "/",
           maxAge: SESSION_DAYS * 24 * 60 * 60,
         })
-        return c.json({ email: session.email, name: session.name, expiresAt: session.expiresAt })
+        const { email, name, picture, expiresAt } = session
+        return c.json({ email, name, picture, expiresAt })
       } catch (error) {
         return c.json(
           { error: error instanceof SignInRefused ? error.message : "Sign-in refused" },
@@ -95,8 +96,8 @@ export function createApp(db: Database | null, config: Config): Hono<Env> {
     })
 
     app.get("/api/me", signedIn(db), (c) => {
-      const { email, name, expiresAt } = c.get("session")
-      return c.json({ email, name, expiresAt })
+      const { email, name, picture, expiresAt } = c.get("session")
+      return c.json({ email, name, picture, expiresAt })
     })
 
     app.use("/api/plans*", signedIn(db))

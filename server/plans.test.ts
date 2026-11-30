@@ -14,8 +14,8 @@ import {
   restorePlan,
 } from "./plans.ts"
 
-const ADA: Colleague = { sub: "s1", email: "ada@sezane.com", name: "Ada" }
-const GRACE: Colleague = { sub: "s2", email: "grace@sezane.com", name: "Grace" }
+const ADA: Colleague = { sub: "s1", email: "ada@sezane.com", name: "Ada", picture: null }
+const GRACE: Colleague = { sub: "s2", email: "grace@sezane.com", name: "Grace", picture: null }
 const DAY = 24 * 60 * 60 * 1000
 
 describe("plan store", () => {

@@ -10,7 +10,8 @@ import { openDatabase } from "./db.ts"
 
 const SHELL = "<html><head></head><body></body></html>"
 const ORIGIN = "http://localhost"
-const COLLEAGUE: Colleague = { sub: "s1", email: "ada@sezane.com", name: "Ada" }
+const PICTURE = "https://lh3.googleusercontent.com/a/ada=s96-c"
+const COLLEAGUE: Colleague = { sub: "s1", email: "ada@sezane.com", name: "Ada", picture: PICTURE }
 
 let root: string
 
@@ -163,7 +164,11 @@ describe("auth routes", () => {
     const { header } = await signIn(app)
     const res = await app.request("/api/me", { headers: { cookie: header } })
     expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({ email: "ada@sezane.com", name: "Ada" })
+    expect(await res.json()).toMatchObject({
+      email: "ada@sezane.com",
+      name: "Ada",
+      picture: PICTURE,
+    })
   })
 
   it("signs out", async () => {
@@ -232,7 +237,7 @@ describe("plan routes", () => {
   it("answers 403 when a non-Creator archives", async () => {
     const people: Record<string, Colleague> = {
       ada: COLLEAGUE,
-      grace: { sub: "s2", email: "grace@sezane.com", name: "Grace" },
+      grace: { sub: "s2", email: "grace@sezane.com", name: "Grace", picture: null },
     }
     const app = shared({ verify: async (credential) => people[credential] })
     const login = async (credential: string) => {
@@ -252,7 +257,7 @@ describe("plan routes", () => {
     const archived: string[] = []
     const people: Record<string, Colleague> = {
       ada: COLLEAGUE,
-      grace: { sub: "s2", email: "grace@sezane.com", name: "Grace" },
+      grace: { sub: "s2", email: "grace@sezane.com", name: "Grace", picture: null },
     }
     const app = shared({
       verify: async (credential) => people[credential],

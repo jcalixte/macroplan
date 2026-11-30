@@ -18,8 +18,8 @@ import type { Database } from "./db.ts"
 import { archivePlan, createPlan, loadDoc } from "./plans.ts"
 import { attachSync } from "./sync.ts"
 
-const ADA: Colleague = { sub: "s1", email: "ada@sezane.com", name: "Ada" }
-const GRACE: Colleague = { sub: "s2", email: "grace@sezane.com", name: "Grace" }
+const ADA: Colleague = { sub: "s1", email: "ada@sezane.com", name: "Ada", picture: null }
+const GRACE: Colleague = { sub: "s2", email: "grace@sezane.com", name: "Grace", picture: null }
 const DAY = 24 * 60 * 60 * 1000
 const SERVER = "server"
 
