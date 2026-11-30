@@ -94,7 +94,7 @@ const STATUSES = ["on-track", "at-risk", "off-track"] // keep in sync with parse
 /** What to suggest at `caret` in `source`, or null when nothing applies.
  *  `today` (yyyy-mm-dd) seeds the date suggestions; injectable for tests.
  *  `details` words the greyed hints; English unless the caller passes another.
- *  `invoked` is true when the author asked for suggestions (Ctrl+Space): only
+ *  `invoked` is true when the author asked for suggestions (Ctrl+Space or ⌥+Space): only
  *  then does a bare line offer its keys, so Enter on a fresh line stays a newline. */
 export function getCompletions(
   source: string,

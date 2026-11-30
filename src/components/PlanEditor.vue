@@ -83,7 +83,7 @@ function measure() {
 }
 
 /** Recompute suggestions from the live textarea value + caret. `invoked` when
- *  the author asked for them (Ctrl+Space), which also opens them on a bare line. */
+ *  the author asked for them (Ctrl+Space or ⌥+Space), which also opens them on a bare line. */
 function refresh(invoked = false) {
   const el = textarea.value
   if (!el) return
@@ -149,7 +149,7 @@ function accept(i: number) {
 function onKeydown(e: KeyboardEvent) {
   if (e.key !== "Escape") justEscaped = false
   if (props.history === "custom" && historyKey(e)) return
-  if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === " ") {
+  if (suggestKey(e)) {
     e.preventDefault()
     if (!props.readonly) refresh(true)
     return
@@ -192,6 +192,13 @@ function onKeydown(e: KeyboardEvent) {
       completion.value = null
       break
   }
+}
+
+/** Ctrl+Space, or ⌥/Alt+Space for Macs where Ctrl+Space switches the input
+ *  source. By `code`: on a Mac ⌥+Space types a non-breaking space as `key`. */
+function suggestKey(e: KeyboardEvent): boolean {
+  if (e.metaKey || e.shiftKey || e.code !== "Space") return false
+  return e.ctrlKey !== e.altKey
 }
 
 /** ⌘/Ctrl+Z → undo, ⇧⌘Z / Ctrl+Y → redo. True when the key was one of them. */

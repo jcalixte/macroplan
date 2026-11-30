@@ -74,8 +74,18 @@ describe("PlanEditor completion keys", () => {
   it("Ctrl+Space opens the keys on a bare line", async () => {
     const wrapper = mountEditor()
     await type(wrapper, "[[feature]]\n")
-    await wrapper.find("textarea").trigger("keydown", { key: " ", ctrlKey: true })
+    await wrapper.find("textarea").trigger("keydown", { key: " ", code: "Space", ctrlKey: true })
     expect(wrapper.findAll(".completion .label").map((el) => el.text())).toContain("name")
+  })
+
+  it("⌥+Space opens them too, though a Mac reports a non-breaking space", async () => {
+    const wrapper = mountEditor()
+    await type(wrapper, "[[feature]]\n")
+    await wrapper
+      .find("textarea")
+      .trigger("keydown", { key: "\u00a0", code: "Space", altKey: true })
+    expect(wrapper.findAll(".completion .label").map((el) => el.text())).toContain("name")
+    expect(lastEmit(wrapper)).toBe("[[feature]]\n")
   })
 
   it("Escape dismisses the popup so the next Enter is a newline, not an accept", async () => {
