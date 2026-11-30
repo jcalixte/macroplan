@@ -288,9 +288,28 @@ const commands = computed<Command[]>(() => {
     run: toggleTheme,
   })
   list.push(
-    { id: "zoom-in", group: "View", label: "Zoom in the Macroplan", run: zoomIn },
-    { id: "zoom-out", group: "View", label: "Zoom out the Macroplan", run: zoomOut },
-    { id: "zoom-reset", group: "View", label: "Reset the Macroplan zoom", run: resetZoom },
+    {
+      id: "zoom-in",
+      group: "View",
+      label: "Zoom in the Macroplan",
+      chord: { key: "+" },
+      aliases: [{ key: "=" }], // + without Shift on a US keyboard
+      run: zoomIn,
+    },
+    {
+      id: "zoom-out",
+      group: "View",
+      label: "Zoom out the Macroplan",
+      chord: { key: "-" },
+      run: zoomOut,
+    },
+    {
+      id: "zoom-reset",
+      group: "View",
+      label: "Reset the Macroplan zoom",
+      chord: { key: "0" },
+      run: resetZoom,
+    },
   )
   if (themeChoice.value) {
     list.push({
@@ -425,13 +444,14 @@ function onKeydown(e: KeyboardEvent) {
     return
   }
   for (const c of commands.value) {
-    if (!c.chord) continue
-    const bare = !c.chord.mod && !c.chord.alt
-    if (bare && typing) continue
-    if (matches(e, c.chord)) {
-      e.preventDefault()
-      c.run()
-      return
+    for (const chord of c.chord ? [c.chord, ...(c.aliases ?? [])] : []) {
+      const bare = !chord.mod && !chord.alt
+      if (bare && typing) continue
+      if (matches(e, chord)) {
+        e.preventDefault()
+        c.run()
+        return
+      }
     }
   }
 }
@@ -495,7 +515,8 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
         <button
           class="btn btn-ghost btn-sm btn-square join-item"
           aria-label="Zoom out the Macroplan"
-          title="Zoom out the Macroplan"
+          aria-keyshortcuts="-"
+          title="Zoom out the Macroplan (-)"
           :disabled="!canZoomOut"
           @click="zoomOut"
         >
@@ -504,7 +525,8 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
         <button
           class="btn btn-ghost btn-sm join-item zoom-level"
           aria-label="Reset the Macroplan zoom"
-          title="Reset the Macroplan zoom"
+          aria-keyshortcuts="0"
+          title="Reset the Macroplan zoom (0)"
           @click="resetZoom"
         >
           {{ Math.round(zoom * 100) }}%
@@ -512,7 +534,8 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
         <button
           class="btn btn-ghost btn-sm btn-square join-item"
           aria-label="Zoom in the Macroplan"
-          title="Zoom in the Macroplan"
+          aria-keyshortcuts="+ ="
+          title="Zoom in the Macroplan (+)"
           :disabled="!canZoomIn"
           @click="zoomIn"
         >

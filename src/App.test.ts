@@ -422,14 +422,35 @@ describe("grid zoom", () => {
       .filter((c) => c.id.startsWith("zoom-"))
       .map((c) => [c.id, c.group, c.label, c.chord ?? null])
     expect(zoom).toEqual([
-      ["zoom-in", "View", "Zoom in the Macroplan", null],
-      ["zoom-out", "View", "Zoom out the Macroplan", null],
-      ["zoom-reset", "View", "Reset the Macroplan zoom", null],
+      ["zoom-in", "View", "Zoom in the Macroplan", { key: "+" }],
+      ["zoom-out", "View", "Zoom out the Macroplan", { key: "-" }],
+      ["zoom-reset", "View", "Reset the Macroplan zoom", { key: "0" }],
     ])
     commands(w)
       .find((c) => c.id === "zoom-in")!
       .run()
     await nextTick()
     expect(grid(w).props("zoom")).toBe(1.15)
+  })
+
+  it("zooms on +/=, - and 0 outside the editor", async () => {
+    const w = mountApp()
+    const press = (key: string, target: EventTarget = document.body) =>
+      target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }))
+    press("+")
+    press("=")
+    await nextTick()
+    expect(grid(w).props("zoom")).toBe(1.3)
+    press("-")
+    await nextTick()
+    expect(grid(w).props("zoom")).toBe(1.15)
+    press("0")
+    await nextTick()
+    expect(grid(w).props("zoom")).toBe(1)
+    const field = document.body.appendChild(document.createElement("textarea"))
+    press("+", field)
+    await nextTick()
+    expect(grid(w).props("zoom")).toBe(1)
+    field.remove()
   })
 })

@@ -8,6 +8,8 @@ export interface Command {
   group: string
   label: string
   chord?: Chord
+  /** Extra chords that also run the command; the palette shows only `chord`. */
+  aliases?: Chord[]
   /** Marks the command describing the current state (the active view, plan). */
   current?: boolean
   run: () => void
