@@ -1,9 +1,8 @@
-import { ref, shallowRef, computed, watch } from "vue"
+import { ref, computed, watch } from "vue"
 import * as v from "valibot"
 import { parseMacroplan } from "../model/parse"
-import { buildPlan } from "../model/plan"
-import { longTextHints, versionHint } from "../model/hints"
-import type { Plan } from "../model/types"
+import { useDerivedPlan } from "../library/derive"
+import type { Library } from "../library/types"
 import { SAMPLE_PLAN, RETIRED_SAMPLE_HASHES, sampleHash } from "../data/sample"
 import { tutorialPlans } from "../data/tutorial"
 
@@ -37,7 +36,7 @@ const LibrarySchema = v.object({
   plans: v.array(StoredPlanSchema),
   archived: v.optional(ArchiveSchema),
 })
-type Library = v.InferOutput<typeof LibrarySchema>
+type StoredLibrary = v.InferOutput<typeof LibrarySchema>
 
 /** The source's title if it fully parses, else null (so the cached name only
  *  ever updates on a valid parse). */
@@ -60,7 +59,7 @@ function refreshSample(p: StoredPlan): StoredPlan {
   return { ...p, name: titleOf(SAMPLE_PLAN) ?? p.name, source: SAMPLE_PLAN }
 }
 
-function save(lib: Library): void {
+function save(lib: StoredLibrary): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(lib))
   } catch {
@@ -71,8 +70,8 @@ function save(lib: Library): void {
 /** Resolve the initial library: existing store → legacy migration → fresh seed.
  *  Always persisted before returning so a migrated/seeded library survives a
  *  reload even if the user never edits. */
-function loadLibrary(): Library {
-  let result: Library | null = null
+function loadLibrary(): StoredLibrary {
+  let result: StoredLibrary | null = null
 
   const raw = localStorage.getItem(STORAGE_KEY)
   if (raw) {
@@ -115,9 +114,8 @@ function loadLibrary(): Library {
  * error, with the last good render kept through transient typos, F3) plus the
  * switch / create / archive operations over the library.
  */
-export function useMacroplan() {
-  const lib = ref<Library>(loadLibrary())
-  const lastGood = shallowRef<Plan | null>(null)
+export function useMacroplan(): Library {
+  const lib = ref<StoredLibrary>(loadLibrary())
 
   const active = computed<StoredPlan>(
     () => lib.value.plans.find((p) => p.id === lib.value.activeId) ?? lib.value.plans[0],
@@ -133,22 +131,7 @@ export function useMacroplan() {
     },
   })
 
-  const parsed = computed<{ plan: Plan | null; error: string | null; version?: number }>(() => {
-    try {
-      const raw = parseMacroplan(source.value)
-      return { plan: buildPlan(raw), error: null, version: raw.version }
-    } catch (e) {
-      return { plan: null, error: e instanceof Error ? e.message : String(e) }
-    }
-  })
-
-  watch(
-    parsed,
-    (p) => {
-      if (p.plan) lastGood.value = p.plan
-    },
-    { immediate: true },
-  )
+  const derived = useDerivedPlan(source)
 
   // Persist the whole library on any change (best-effort, like the old autosave).
   watch(lib, (l) => save(l), { deep: true })
@@ -158,15 +141,15 @@ export function useMacroplan() {
   // the previous plan's grid.
   function switchTo(id: string): void {
     lib.value.activeId = id
-    lastGood.value = parsed.value.plan
+    derived.resetLastGood()
   }
 
   return {
     source,
-    plan: computed(() => parsed.value.plan ?? lastGood.value),
-    error: computed(() => parsed.value.error),
-    hints: computed(() => (parsed.value.plan ? longTextHints(parsed.value.plan) : [])),
-    versionHint: computed(() => (parsed.value.plan ? versionHint(parsed.value.version) : null)),
+    plan: derived.plan,
+    error: derived.error,
+    hints: derived.hints,
+    versionHint: derived.versionHint,
     expanded: computed<ReadonlySet<string>>(() => new Set(active.value.expanded ?? [])),
     toggleExpanded: (id: string) => {
       const p = active.value
@@ -202,9 +185,9 @@ export function useMacroplan() {
     },
     /** Move a plan to the Archive. Returns the name of the plan it pushes out
      *  — deleted for good — if the Archive was already holding one. */
-    archivePlan: (id: string): string | null => {
+    archivePlan: (id: string): Promise<string | null> => {
       const idx = lib.value.plans.findIndex((p) => p.id === id)
-      if (idx === -1) return null
+      if (idx === -1) return Promise.resolve(null)
       const evicted = lib.value.archived?.plan.name ?? null
       const wasActive = lib.value.activeId === id
       const [gone] = lib.value.plans.splice(idx, 1)
@@ -218,7 +201,7 @@ export function useMacroplan() {
         switchTo(lib.value.plans[Math.max(0, idx - 1)].id)
       }
       lib.value.archived = { plan: gone, index: idx, wasActive, seedId }
-      return evicted
+      return Promise.resolve(evicted)
     },
     /** The plan in the Archive, if any. */
     archived: computed(() => {

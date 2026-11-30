@@ -12,7 +12,8 @@
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "fmt": "oxfmt",
-    "fmt:check": "oxfmt --check"
+    "fmt:check": "oxfmt --check",
+    "check:bundle": "node scripts/check-private-bundle.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

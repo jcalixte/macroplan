@@ -8,8 +8,10 @@ import {
   nextTick,
   onMounted,
   onBeforeUnmount,
+  inject,
 } from "vue"
 import { useMacroplan } from "./composables/useMacroplan"
+import { LIBRARY_KEY } from "./library/types"
 import {
   usePngExport,
   exportFilename,
@@ -49,7 +51,7 @@ const {
   archivePlan,
   archived,
   restorePlan,
-} = useMacroplan()
+} = inject(LIBRARY_KEY, null) ?? useMacroplan()
 const { busy, toast, holdToast, releaseToast, copyPng, downloadPng, sharePng } = usePngExport()
 
 const exportRoot = ref<HTMLElement>()
@@ -184,9 +186,9 @@ function releaseUndo() {
   if (undoToast.value) hideUndoLater()
 }
 
-function archive(id: string) {
+async function archive(id: string) {
   const name = plans.value.find((p) => p.id === id)?.name ?? "Untitled"
-  const evicted = archivePlan(id)
+  const evicted = await archivePlan(id)
   undoToast.value = { name, evicted }
   hideUndoLater()
 }
