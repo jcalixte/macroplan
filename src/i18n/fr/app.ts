@@ -31,6 +31,8 @@ export default {
   unfoldAllLong: "Déplier chaque Feature et Étape qui a des Étapes",
   share: "Partager",
   shareTitle: "Partager le plan en PNG",
+  areaMenu: "Copier un Domaine",
+  areaMenuShare: "Partager un Domaine",
   copyPng: "Copier le PNG",
   copyTitle: "Copier le plan dans le presse-papiers en PNG",
   download: "Télécharger",

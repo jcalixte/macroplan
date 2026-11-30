@@ -391,6 +391,77 @@ describe("App — Area export", () => {
     await run(w, "download-area-png:Training")
     expect(zoomAttr).toBe("1")
   })
+
+  const areaMenu = (w: ReturnType<typeof mountSource>) => w.find(".area-menu")
+  const copyButton = (w: ReturnType<typeof mountSource>) =>
+    w.find('button[title="Copy the rendered plan to the clipboard as a PNG"]')
+
+  it("keeps Copy PNG and joins a menu of Areas right after it", () => {
+    const w = mountSource(feat("Deck", "Training") + feat("Loose") + feat("Email", "Comms"))
+    const join = copyButton(w).element.parentElement!
+    expect(join.classList.contains("join")).toBe(true)
+    expect(copyButton(w).element.nextElementSibling).toBe(areaMenu(w).element)
+    expect(
+      areaMenu(w)
+        .findAll("li button")
+        .map((b) => b.text()),
+    ).toEqual(["Training", "Comms"])
+  })
+
+  it("has no Area menu for a plan without Areas", () => {
+    const w = mountSource(feat("A"))
+    expect(copyButton(w).exists()).toBe(true)
+    expect(areaMenu(w).exists()).toBe(false)
+  })
+
+  // A clipboard that awaits the image, so the render runs to completion.
+  function stubClipboard() {
+    const write = vi.fn(async (items: ClipboardItem[]) => {
+      await items[0].getType("image/png")
+    })
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { write } })
+    vi.stubGlobal(
+      "ClipboardItem",
+      class {
+        items: Record<string, Promise<Blob>>
+        constructor(items: Record<string, Promise<Blob>>) {
+          this.items = items
+        }
+        getType(t: string) {
+          return this.items[t]
+        }
+      },
+    )
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  const hostDuringCapture = () => {
+    let host: Element | null | undefined
+    vi.mocked(toBlob).mockImplementationOnce(async () => {
+      host = document.querySelector(".area-host")
+      return new Blob(["png"])
+    })
+    return () => host
+  }
+
+  it("copies the picked Area from the menu", async () => {
+    const w = mountSource(feat("Deck", "Training") + feat("Email", "Comms"))
+    stubClipboard()
+    const host = hostDuringCapture()
+    await areaMenu(w).findAll("li button")[1].trigger("click")
+    await flushPromises()
+    expect(host()).toBeTruthy()
+    expect(w.find(".area-host").exists()).toBe(false)
+  })
+
+  it("still copies the whole plan from Copy PNG", async () => {
+    const w = mountSource(feat("Deck", "Training") + feat("Email", "Comms"))
+    stubClipboard()
+    const host = hostDuringCapture()
+    await copyButton(w).trigger("click")
+    await flushPromises()
+    expect(host()).toBeNull()
+  })
 })
 
 describe("grid zoom", () => {

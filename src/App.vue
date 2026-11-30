@@ -165,6 +165,17 @@ function areaFilename(area: string) {
 const copyArea = (area: string) => exportArea(area, (t) => copyPng(t))
 const downloadArea = (area: string) => exportArea(area, (t) => downloadPng(t, areaFilename(area)))
 
+const areas = computed(() => plan.value?.bands.flatMap(({ area }) => (area ? [area] : [])) ?? [])
+
+const areaMenuLabel = computed(() => (canShare ? t.value.app.areaMenuShare : t.value.app.areaMenu))
+
+// A pick from the menu beside Copy PNG exports that Area, then closes the menu:
+// a DaisyUI dropdown stays open while focus is inside it.
+function pickArea(area: string) {
+  ;(document.activeElement as HTMLElement | null)?.blur()
+  return onAreaLabel(area)
+}
+
 // Clicking an Area's label does what the header button does: share on a phone,
 // copy elsewhere.
 function onAreaLabel(area: string) {
@@ -820,41 +831,65 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
                 allUnfolded ? t.app.foldAll : t.app.unfoldAll
               }}</span>
             </button>
-            <button
-              v-if="canShare"
-              class="btn btn-ghost btn-sm"
-              :disabled="busy"
-              :title="t.app.shareTitle"
-              @click="sharePlanPng"
-            >
-              <span v-if="busy" class="loading loading-spinner loading-xs"></span>
-              <svg v-else class="size-4" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  d="M8 9h-1a2 2 0 0 0 -2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-8a2 2 0 0 0 -2 -2h-1"
-                />
-                <path d="M12 14v-11" />
-                <path d="M9 6l3 -3l3 3" />
-              </svg>
-              {{ t.app.share }}
-            </button>
-            <button
-              v-else
-              class="btn btn-ghost btn-sm"
-              :disabled="busy"
-              :title="t.app.copyTitle"
-              @click="copyPng(exportRoot)"
-            >
-              <span v-if="busy" class="loading loading-spinner loading-xs"></span>
-              <svg v-else class="size-4" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z"
-                />
-                <path
-                  d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"
-                />
-              </svg>
-              {{ t.app.copyPng }}
-            </button>
+            <div class="join">
+              <button
+                v-if="canShare"
+                class="btn btn-ghost btn-sm join-item"
+                :disabled="busy"
+                :title="t.app.shareTitle"
+                @click="sharePlanPng"
+              >
+                <span v-if="busy" class="loading loading-spinner loading-xs"></span>
+                <svg v-else class="size-4" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M8 9h-1a2 2 0 0 0 -2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-8a2 2 0 0 0 -2 -2h-1"
+                  />
+                  <path d="M12 14v-11" />
+                  <path d="M9 6l3 -3l3 3" />
+                </svg>
+                {{ t.app.share }}
+              </button>
+              <button
+                v-else
+                class="btn btn-ghost btn-sm join-item"
+                :disabled="busy"
+                :title="t.app.copyTitle"
+                @click="copyPng(exportRoot)"
+              >
+                <span v-if="busy" class="loading loading-spinner loading-xs"></span>
+                <svg v-else class="size-4" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z"
+                  />
+                  <path
+                    d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"
+                  />
+                </svg>
+                {{ t.app.copyPng }}
+              </button>
+              <div v-if="areas.length" class="area-menu dropdown dropdown-end join-item">
+                <div
+                  tabindex="0"
+                  role="button"
+                  class="btn btn-ghost btn-sm btn-square"
+                  :title="areaMenuLabel"
+                  :aria-label="areaMenuLabel"
+                >
+                  <span aria-hidden="true">▾</span>
+                </div>
+                <ul
+                  tabindex="-1"
+                  class="menu dropdown-content z-50 mt-1 w-56 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
+                >
+                  <li class="menu-title">{{ areaMenuLabel }}</li>
+                  <li v-for="area in areas" :key="area">
+                    <button :title="t.grid.areaExport(area)" @click="pickArea(area)">
+                      <span class="truncate">{{ area }}</span>
+                    </button>
+                  </li>
+                </ul>
+              </div>
+            </div>
             <button
               class="btn btn-ghost btn-sm"
               :disabled="busy"

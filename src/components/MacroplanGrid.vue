@@ -956,7 +956,7 @@ const bandStyle = computed(() => ({
   color: var(--color-ink-muted);
 }
 .learncell .cause {
-  max-width: 24rem;
+  max-width: 80ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

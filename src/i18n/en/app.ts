@@ -27,6 +27,8 @@ export default {
   unfoldAllLong: "Unfold every Feature and Step with Steps",
   share: "Share",
   shareTitle: "Share the rendered plan as a PNG",
+  areaMenu: "Copy one Area",
+  areaMenuShare: "Share one Area",
   copyPng: "Copy PNG",
   copyTitle: "Copy the rendered plan to the clipboard as a PNG",
   download: "Download",
