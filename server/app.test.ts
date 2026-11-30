@@ -171,6 +171,28 @@ describe("auth routes", () => {
     })
   })
 
+  it("keeps a Colleague's language across sessions, and refuses an unknown one", async () => {
+    const app = shared()
+    const first = await signIn(app)
+    expect(
+      await (await app.request("/api/me", { headers: { cookie: first.header } })).json(),
+    ).toMatchObject({ locale: null })
+    const put = (locale: unknown, cookie = first.header) =>
+      app.request("/api/preferences", {
+        method: "PUT",
+        headers: { cookie, origin: ORIGIN, "content-type": "application/json" },
+        body: JSON.stringify({ locale }),
+      })
+    expect((await put("de")).status).toBe(400)
+    const ok = await put("fr")
+    expect(ok.status).toBe(200)
+    expect(await ok.json()).toEqual({ locale: "fr" })
+    const second = await signIn(app)
+    expect(((await second.res.json()) as { locale: unknown }).locale).toBe("fr")
+    expect(await (await put(null, second.header)).json()).toEqual({ locale: null })
+    expect((await put("fr", "")).status).toBe(401)
+  })
+
   it("signs out", async () => {
     const app = shared()
     const { header } = await signIn(app)

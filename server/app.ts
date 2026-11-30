@@ -15,6 +15,7 @@ import type { Session } from "./auth.ts"
 import type { Database } from "./db.ts"
 import { MAX_BODY_BYTES, sameOrigin } from "./origin.ts"
 import { archivePlan, createPlan, listArchive, listPlans, restorePlan } from "./plans.ts"
+import { isLocale, readPreferences, writePreferences } from "./preferences.ts"
 import { libraryMeta, serveDist } from "./static.ts"
 
 export interface Config {
@@ -80,7 +81,8 @@ export function createApp(db: Database | null, config: Config): Hono<Env> {
           maxAge: SESSION_DAYS * 24 * 60 * 60,
         })
         const { email, name, picture, expiresAt } = session
-        return c.json({ email, name, picture, expiresAt })
+        const { locale } = readPreferences(db, session.sub)
+        return c.json({ email, name, picture, expiresAt, locale })
       } catch (error) {
         return c.json(
           { error: error instanceof SignInRefused ? error.message : "Sign-in refused" },
@@ -96,8 +98,18 @@ export function createApp(db: Database | null, config: Config): Hono<Env> {
     })
 
     app.get("/api/me", signedIn(db), (c) => {
-      const { email, name, picture, expiresAt } = c.get("session")
-      return c.json({ email, name, picture, expiresAt })
+      const { sub, email, name, picture, expiresAt } = c.get("session")
+      const { locale } = readPreferences(db, sub)
+      return c.json({ email, name, picture, expiresAt, locale })
+    })
+
+    app.put("/api/preferences", signedIn(db), async (c) => {
+      const body = await c.req.json().catch(() => null)
+      const locale: unknown = body?.locale
+      if (locale !== null && !isLocale(locale)) {
+        return c.json({ error: "locale must be one of en, fr, or null" }, 400)
+      }
+      return c.json(writePreferences(db, c.get("session").sub, { locale }))
     })
 
     app.use("/api/plans*", signedIn(db))

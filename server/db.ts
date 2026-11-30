@@ -34,6 +34,10 @@ CREATE TABLE IF NOT EXISTS snapshots (
   toml TEXT NOT NULL,
   PRIMARY KEY (plan_id, day)
 );
+CREATE TABLE IF NOT EXISTS preferences (
+  sub TEXT PRIMARY KEY,
+  locale TEXT NULL
+);
 `
 
 export function openDatabase(path: string): Database {
