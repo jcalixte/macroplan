@@ -482,6 +482,7 @@ Basement rows (top→bottom): **target · difficulty (1–5) · absolute weight 
 | F16              | Freeze editing while disconnected and resume on reconnect                                      |  →  | read-only shown ≤2 s after the drop; 0 keystrokes accepted offline; resync with no action needed                                                                                                                                                     |
 | F17              | Open a shared Macroplan from its address                                                       |  →  | `/<id>` opens it; an unknown id says so; switching plans updates the URL                                                                                                                                                                             |
 | F18              | Restore an emptied or purged Macroplan                                                         |  ↓  | any plan, as it stood on any of the last 30 days, restored by the operator in ≤15 min                                                                                                                                                                |
+| F24              | Show which Colleagues are in a Macroplan and which Feature each is editing                     |  →  | avatars appear or leave ≤2 s after a Colleague opens or closes the plan; a name chip on the row of the Feature (or Step) their caret is in; a warning when two Colleagues are in the same block                                                      |
 | **Admit**        |                                                                                                |     |                                                                                                                                                                                                                                                      |
 | F19              | Admit only verified addresses from the allowed domains                                         |  →  | every sign-in checked (signature, `aud`, `iss`, `exp`, `email_verified`, `hd`); 0 plan bytes served to an unsigned request, HTTP or WebSocket; re-verify at least every 7 days                                                                       |
 | F20              | Let only a Macroplan's Creator archive or restore it                                           |  →  | the server refuses 100% of other attempts, not just the UI; archived plans purged after 30 days                                                                                                                                                      |
@@ -567,6 +568,9 @@ Basement rows (top→bottom): **target · difficulty (1–5) · absolute weight 
   - **F18** Restore an emptied or purged Macroplan _Dir↓ any of the last 30 days, ≤15 min_
     - **How**: a daily timer copies each plan's compacted `.toml` into `snapshots`, keeping 30 days; archiving only marks a plan archived, purged after 30 days. Restoring is an operator procedure, not a UI.
       - **Component**: C8 (snapshot timer, Archive purge)
+  - **F24** Show which Colleagues are in a Macroplan and which Feature each is editing _Dir→ ≤2 s; chip on the row_
+    - **How**: Yjs awareness over the same socket — each Colleague shares their name and the `[[feature]]` / `[[step]]` block their caret line falls in; the header shows avatars, the grid a name chip on that row, and two Colleagues in one block get a warning, since that is where a merge can break the TOML. Relayed, never persisted. No carets drawn in the textarea. See T22.
+      - **Component**: C7 (awareness client), C8 (relay), C3 (row chip, header avatars)
 
 - **N9** Only the Colleagues of a shared Library can see its Macroplans _W:9_ (shared Library only)
   - **F19** Admit only verified addresses from the allowed domains _Dir→ every sign-in checked; 0 bytes unsigned; re-verify ≤7 days_
@@ -596,7 +600,7 @@ Basement rows (top→bottom): **target · difficulty (1–5) · absolute weight 
 | C4  | Split editor — parse-on-keystroke, localStorage autosave, completion (incl. `parent` names)                                                                    | F3, F12                  | ADR-0002           |
 | C5  | Plan library — named Macroplans in localStorage, switch/CRUD, Import/Export .toml, per-plan fold state                                                         | F11, scope, persistence  | ADR-0002           |
 | C6  | Image exporter (html-to-image) — PNG to clipboard + download, whole plan or one Area (off-screen grid)                                                         | F7, F23                  | —                  |
-| C7  | Shared source binding — textarea ↔ `Y.Text` diff, caret anchoring by `RelativePosition`, local-only `UndoManager`; lazy-loaded                                 | F13, F15                 | ADR-0007           |
+| C7  | Shared source binding — textarea ↔ `Y.Text` diff, caret anchoring by `RelativePosition`, local-only `UndoManager`, awareness (name + block); lazy-loaded       | F13, F15, F16, F24       | ADR-0007           |
 | C8  | Sync server (Deno + Hono + `node:sqlite`) — WebSocket sync loop, append-before-relay update log, compaction to state + `.toml`, daily snapshots, Archive purge | F13, F14, F18            | ADR-0007           |
 | C9  | Colleague sessions — Google ID-token check against `SIGN_IN_DOMAINS`, fixed 7-day session cookie, sockets closed at expiry                                     | F19                      | ADR-0007           |
 | C10 | Library mode switch — reads the stamped `<meta>`, lazy-imports the collaboration chunk only for a shared Library                                               | F22                      | ADR-0007           |
@@ -626,14 +630,14 @@ Cells: link strength (9 strong / 3 medium / 1 weak / blank none). Σ = `Σ(weigh
 
 The new Needs barely touch F1–F12, so they get their own block on the diagonal instead of a 10 × 23 house; F3, F4 and F7 are the old Functions they strongly or moderately need. N5 was reweighted 5 → 6 above for the Area export.
 
-|           | F3  | F4  | F7  | F13 | F14 | F15 | F16 | F17 | F18 | F19 | F20 | F21 | F22 | F23 |
-| --------- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-| N8 (9)    |  3  |  3  |     |  9  |  9  |  9  |  3  |  3  |  3  |  1  |  1  |  1  |     |     |
-| N9 (9)    |     |     |     |     |     |     |  3  |  1  |  1  |  9  |  3  |     |     |     |
-| N10 (8)   |  1  |     |  3  |     |     |     |     |     |     |     |     |     |  9  |  3  |
-| N5 (6)    |     |     |  9  |     |     |     |     |  3  |     |     |     |     |     |  9  |
-| **Σ**     | 35  | 27  | 78  | 81  | 81  | 81  | 54  | 54  | 36  | 90  | 36  |  9  | 72  | 78  |
-| **Rel %** |  4  |  3  | 10  | 10  | 10  | 10  |  7  |  7  |  4  | 11  |  4  |  1  |  9  | 10  |
+|           | F3  | F4  | F7  | F13 | F14 | F15 | F16 | F17 | F18 | F19 | F20 | F21 | F22 | F23 | F24 |
+| --------- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| N8 (9)    |  3  |  3  |     |  9  |  9  |  9  |  3  |  3  |  3  |  1  |  1  |  1  |     |     |  3  |
+| N9 (9)    |     |     |     |     |     |     |  3  |  1  |  1  |  9  |  3  |     |     |     |     |
+| N10 (8)   |  1  |     |  3  |     |     |     |     |     |     |     |     |     |  9  |  3  |     |
+| N5 (6)    |     |     |  9  |     |     |     |     |  3  |     |     |     |     |     |  9  |     |
+| **Σ**     | 35  | 27  | 78  | 81  | 81  | 81  | 54  | 54  | 36  | 90  | 36  |  9  | 72  | 78  | 27  |
+| **Rel %** |  4  |  3  |  9  | 10  | 10  | 10  |  6  |  6  |  4  | 11  |  4  |  1  |  9  |  9  |  3  |
 
 **Priorities it derives:** **F19 sign-in (11%)** leads — it alone carries N9, and a leak is not partly acceptable — so C9 is built and tested before any sync code serves a plan byte. **F13–F15 (10% each)** are one piece of work in C7 + C8, F15's caret the riskiest. **F23 (10%)** is cheap, high-value and independent of the shared Library, so it can ship to the private app first. **F21 (1%)** takes the simplest version that meets its target, and is first to cut: hide the tutorial in a shared Library until it lands.
 
@@ -690,6 +694,7 @@ Only the non-blank pairs.
 | F13 merge ○ F18 restore               |  ○  | compaction already produces the `.toml` snapshots copy                                                     |                                                                                                                             |
 | F7 ◎ F23                              |  ◎  | one render pipeline; F23 is F7 on a smaller Plan                                                           |                                                                                                                             |
 | F17 ○ F7, F23                         |  ○  | an image plus a link to the live plan                                                                      |                                                                                                                             |
+| F24 presence ○ F13 merge              |  ○  | the same-block warning keeps Colleagues out of each other's block, where merges break TOML                 |                                                                                                                             |
 
 **Not a conflict:** F20 (only the Creator archives) beside F13 (anyone can empty the text) looks opposed; F18's daily snapshots are what actually protect the content.
 
@@ -714,30 +719,31 @@ Strength of each Component in realising each Function (9/3/1/blank). Component l
 
 **C3 (Grid renderer)** and **C2 (Plan model)** anchor four functions each once F8 lands — they're the load-bearing components and the most important to get right and test hard. F8 is the first function to lean on _both_ at full strength, which is why its two halves are kept apart: derivation (stable sort, band spans) in C2 where it is unit-testable, and nothing but placement in C3. Nesting repeats the pattern: F9 and F10 live entirely in C2 (pure, tree-in, rows-out), F11 splits into `visibleRows` in C2 and the disclosure in C3, and F12 lands in C1 — the renderer gains marks and a toggle, never a rule.
 
-### 6b. Shared Library map — F3, F4, F7, F13–F23 → components
+### 6b. Shared Library map — F3, F4, F7, F13–F24 → components
 
 Function Σ from §4b, carried down: a component's score is Σ(function Σ × strength).
 
-|           | C1  | C2  | C4  |  C6  |  C7  |  C8  | C9  | C10 | C11 |
-| --------- | :-: | :-: | :-: | :--: | :--: | :--: | :-: | :-: | :-: |
-| **F3**    |     |     |  9  |      |  3   |      |     |     |     |
-| **F4**    |  9  |     |     |      |      |      |     |     |     |
-| **F7**    |     |     |     |  9   |      |      |     |     |     |
-| **F13**   |     |     |     |      |  9   |  9   |     |     |     |
-| **F14**   |     |     |     |      |  3   |  9   |     |     |     |
-| **F15**   |     |     |  1  |      |  9   |      |     |     |     |
-| **F16**   |     |     |     |      |  9   |  3   |     |     |     |
-| **F17**   |     |     |     |      |      |      |     |  1  |  9  |
-| **F18**   |     |     |     |      |      |  9   |     |     |     |
-| **F19**   |     |     |     |      |      |  3   |  9  |     |     |
-| **F20**   |     |     |     |      |      |  9   |     |     |  3  |
-| **F21**   |     |     |     |      |      |      |     |     |  9  |
-| **F22**   |     |     |     |      |      |  3   |     |  9  |     |
-| **F23**   |     |  9  |     |  9   |      |      |     |     |     |
-| **Σ**     | 243 | 702 | 396 | 1404 | 2292 | 2754 | 810 | 702 | 675 |
-| **Rel %** |  2  |  7  |  4  |  14  |  23  |  28  |  8  |  7  |  7  |
+|           | C1  | C2  | C3  | C4  |  C6  |  C7  |  C8  | C9  | C10 | C11 |
+| --------- | :-: | :-: | :-: | :-: | :--: | :--: | :--: | :-: | :-: | :-: |
+| **F3**    |     |     |     |  9  |      |  3   |      |     |     |     |
+| **F4**    |  9  |     |     |     |      |      |      |     |     |     |
+| **F7**    |     |     |     |     |  9   |      |      |     |     |     |
+| **F13**   |     |     |     |     |      |  9   |  9   |     |     |     |
+| **F14**   |     |     |     |     |      |  3   |  9   |     |     |     |
+| **F15**   |     |     |     |  1  |      |  9   |      |     |     |     |
+| **F16**   |     |     |     |     |      |  9   |  3   |     |     |     |
+| **F17**   |     |     |     |     |      |      |      |     |  1  |  9  |
+| **F18**   |     |     |     |     |      |      |  9   |     |     |     |
+| **F19**   |     |     |     |     |      |      |  3   |  9  |     |     |
+| **F20**   |     |     |     |     |      |      |  9   |     |     |  3  |
+| **F21**   |     |     |     |     |      |      |      |     |     |  9  |
+| **F22**   |     |     |     |     |      |      |  3   |     |  9  |     |
+| **F23**   |     |  9  |     |     |  9   |      |      |     |     |     |
+| **F24**   |     |     |  3  |     |      |  9   |  3   |     |     |     |
+| **Σ**     | 243 | 702 | 81  | 396 | 1404 | 2535 | 2835 | 810 | 702 | 675 |
+| **Rel %** |  2  |  7  |  1  |  4  |  14  |  24  |  27  |  8  |  7  |  7  |
 
-**C8 Sync server (28%)** and **C7 Shared source binding (23%)** carry half the new value, so they get the most tests. **C9 Colleague sessions** scores only 8% here yet is rank 1 in §7b: importance and risk are different lenses, and a small component guarding a binary Need still goes first. **C6 (14%)** shows the Area export concentrates in the exporter, with `areaPlan` in C2 as its tested core.
+**C8 Sync server (27%)** and **C7 Shared source binding (24%)** carry half the new value, so they get the most tests. **C9 Colleague sessions** scores only 8% here yet is rank 1 in §7b: importance and risk are different lenses, and a small component guarding a binary Need still goes first. **C6 (14%)** shows the Area export concentrates in the exporter, with `areaPlan` in C2 as its tested core.
 
 ## 7. Critical performance budget
 
@@ -768,32 +774,34 @@ Ranked by risk, like §7.
 | 7    | F14      | ≤500 ms p95                               | relay timing in a Deno test; one manual two-laptop check on the deployed app                                                                                              | relay first, append right after — gives up a sliver of the restart clause                                                       |
 | 8    | F23      | right rows, span, Milestones, Now line    | unit tests on `areaPlan`                                                                                                                                                  | same columns, other bands hidden (T21's rejected option)                                                                        |
 | 9    | F18      | any of the last 30 days, ≤15 min          | rehearse the restore once on the deployed app; write the procedure down                                                                                                   | Coolify volume backups as a second net                                                                                          |
+| 10   | F24      | avatars ≤2 s; chip on the right row       | two awareness instances in a test: join, move the caret across blocks, leave; a caret line maps to its enclosing block                                                    | header avatars only, no row chip                                                                                                |
 
 ## 8. Tradeoffs — Got / Paid / ADR
 
-| ID  | Tradeoff                                                                          | Got                                                                                         | Paid                                                                                                      | ADR      |
-| --- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------- |
-| T1  | DOM/CSS Grid render over monospace text block                                     | sticky panes, real colors, hover, image export                                              | can't paste the plan as plain text; more layout code                                                      | —        |
-| T2  | TOML over a bespoke terse DSL (and over YAML)                                     | robustness, native date literals, no parser to maintain, forgiving for a non-expert         | verbose per Feature; source doesn't _look like_ the plan                                                  | ADR-0002 |
-| T3  | In-app split editor over Vite-HMR-on-file                                         | instant loop, no toolchain for readers, works from static build                             | plan isn't a plain repo file by default (mitigated by Import/Export)                                      | ADR-0002 |
-| T4  | Image export over hosted URL                                                      | no data-hosting problem, paste into Slack/decks                                             | snapshot loses hover content (status notes)                                                               | —        |
-| T5  | In-app plan library over single-document                                          | switch plans without file juggling                                                          | list/CRUD UI, naming, localStorage to manage                                                              | ADR-0002 |
-| T6  | Area as a container over many-to-many tags                                        | clean row bands, one honest row per Feature, no badge scheme                                | a Feature can't sit in two Areas; filing is sometimes an arbitrary call                                   | ADR-0003 |
-| T7  | Left gutter with row-span over a band header row                                  | zero added rows, label beside every row, Now/Milestone lines stay unbroken                  | ~2rem of width; rotated text; degrades for a single-Feature Area                                          | —        |
-| T8  | Recursive Features over a separate parent concept or one level of Steps           | one concept; Milestones, Areas, Status, Learning and ADR-0001 apply unchanged at any depth  | every derivation and render rule needs a recursive form; no depth cap, so a tree can outgrow the grid     | —        |
-| T9  | Derived parent dates over an authored parent promise                              | one source of truth; a parent can't drift from its children                                 | no way to record a top-down promise that disagrees with the breakdown                                     | —        |
-| T10 | Durations for children over dates                                                 | lengthening one child is one edit; each child's baseline computed once and frozen           | two authoring shapes in one file (top-level leaves use dates, children use weeks)                         | —        |
-| T11 | Forecast as its own computed marker over an automatic `△`                         | solid `△` keeps meaning "a slip was recorded"; arithmetic and decisions stay apart          | new marks (dashed `△`, `◌`, `┄`) to learn                                                                 | —        |
-| T12 | Flat `parent` key over nested tables or a `children` list                         | every block stays `[[feature]]`; editor, completion and schema unchanged                    | references can dangle or cycle; file order now also orders the chain                                      | ADR-0004 |
-| T13 | Fold state in the Library over an authored `collapsed` key                        | the portable file stays free of view preferences                                            | each reader folds separately; an exported PNG depends on local fold state                                 | —        |
-| T14 | Version 2 required only by nested plans                                           | v1-only tools keep reading every plan without children                                      | two versions in circulation; a declared `1` with `parent` must be rejected                                | —        |
-| T15 | Yjs text CRDT on the TOML source over a model CRDT or versioned whole-file saves  | merges character by character; the text stays the source of truth; comments and layout kept | a merge can leave invalid TOML until a Colleague fixes it; a server must load Yjs                         | ADR-0007 |
-| T16 | Textarea + hand-written Yjs binding over CodeMirror 6 + `y-codemirror.next`       | no editor rewrite; private Library bundle untouched; completion and Shiki backdrop kept     | ~150 lines of binding to own and test; `⌘Z` is Yjs undo in a shared Library, native undo in a private one |          |
-| T17 | Read-only while offline over offline editing with an IndexedDB cache              | no hours-old TOML merges; nothing cached on Colleagues' laptops                             | no editing on a train or in a dead-Wi-Fi room                                                             | ADR-0007 |
-| T18 | Append each update before relaying it over debounced or on-leave whole-doc writes | a restart never takes back text a Colleague saw; the `.toml` is always one compaction away  | an `updates` table and a compaction step to own                                                           |          |
-| T19 | Fixed 7-day session over burndown-chart's 30-day sliding one                      | someone who leaves Sezane loses access within a week, with no hand-kept list                | about one Google click a week for every Colleague; auth is copied, not shared, with burndown-chart        |          |
-| T20 | Mode stamped into `index.html` over two builds or an `/api/config` fetch          | one image; zero extra requests for a private Library; testable from the network log         | `index.html` is no longer a pure static file under Deno; dev needs an env var stand-in                    |          |
-| T21 | Derived Area Plan rendered off-screen over a CSS crop of the live grid            | the crop is unit-tested in the model; the grid keeps one job                                | a second grid mounted for the length of an export                                                         |          |
+| ID  | Tradeoff                                                                          | Got                                                                                          | Paid                                                                                                      | ADR      |
+| --- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------- |
+| T1  | DOM/CSS Grid render over monospace text block                                     | sticky panes, real colors, hover, image export                                               | can't paste the plan as plain text; more layout code                                                      | —        |
+| T2  | TOML over a bespoke terse DSL (and over YAML)                                     | robustness, native date literals, no parser to maintain, forgiving for a non-expert          | verbose per Feature; source doesn't _look like_ the plan                                                  | ADR-0002 |
+| T3  | In-app split editor over Vite-HMR-on-file                                         | instant loop, no toolchain for readers, works from static build                              | plan isn't a plain repo file by default (mitigated by Import/Export)                                      | ADR-0002 |
+| T4  | Image export over hosted URL                                                      | no data-hosting problem, paste into Slack/decks                                              | snapshot loses hover content (status notes)                                                               | —        |
+| T5  | In-app plan library over single-document                                          | switch plans without file juggling                                                           | list/CRUD UI, naming, localStorage to manage                                                              | ADR-0002 |
+| T6  | Area as a container over many-to-many tags                                        | clean row bands, one honest row per Feature, no badge scheme                                 | a Feature can't sit in two Areas; filing is sometimes an arbitrary call                                   | ADR-0003 |
+| T7  | Left gutter with row-span over a band header row                                  | zero added rows, label beside every row, Now/Milestone lines stay unbroken                   | ~2rem of width; rotated text; degrades for a single-Feature Area                                          | —        |
+| T8  | Recursive Features over a separate parent concept or one level of Steps           | one concept; Milestones, Areas, Status, Learning and ADR-0001 apply unchanged at any depth   | every derivation and render rule needs a recursive form; no depth cap, so a tree can outgrow the grid     | —        |
+| T9  | Derived parent dates over an authored parent promise                              | one source of truth; a parent can't drift from its children                                  | no way to record a top-down promise that disagrees with the breakdown                                     | —        |
+| T10 | Durations for children over dates                                                 | lengthening one child is one edit; each child's baseline computed once and frozen            | two authoring shapes in one file (top-level leaves use dates, children use weeks)                         | —        |
+| T11 | Forecast as its own computed marker over an automatic `△`                         | solid `△` keeps meaning "a slip was recorded"; arithmetic and decisions stay apart           | new marks (dashed `△`, `◌`, `┄`) to learn                                                                 | —        |
+| T12 | Flat `parent` key over nested tables or a `children` list                         | every block stays `[[feature]]`; editor, completion and schema unchanged                     | references can dangle or cycle; file order now also orders the chain                                      | ADR-0004 |
+| T13 | Fold state in the Library over an authored `collapsed` key                        | the portable file stays free of view preferences                                             | each reader folds separately; an exported PNG depends on local fold state                                 | —        |
+| T14 | Version 2 required only by nested plans                                           | v1-only tools keep reading every plan without children                                       | two versions in circulation; a declared `1` with `parent` must be rejected                                | —        |
+| T15 | Yjs text CRDT on the TOML source over a model CRDT or versioned whole-file saves  | merges character by character; the text stays the source of truth; comments and layout kept  | a merge can leave invalid TOML until a Colleague fixes it; a server must load Yjs                         | ADR-0007 |
+| T16 | Textarea + hand-written Yjs binding over CodeMirror 6 + `y-codemirror.next`       | no editor rewrite; private Library bundle untouched; completion and Shiki backdrop kept      | ~150 lines of binding to own and test; `⌘Z` is Yjs undo in a shared Library, native undo in a private one |          |
+| T17 | Read-only while offline over offline editing with an IndexedDB cache              | no hours-old TOML merges; nothing cached on Colleagues' laptops                              | no editing on a train or in a dead-Wi-Fi room                                                             | ADR-0007 |
+| T18 | Append each update before relaying it over debounced or on-leave whole-doc writes | a restart never takes back text a Colleague saw; the `.toml` is always one compaction away   | an `updates` table and a compaction step to own                                                           |          |
+| T19 | Fixed 7-day session over burndown-chart's 30-day sliding one                      | someone who leaves Sezane loses access within a week, with no hand-kept list                 | about one Google click a week for every Colleague; auth is copied, not shared, with burndown-chart        |          |
+| T20 | Mode stamped into `index.html` over two builds or an `/api/config` fetch          | one image; zero extra requests for a private Library; testable from the network log          | `index.html` is no longer a pure static file under Deno; dev needs an env var stand-in                    |          |
+| T21 | Derived Area Plan rendered off-screen over a CSS crop of the live grid            | the crop is unit-tested in the model; the grid keeps one job                                 | a second grid mounted for the length of an export                                                         |          |
+| T22 | Who-is-in-which-Feature presence over live carets in the editor                   | the one fact a review needs; nothing drawn inside the textarea; feeds the same-block warning | no character-level view of where others type                                                              |          |
 
 ### Tensions being watched (unresolved by design)
 
@@ -806,8 +814,8 @@ Ranked by risk, like §7.
 - **Children may sit far from their parent in the file (ADR-0004).** Expected, not enforced. **Trigger to revisit:** a reordering mistake silently changes a chain → warn when a child's block is not after its previous sibling.
 - **No multiplayer in a private Library.** Resolved for a shared Library by [ADR-0007](docs/adr/0007-shared-library-with-a-text-crdt.md): a Yjs text CRDT over the same TOML, behind Google sign-in. A private Library stays single-user and local-first per ADR-0002. **Trigger to revisit:** someone needs to co-edit a plan outside a shared deployment.
 
-- **No presence in a shared Library.** The binding must be reliable first. **Trigger to revisit:** Colleagues repeatedly type into the same block without realising, or ask who else is in a plan → Yjs awareness.
-- **A merge can leave invalid TOML.** It surfaces like a typo, and F4's one-block edits keep Colleagues apart. **Trigger to revisit:** more than one broken merge per review → warn when two carets sit in the same `[[feature]]` block.
+- **No live carets in a shared Library.** F24 shows who is in which Feature, not where they type. **Trigger to revisit:** Colleagues still collide inside a block despite the warning → draw remote carets on the Shiki backdrop.
+- **A merge can leave invalid TOML.** It surfaces like a typo; F4's one-block edits and F24's same-block warning keep Colleagues apart. **Trigger to revisit:** more than one broken merge per review despite the warning → a soft lock on a block while someone is in it.
 - **Sezane's data lives on apoena infrastructure.** A pilot, approved in writing. **Trigger to revisit:** Sezane's security review, a second team, or the end of the pilot → move the one image and one SQLite file to their infrastructure.
 - **Theodo people need a `@sezane.com` account.** `SIGN_IN_DOMAINS=sezane.com` only. **Trigger to revisit:** someone on the mission is locked out → a per-address allowlist beside the domain, never all of `theodo.com`.
 - **Restores are operator-only.** Rare, and a UI is more surface. **Trigger to revisit:** more than one restore request a month → a versions view over the daily snapshots.
