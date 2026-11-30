@@ -310,11 +310,11 @@ const bandStyle = computed(() => ({
           v-if="b.area"
           type="button"
           class="arealabel"
-          :title="b.area"
+          :title="`${b.area} — click to copy as PNG`"
           :aria-label="`Export ${b.area} as PNG`"
           @click="emit('exportArea', b.area)"
         >
-          {{ b.area }}
+          <span class="arealabel-text">{{ b.area }}</span>
         </button>
       </div>
 
@@ -611,12 +611,12 @@ const bandStyle = computed(() => ({
 /* Reads bottom-to-top, like a chart's Y-axis label — the one dimension a band
    has room in. Truncates (with a title tooltip) for a single-Feature band. */
 .arealabel {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  max-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -625,6 +625,15 @@ const bandStyle = computed(() => ({
   border: 0;
   background: none;
   cursor: pointer;
+}
+.arealabel-text {
+  display: inline-block;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  max-height: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Clicking the label exports that Area. The gutter clips overflow, so the ring
    sits inside the label rather than around it. */

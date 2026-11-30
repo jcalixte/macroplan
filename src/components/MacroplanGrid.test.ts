@@ -197,7 +197,7 @@ describe("F8 — Area gutter", () => {
 
   it("truncates a long label with a tooltip rather than overflowing a 1-row band", () => {
     const label = grid(feat("A", "Change management")).find(".arealabel")
-    expect(label.attributes("title")).toBe("Change management")
+    expect(label.attributes("title")).toBe("Change management — click to copy as PNG")
   })
 
   it("emits exportArea when an Area label is clicked", async () => {
