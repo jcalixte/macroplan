@@ -8,17 +8,20 @@ export function areaPlan(plan: Plan, area: string): Plan | null {
   if (!band) return null
 
   const rows = plan.rows.slice(band.start, band.start + band.span)
-  const features = new Set(rows.filter((r) => r.kind === "feature").map((r) => r.name))
-  const own = (names: string[]) => names.filter((n) => features.has(n))
+  const ids = new Set(rows.map((r) => r.id))
+  const own = (names: string[]) => names.filter((n) => ids.has(n))
 
   const milestones: MilestoneLine[] = plan.milestones
     .filter((m) => own(m.requires).length > 0)
     .map((m) => ({ ...m, requires: own(m.requires), unmet: own(m.unmet) }))
 
-  const first = rows.reduce((w, r) => (r.startWeek < w ? r.startWeek : w), rows[0].startWeek)
-  const last = [...rows.map((r) => r.barEndWeek), ...milestones.map((m) => m.week)].reduce((a, b) =>
-    b > a ? b : a,
-  )
+  // Same inputs as buildPlan for these rows: start, bar end, every marker, plus kept Milestones.
+  const spanWeeks = [
+    ...rows.flatMap((r) => [r.startWeek, r.barEndWeek, ...r.markers.map((mk) => mk.week)]),
+    ...milestones.map((m) => m.week),
+  ]
+  const first = spanWeeks.reduce((a, b) => (b < a ? b : a))
+  const last = spanWeeks.reduce((a, b) => (b > a ? b : a))
   const weeks = weekRange(first, last)
 
   const breaks: Break[] = plan.breaks

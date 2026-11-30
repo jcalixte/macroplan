@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { parseMacroplan } from "./parse"
+import { parseLegacy } from "./legacy.testutil"
 import { buildPlan } from "./plan"
 import { areaPlan } from "./areaPlan"
 
@@ -97,6 +98,56 @@ week = 2026-08-03
 requires = ["Course"]
 `)
     expect(areaPlan(p, "Training")!.weeks.at(-1)).toBe("2026-08-03")
+  })
+
+  it("widens the span back to a kept Milestone before the first start", () => {
+    const p = build(`
+[[milestone]]
+name = "Early"
+week = 2026-05-11
+requires = ["Course"]
+`)
+    expect(areaPlan(p, "Training")!.weeks[0]).toBe("2026-05-11")
+  })
+
+  it("widens the span to a marker before the row's start", () => {
+    const p = buildPlan(
+      parseMacroplan(`title = "T"
+
+[[feature]]
+name = "Early bird"
+area = "Solo"
+start = 2026-06-08
+original = 2026-06-15
+delivered = 2026-05-25
+`),
+      TODAY,
+    )
+    expect(areaPlan(p, "Solo")!.weeks[0]).toBe("2026-05-25")
+  })
+
+  it("keeps a pre-v4 Milestone that requires a nested item of the Area", () => {
+    const p = buildPlan(
+      parseLegacy(`title = "T"
+
+[[feature]]
+name = "Ops"
+area = "Platform"
+
+[[feature]]
+name = "Vendor"
+parent = "Ops"
+start = 2026-06-01
+weeks = 1
+
+[[milestone]]
+name = "Ready"
+week = 2026-06-22
+requires = ["Vendor"]
+`),
+      TODAY,
+    )
+    expect(areaPlan(p, "Platform")!.milestones.map((m) => m.name)).toEqual(["Ready"])
   })
 
   it("clips a Break to the span", () => {

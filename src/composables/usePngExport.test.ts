@@ -103,6 +103,8 @@ describe("areaExportFilename", () => {
     ))
   it("falls back to plan when the title slugs to nothing", () =>
     expect(areaExportFilename("", "Comms")).toBe("macroplan-plan-comms.png"))
+  it("falls back to area when the Area slugs to nothing", () =>
+    expect(areaExportFilename("Q3", "🚀")).toBe("macroplan-q3-area.png"))
 })
 
 describe("lazy target", () => {

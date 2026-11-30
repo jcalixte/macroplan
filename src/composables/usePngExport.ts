@@ -24,7 +24,7 @@ export function exportFilename(title: string): string {
 
 /** Slugified download name for one Area of a plan. */
 export function areaExportFilename(title: string, area: string): string {
-  return `macroplan-${slugify(title) || "plan"}-${slugify(area)}.png`
+  return `macroplan-${slugify(title) || "plan"}-${slugify(area) || "area"}.png`
 }
 
 /** An element, or a function that mounts and resolves one on demand. */
