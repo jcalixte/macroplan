@@ -79,6 +79,7 @@ const synced = computed(() => !!shared && !inLesson.value)
 // Presence only exists for a synced plan; a private Library or lesson passes none.
 const presencePeople = computed(() => (synced.value ? shared?.presence.people.value : undefined))
 const presenceByRow = computed(() => (synced.value ? shared?.presence.byRow.value : undefined))
+const presenceCarets = computed(() => (synced.value ? shared?.presence.carets.value : undefined))
 // Read-only until the open plan is live.
 const readonly = computed(() => synced.value && shared?.status.value !== "live")
 
@@ -658,6 +659,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           :error="error"
           :hints="hints"
           :version-hint="versionHint"
+          :carets="presenceCarets"
           class="min-h-0 flex-1"
           @undo="shared?.undo()"
           @redo="shared?.redo()"

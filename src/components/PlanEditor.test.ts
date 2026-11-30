@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeAll } from "vitest"
+import { describe, it, expect, beforeAll, vi } from "vitest"
+import { nextTick } from "vue"
 import { mount } from "@vue/test-utils"
 import PlanEditor from "./PlanEditor.vue"
 
@@ -142,5 +143,43 @@ describe("PlanEditor in a shared Library", () => {
     ta.element.dispatchEvent(menuUndo)
     expect(menuUndo.defaultPrevented).toBe(true)
     expect(w.emitted("undo")).toHaveLength(3)
+  })
+})
+
+describe("remote carets", () => {
+  const bob = { clientId: 7, name: "Bob Ray", color: "#fcd34d", anchor: 3, head: 9, movedAt: 1 }
+
+  it("draws another Colleague's caret, selection and first name, hidden from readers", () => {
+    const wrapper = mount(PlanEditor, {
+      props: { modelValue: "ab\ncdef\nghij", error: null, carets: [bob] },
+    })
+    const layer = wrapper.find(".remote")
+    expect(layer.attributes("aria-hidden")).toBe("true")
+    expect(wrapper.findAll(".remote-selection")).toHaveLength(2)
+    const caret = wrapper.find(".remote-caret")
+    expect(caret.classes()).toContain("named")
+    expect(caret.text()).toBe("Bob")
+    expect(caret.attributes("style")).toContain("--who-ink: #111827")
+  })
+
+  it("folds the name a moment after the caret stops", async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = mount(PlanEditor, {
+        props: { modelValue: "ab\ncdef", error: null, carets: [bob] },
+      })
+      vi.advanceTimersByTime(2000)
+      await nextTick()
+      expect(wrapper.find(".remote-caret").classes()).not.toContain("named")
+      await wrapper.setProps({ carets: [{ ...bob, head: 4, movedAt: 2 }] })
+      expect(wrapper.find(".remote-caret").classes()).toContain("named")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("draws nothing without carets", () => {
+    const wrapper = mount(PlanEditor, { props: { modelValue: "ab", error: null } })
+    expect(wrapper.find(".remote").exists()).toBe(false)
   })
 })

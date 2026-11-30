@@ -10,7 +10,7 @@ import type { Library, PlanEntry, SharedState } from "../library/types"
 import { parseMacroplan } from "../model/parse"
 import { createTextBinding } from "./binding"
 import { colorFor } from "../library/presenceView"
-import { blockAt, throttle, usePresence } from "./presence"
+import { blockAt, caretState, throttle, usePresence } from "./presence"
 import type { PresenceState } from "./presence"
 import { forgetGoogleSession } from "./google"
 import { backoffMs, connectPlan } from "./provider"
@@ -63,6 +63,8 @@ interface Session {
 }
 
 const BLOCK_THROTTLE_MS = 250
+// Fast enough to read as live, slow enough that a held arrow key stays cheap.
+const CARET_THROTTLE_MS = 60
 
 export interface SharedLibraryDeps {
   fetch?: typeof fetch
@@ -508,9 +510,20 @@ export async function createSharedLibrary(
     const line = el.value.slice(0, el.selectionStart).split("\n").length - 1
     aw.setLocalStateField("block", blockAt(el.value, line))
   }, BLOCK_THROTTLE_MS)
+  // A lesson's text is not the shared doc's, so its caret means nothing to others.
+  const publishCaret = throttle(() => {
+    const el = textarea()
+    const s = session.value
+    if (!el || !s || !s.awareness.getLocalState()) return
+    const caret = lesson.value ? null : caretState(s.doc.getText("source"), el)
+    s.awareness.setLocalStateField("caret", caret)
+  }, CARET_THROTTLE_MS)
   const onCaret = () => {
     const el = textarea()
-    if (el && document.activeElement === el) publishBlock.call()
+    if (el && document.activeElement === el) {
+      publishBlock.call()
+      publishCaret.call()
+    }
   }
   document.addEventListener("selectionchange", onCaret)
   document.addEventListener("keyup", onCaret)

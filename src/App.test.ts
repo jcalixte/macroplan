@@ -490,6 +490,7 @@ describe("App — the shared Library", () => {
         people: computed(() => opts.people ?? []),
         byRow: computed(() => new Map()),
         clash: computed(() => null),
+        carets: computed(() => []),
       },
     }
     const library: Library = {

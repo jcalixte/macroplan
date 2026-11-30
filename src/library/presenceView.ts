@@ -8,11 +8,24 @@ export interface Person {
   block: string | null
 }
 
+/** Another Colleague's caret in the source, as UTF-16 indexes into it. The
+ *  caret is at `head`; `anchor` is the other end of the selection. */
+export interface RemoteCaret {
+  clientId: number
+  name: string
+  color: string
+  anchor: number
+  head: number
+  /** When this caret last moved (ms epoch), not counting moves made by edits. */
+  movedAt: number
+}
+
 /** What a shared Library hands the UI: who else is in the open plan. */
 export interface PresenceView {
   people: ComputedRef<Person[]>
   byRow: ComputedRef<Map<string, Person[]>>
   clash: ComputedRef<Person | null>
+  carets: ComputedRef<RemoteCaret[]>
 }
 
 /**

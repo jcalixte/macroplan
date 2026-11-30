@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from "vue"
+import { ref, shallowRef, computed, onMounted, onBeforeUnmount, nextTick, watch } from "vue"
 import type { HighlighterCore } from "shiki/core"
 import { getCompletions, type CompletionContext } from "./completion"
 import { fitPopup } from "./popupFit"
+import { caretBox, lineStarts, type EditorMetrics } from "./caretGeometry"
+import { firstName, textOn, type RemoteCaret } from "../library/presenceView"
 
 const props = withDefaults(
   defineProps<{
@@ -14,8 +16,10 @@ const props = withDefaults(
     /** "custom": undo/redo keys are emitted for the parent component's own history (a
      *  shared Library undoes only this author's edits), not left to the browser. */
     history?: "native" | "custom"
+    /** Other Colleagues' carets in a shared plan. */
+    carets?: RemoteCaret[]
   }>(),
-  { hints: () => [], versionHint: null, readonly: false, history: "native" },
+  { hints: () => [], versionHint: null, readonly: false, history: "native", carets: () => [] },
 )
 const emit = defineEmits<{
   "update:modelValue": [value: string]
@@ -35,11 +39,13 @@ const popup = ref({ left: 0, top: 0 })
 // Suppress the popup for one keystroke after Escape, so it doesn't pop straight
 // back open while the author is still typing the word they just dismissed.
 let justEscaped = false
-// Pixel metrics of the (monospace, non-wrapping) textarea, measured once.
-let metrics = { charWidth: 8, lineHeight: 20, padLeft: 16, padTop: 14 }
+// Pixel metrics of the (monospace, non-wrapping) textarea. Measured again once
+// the web font has loaded: the fallback font's glyphs are a different width.
+const metrics = shallowRef<EditorMetrics>({ charWidth: 8, lineHeight: 20, padLeft: 16, padTop: 14 })
 
 onMounted(async () => {
   measure()
+  void document.fonts?.ready.then(measure)
   // Lazy-load Shiki as its own chunk so it stays out of the initial bundle.
   // Fine-grained: only the TOML grammar + a light/dark theme pair, JS engine (no
   // WASM). The -default pair, not github-light/dark: their weakest text token
@@ -65,7 +71,7 @@ function measure() {
   const ctx = document.createElement("canvas").getContext("2d")!
   ctx.font = `${cs.fontSize} ${cs.fontFamily}`
   const lh = parseFloat(cs.lineHeight) // px value in every modern browser
-  metrics = {
+  metrics.value = {
     charWidth: ctx.measureText("0000000000").width / 10,
     lineHeight: Number.isNaN(lh) || lh < 4 ? parseFloat(cs.fontSize) * 1.6 : lh,
     padLeft: parseFloat(cs.paddingLeft),
@@ -91,9 +97,10 @@ function position() {
   const line = before.slice(before.lastIndexOf("\n") + 1)
   let col = 0
   for (const ch of line) col = ch === "\t" ? col + (2 - (col % 2)) : col + 1
-  const caretLeft = metrics.padLeft + col * metrics.charWidth - el.scrollLeft
-  const caretTop = metrics.padTop + lineIndex * metrics.lineHeight - el.scrollTop
-  popup.value = { left: caretLeft, top: caretTop + metrics.lineHeight }
+  const m = metrics.value
+  const caretLeft = m.padLeft + col * m.charWidth - el.scrollLeft
+  const caretTop = m.padTop + lineIndex * m.lineHeight - el.scrollTop
+  popup.value = { left: caretLeft, top: caretTop + m.lineHeight }
   // The popup has no measurable size until Vue has rendered it; adjust once it does.
   nextTick(() => keepInView(caretLeft, caretTop))
 }
@@ -109,7 +116,7 @@ function keepInView(caretLeft: number, caretTop: number) {
   const box = list.getBoundingClientRect()
   popup.value = fitPopup({
     caret: { left: caretLeft, top: caretTop },
-    lineHeight: metrics.lineHeight,
+    lineHeight: metrics.value.lineHeight,
     box: { width: box.width, height: box.height },
     origin: { left: ta.left, top: ta.top },
     viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -236,14 +243,96 @@ function syncScroll() {
   if (!textarea.value || !backdrop.value) return
   backdrop.value.scrollTop = textarea.value.scrollTop
   backdrop.value.scrollLeft = textarea.value.scrollLeft
+  scroll.value = { left: textarea.value.scrollLeft, top: textarea.value.scrollTop }
   if (completion.value) position()
 }
+
+// ── Remote carets ────────────────────────────────────────────────────────────
+const scroll = ref({ left: 0, top: 0 })
+const starts = computed(() => lineStarts(props.modelValue))
+// The name flag shows for a while after a caret moves, then folds to a tab.
+const NAME_SHOWN_MS = 2000
+// Flags this close to the top edge drop below their line instead, unclipped.
+const FLAG_ROOM_PX = 16
+const named = ref(new Set<number>())
+const lastMove = new Map<number, number>()
+const timers = new Map<number, ReturnType<typeof setTimeout>>()
+
+watch(
+  () => props.carets,
+  (carets) => {
+    for (const c of carets) {
+      if (lastMove.get(c.clientId) === c.movedAt) continue
+      lastMove.set(c.clientId, c.movedAt)
+      named.value = new Set(named.value).add(c.clientId)
+      clearTimeout(timers.get(c.clientId))
+      timers.set(
+        c.clientId,
+        setTimeout(() => {
+          const next = new Set(named.value)
+          next.delete(c.clientId)
+          named.value = next
+        }, NAME_SHOWN_MS),
+      )
+    }
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => timers.forEach(clearTimeout))
+
+const remote = computed(() =>
+  props.carets.map((c) => {
+    const box = caretBox(props.modelValue, starts.value, c.anchor, c.head, metrics.value)
+    return {
+      ...c,
+      ...box,
+      label: firstName(c.name),
+      ink: textOn(c.color),
+      named: named.value.has(c.clientId),
+      below: box.y - scroll.value.top < FLAG_ROOM_PX,
+    }
+  }),
+)
 </script>
 
 <template>
   <div class="editor">
     <div class="code">
       <div ref="backdrop" class="backdrop" aria-hidden="true" v-html="highlighted" />
+      <div v-if="remote.length" class="remote" aria-hidden="true">
+        <div
+          class="remote-content"
+          :style="{ transform: `translate(${-scroll.left}px, ${-scroll.top}px)` }"
+        >
+          <template v-for="c in remote" :key="c.clientId">
+            <div
+              v-for="(r, i) in c.selection"
+              :key="i"
+              class="remote-selection"
+              :style="{
+                '--who': c.color,
+                left: r.x + 'px',
+                top: r.y + 'px',
+                width: r.w + 'px',
+                height: metrics.lineHeight + 'px',
+              }"
+            />
+            <div
+              class="remote-caret"
+              :class="{ named: c.named, below: c.below }"
+              :style="{
+                '--who': c.color,
+                '--who-ink': c.ink,
+                left: c.x + 'px',
+                top: c.y + 'px',
+                height: metrics.lineHeight + 'px',
+              }"
+            >
+              <span class="remote-flag">{{ c.label }}</span>
+            </div>
+          </template>
+        </div>
+      </div>
       <textarea
         ref="textarea"
         class="input"
@@ -346,6 +435,82 @@ function syncScroll() {
    and the system one alike. */
 .backdrop :deep(pre.shiki span) {
   color: light-dark(var(--shiki-light), var(--shiki-dark));
+}
+/* Other Colleagues' carets: above the highlighted copy, under the transparent
+   input, and never in the way of the pointer. */
+.remote {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.remote-content {
+  position: absolute;
+  inset: 0;
+}
+.remote-selection {
+  position: absolute;
+  background: color-mix(in oklab, var(--who) 24%, transparent);
+}
+/* The bar is the colour mixed toward the text colour, as the status inks are:
+   every palette colour alone falls under 3:1 on one Theme or the other; mixed
+   it is ≥ 3.7:1 on both. */
+.remote-caret {
+  position: absolute;
+  width: 2px;
+  margin-left: -1px;
+  background: color-mix(in oklab, var(--who) 60%, var(--color-base-content));
+}
+/* Folded, the flag is a small tab on top of the bar that still says "someone". */
+.remote-caret::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -3px;
+  width: 6px;
+  height: 4px;
+  border-radius: 1px;
+  background: inherit;
+}
+.remote-caret.below::before {
+  top: auto;
+  bottom: -3px;
+}
+.remote-flag {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  padding: 2px 5px;
+  border-radius: 3px 3px 3px 0;
+  background: var(--who);
+  color: var(--who-ink);
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(2px);
+  transform-origin: bottom left;
+  transition:
+    opacity var(--dur-exit-base) var(--ease-out),
+    transform var(--dur-exit-base) var(--ease-out);
+}
+.remote-caret.below .remote-flag {
+  bottom: auto;
+  top: 100%;
+  border-radius: 0 3px 3px 3px;
+  transform: translateY(-2px);
+}
+.remote-caret.named .remote-flag {
+  opacity: 1;
+  transform: none;
+  transition-duration: var(--dur-fast);
+}
+@media (prefers-reduced-motion: reduce) {
+  .remote-flag {
+    transition: none;
+  }
 }
 .input {
   z-index: 1;

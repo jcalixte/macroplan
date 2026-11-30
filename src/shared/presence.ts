@@ -1,13 +1,46 @@
 import { computed, ref, toValue, watch } from "vue"
 import type { MaybeRefOrGetter } from "vue"
 import type { Awareness } from "y-protocols/awareness"
+import * as Y from "yjs"
 import { stepId } from "../model/parse"
-import type { Person, PresenceView } from "../library/presenceView"
+import type { Person, PresenceView, RemoteCaret } from "../library/presenceView"
+
+/** A selection as Yjs relative positions (JSON), so it stays on its characters
+ *  through everyone's edits. */
+export interface CaretState {
+  anchor: unknown
+  head: unknown
+}
 
 /** What each Colleague publishes through Yjs awareness. */
 export interface PresenceState {
   user: { name: string; email: string; color: string }
   block: string | null
+  caret?: CaretState | null
+}
+
+/** The textarea's selection as relative positions in `ytext`. */
+export function caretState(ytext: Y.Text, el: HTMLTextAreaElement): CaretState {
+  const backward = el.selectionDirection === "backward"
+  const [anchor, head] = backward
+    ? [el.selectionEnd, el.selectionStart]
+    : [el.selectionStart, el.selectionEnd]
+  const rel = (i: number) =>
+    Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(ytext, i)) as unknown
+  return { anchor: rel(anchor), head: rel(head) }
+}
+
+function resolve(doc: Y.Doc, json: unknown): number | null {
+  if (!json || typeof json !== "object") return null
+  try {
+    const abs = Y.createAbsolutePositionFromRelativePosition(
+      Y.createRelativePositionFromJSON(json),
+      doc,
+    )
+    return abs ? abs.index : null
+  } catch {
+    return null
+  }
 }
 
 // ── blockAt ───────────────────────────────────────────────────────────────────
@@ -123,9 +156,12 @@ export function usePresence(awareness: MaybeRefOrGetter<Awareness | null>): Pres
       const bump = () => tick.value++
       a.on("change", bump)
       a.on("update", bump)
+      // Text edits move carets without any awareness change.
+      a.doc.on("update", bump)
       onCleanup(() => {
         a.off("change", bump)
         a.off("update", bump)
+        a.doc.off("update", bump)
       })
     },
     { immediate: true, flush: "sync" },
@@ -167,5 +203,37 @@ export function usePresence(awareness: MaybeRefOrGetter<Awareness | null>): Pres
     return people.value.find((p) => p.block === me.block && p.email !== me.email) ?? null
   })
 
-  return { people, byRow, clash }
+  // The published caret of each client the last time it changed, and when.
+  const moves = new Map<number, { key: string; at: number }>()
+
+  // Another tab of the same Colleague is not someone else's caret.
+  const carets = computed<RemoteCaret[]>(() => {
+    void tick.value
+    const a = toValue(awareness)
+    const me = local.value
+    if (!a) return []
+    const out: RemoteCaret[] = []
+    const seen = new Set<number>()
+    for (const [clientId, raw] of a.getStates()) {
+      const s = raw as Partial<PresenceState>
+      if (clientId === a.clientID || !s.user || !s.caret) continue
+      if (me && s.user.email === me.email) continue
+      const anchor = resolve(a.doc, s.caret.anchor)
+      const head = resolve(a.doc, s.caret.head)
+      if (anchor === null || head === null) continue
+      seen.add(clientId)
+      const key = JSON.stringify(s.caret)
+      let move = moves.get(clientId)
+      if (move?.key !== key) {
+        move = { key, at: Date.now() }
+        moves.set(clientId, move)
+      }
+      const { name, color } = s.user
+      out.push({ clientId, name, color, anchor, head, movedAt: move.at })
+    }
+    for (const id of moves.keys()) if (!seen.has(id)) moves.delete(id)
+    return out.sort((x, y) => x.clientId - y.clientId)
+  })
+
+  return { people, byRow, clash, carets }
 }

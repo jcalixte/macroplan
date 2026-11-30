@@ -45,6 +45,7 @@ function stubShared(
       people: computed(() => (opts.clash ? [opts.clash] : [])),
       byRow: computed(() => new Map()),
       clash: computed(() => opts.clash ?? null),
+      carets: computed(() => []),
     },
   }
 }

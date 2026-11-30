@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest"
 import { Awareness } from "y-protocols/awareness"
 import * as Y from "yjs"
 import { PALETTE, colorFor, contrast, firstName, initials, textOn } from "../library/presenceView"
-import { blockAt, throttle, usePresence } from "./presence"
+import { blockAt, caretState, throttle, usePresence } from "./presence"
 
 const PLAN = [
   'title = "Plan"', // 0
@@ -92,8 +92,8 @@ describe("chip colours", () => {
   })
 })
 
-function peer(name: string, email: string, block: string | null) {
-  const a = new Awareness(new Y.Doc())
+function peer(name: string, email: string, block: string | null, doc = new Y.Doc()) {
+  const a = new Awareness(doc)
   a.setLocalState({ user: { name, email, color: colorFor(email) }, block })
   return a
 }
@@ -135,6 +135,39 @@ describe("usePresence", () => {
     expect(clash.value?.name).toBe("Bob")
     me.setLocalStateField("block", "Search")
     expect(clash.value).toBeNull()
+  })
+
+  it("keeps a remote caret on its characters through edits made after it", () => {
+    const doc = new Y.Doc()
+    const text = doc.getText("source")
+    text.insert(0, 'name = "Payments"')
+    const me = track(new Awareness(doc))
+    me.setLocalState({
+      user: { name: "Ada", email: "ada@sezane.com", color: "#b91c1c" },
+      block: null,
+    })
+    const bobDoc = new Y.Doc()
+    Y.applyUpdate(bobDoc, Y.encodeStateAsUpdate(doc))
+    const bob = track(peer("Bob Ray", "bob@sezane.com", null, bobDoc))
+    const el = { selectionStart: 8, selectionEnd: 16, selectionDirection: "backward" }
+    bob.setLocalStateField("caret", caretState(bobDoc.getText("source"), el as HTMLTextAreaElement))
+    const { carets } = usePresence(me)
+    relay(bob, me)
+    expect(carets.value).toMatchObject([{ name: "Bob Ray", anchor: 16, head: 8 }])
+    const movedAt = carets.value[0].movedAt
+    text.insert(0, "# hi\n")
+    expect(carets.value).toMatchObject([{ anchor: 21, head: 13, movedAt }])
+  })
+
+  it("shows no caret for my own second tab", () => {
+    const doc = new Y.Doc()
+    const me = track(peer("Ada", "ada@sezane.com", null, doc))
+    const tab = track(peer("Ada", "ada@sezane.com", null, doc))
+    const el = { selectionStart: 0, selectionEnd: 0, selectionDirection: "none" }
+    tab.setLocalStateField("caret", caretState(doc.getText("source"), el as HTMLTextAreaElement))
+    const { carets } = usePresence(me)
+    relay(tab, me)
+    expect(carets.value).toEqual([])
   })
 
   it("does not clash with my own second tab", () => {
