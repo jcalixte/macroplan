@@ -3,6 +3,8 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml* ./
 RUN corepack enable && pnpm install --frozen-lockfile
 COPY . .
+ARG MACROPLAN_BUILD_ID
+ENV MACROPLAN_BUILD_ID=$MACROPLAN_BUILD_ID
 RUN pnpm build
 
 FROM node:22-alpine

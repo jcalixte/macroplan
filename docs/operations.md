@@ -8,7 +8,7 @@ One SQLite file, `/data/macroplan.db` (override with `MACROPLAN_DB`), on the app
 
 ## Deploys and open tabs
 
-The build writes `version.json` next to the app, and the server reads it once at start. After a deploy, a tab still running a different build first sends any unsynced edits, which reach the other Colleagues as usual, then is closed with code 4426, shows a banner asking to reload, and stays read-only. Nothing typed is lost. Set `MACROPLAN_BUILD_ID` at build time only to pin an id; by default it is the build time.
+The build writes `version.json` next to the app, and the server reads it once at start. After a deploy, a tab still running a different build first sends any unsynced edits, which reach the other Colleagues as usual, then is closed with code 4426, shows a banner asking to reload, and stays read-only. Nothing typed is lost. Set `MACROPLAN_BUILD_ID` at build time only to pin an id; by default it is the build time. The Dockerfile takes it as a build argument (`--build-arg MACROPLAN_BUILD_ID=…`, or a Coolify build variable); left empty, it falls back to the build time.
 
 ## Snapshots and purge
 
