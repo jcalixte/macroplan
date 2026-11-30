@@ -1,3 +1,4 @@
+import type { Server } from "node:http"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { serve } from "@hono/node-server"
@@ -5,6 +6,7 @@ import type { ServerType } from "@hono/node-server"
 import { createApp } from "./app.ts"
 import type { Config } from "./app.ts"
 import { openDatabase } from "./db.ts"
+import { attachSync } from "./sync.ts"
 
 export function parseDomains(raw: string | undefined): string[] {
   return (raw ?? "")
@@ -26,7 +28,9 @@ export function startServer(env: Record<string, string | undefined>): ServerType
   }
   const db = clientId === "" ? null : openDatabase(env.MACROPLAN_DB || "/data/macroplan.db")
   const app = createApp(db, config)
-  return serve({ fetch: app.fetch, port: Number(env.PORT || 8000), hostname: "::" })
+  const server = serve({ fetch: app.fetch, port: Number(env.PORT || 8000), hostname: "::" })
+  if (db) attachSync(server as Server, db)
+  return server
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

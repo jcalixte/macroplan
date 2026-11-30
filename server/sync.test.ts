@@ -1,0 +1,265 @@
+import { createServer } from "node:http"
+import type { Server } from "node:http"
+import type { AddressInfo } from "node:net"
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterEach, describe, expect, it } from "vitest"
+import * as decoding from "lib0/decoding"
+import * as encoding from "lib0/encoding"
+import { WebSocket } from "ws"
+import * as awarenessProtocol from "y-protocols/awareness"
+import * as syncProtocol from "y-protocols/sync"
+import * as Y from "yjs"
+import { createSession, SESSION_COOKIE } from "./auth.ts"
+import type { Colleague } from "./auth.ts"
+import { openDatabase } from "./db.ts"
+import type { Database } from "./db.ts"
+import { archivePlan, createPlan, loadDoc } from "./plans.ts"
+import { attachSync } from "./sync.ts"
+
+const ADA: Colleague = { sub: "s1", email: "ada@sezane.com", name: "Ada" }
+const GRACE: Colleague = { sub: "s2", email: "grace@sezane.com", name: "Grace" }
+const DAY = 24 * 60 * 60 * 1000
+const SERVER = "server"
+
+const cleanups: (() => void | Promise<void>)[] = []
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+})
+
+async function until(check: () => boolean, timeout = 2000): Promise<void> {
+  const start = Date.now()
+  while (!check()) {
+    if (Date.now() - start > timeout) throw new Error("Timed out waiting")
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
+
+async function startSync(db: Database) {
+  const server: Server = createServer()
+  const sync = attachSync(server, db)
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  cleanups.push(
+    () =>
+      new Promise<void>((resolve) => {
+        sync.close()
+        server.close(() => resolve())
+      }),
+  )
+  return { port: (server.address() as AddressInfo).port, sync }
+}
+
+interface Client {
+  ws: WebSocket
+  doc: Y.Doc
+  awareness: awarenessProtocol.Awareness
+  text: () => string
+  synced: () => boolean
+  closed: Promise<number>
+  pongs: number
+}
+
+function connect(port: number, path: string, cookie?: string): Client {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, {
+    headers: cookie ? { cookie } : {},
+  })
+  const doc = new Y.Doc()
+  const awareness = new awarenessProtocol.Awareness(doc)
+  awareness.setLocalState(null)
+  let synced = false
+  const client: Client = {
+    ws,
+    doc,
+    awareness,
+    text: () => doc.getText("source").toString(),
+    synced: () => synced,
+    closed: new Promise((resolve) => ws.on("close", (code) => resolve(code))),
+    pongs: 0,
+  }
+  const send = (encoder: encoding.Encoder) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(encoding.toUint8Array(encoder))
+  }
+  ws.on("open", () => {
+    const encoder = encoding.createEncoder()
+    encoding.writeVarUint(encoder, 0)
+    syncProtocol.writeSyncStep1(encoder, doc)
+    send(encoder)
+  })
+  ws.on("message", (data: Buffer) => {
+    const decoder = decoding.createDecoder(new Uint8Array(data))
+    const type = decoding.readVarUint(decoder)
+    if (type === 0) {
+      const encoder = encoding.createEncoder()
+      encoding.writeVarUint(encoder, 0)
+      const kind = syncProtocol.readSyncMessage(decoder, encoder, doc, SERVER)
+      if (kind === syncProtocol.messageYjsSyncStep2) synced = true
+      if (encoding.length(encoder) > 1) send(encoder)
+    } else if (type === 1) {
+      awarenessProtocol.applyAwarenessUpdate(awareness, decoding.readVarUint8Array(decoder), SERVER)
+    } else if (type === 9) {
+      client.pongs += 1
+    }
+  })
+  doc.on("update", (update: Uint8Array, origin: unknown) => {
+    if (origin === SERVER) return
+    const encoder = encoding.createEncoder()
+    encoding.writeVarUint(encoder, 0)
+    syncProtocol.writeUpdate(encoder, update)
+    send(encoder)
+  })
+  awareness.on("update", ({ added, updated, removed }: AwarenessChange, origin: unknown) => {
+    if (origin === SERVER) return
+    const encoder = encoding.createEncoder()
+    encoding.writeVarUint(encoder, 1)
+    encoding.writeVarUint8Array(
+      encoder,
+      awarenessProtocol.encodeAwarenessUpdate(awareness, [...added, ...updated, ...removed]),
+    )
+    send(encoder)
+  })
+  cleanups.push(() => {
+    awareness.destroy()
+    ws.terminate()
+  })
+  return client
+}
+
+interface AwarenessChange {
+  added: number[]
+  updated: number[]
+  removed: number[]
+}
+
+function cookieFor(db: Database, colleague = ADA, now?: Date): string {
+  return `theme=dark; ${SESSION_COOKIE}=${createSession(db, colleague, now).id}`
+}
+
+function updateCount(db: Database, id: string): number {
+  const row = db.prepare("SELECT COUNT(*) AS n FROM updates WHERE plan_id = ?").get(id) as {
+    n: number
+  }
+  return Number(row.n)
+}
+
+describe("sync loop", () => {
+  it("closes 4401 without a session", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db)
+    expect(await connect(port, `/ws/${plan.id}`).closed).toBe(4401)
+    expect(await connect(port, `/ws/${plan.id}`, `${SESSION_COOKIE}=nope`).closed).toBe(4401)
+  })
+
+  it("closes 4404 for an unknown or archived plan", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    archivePlan(db, plan.id, ADA.sub)
+    const { port } = await startSync(db)
+    expect(await connect(port, "/ws/no-such-plan", cookieFor(db)).closed).toBe(4404)
+    expect(await connect(port, `/ws/${plan.id}`, cookieFor(db)).closed).toBe(4404)
+  })
+
+  it("refuses upgrades outside /ws/<id>", async () => {
+    const db = openDatabase(":memory:")
+    const { port } = await startSync(db)
+    const client = connect(port, "/elsewhere", cookieFor(db))
+    const failed = new Promise<boolean>((resolve) => client.ws.on("error", () => resolve(true)))
+    expect(await failed).toBe(true)
+  })
+
+  it("syncs an existing plan's text to a new client", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db)
+    const client = connect(port, `/ws/${plan.id}`, cookieFor(db))
+    await until(client.synced)
+    expect(client.text()).toBe('title = "Q3"\n')
+  })
+
+  it("relays an edit from one client to another", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db)
+    const ada = connect(port, `/ws/${plan.id}`, cookieFor(db))
+    const grace = connect(port, `/ws/${plan.id}`, cookieFor(db, GRACE))
+    await until(() => ada.synced() && grace.synced())
+    ada.doc.getText("source").insert(0, "# shared\n")
+    await until(() => grace.text() === '# shared\ntitle = "Q3"\n')
+  })
+
+  it("an update survives a restart", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "macroplan-sync-")), "macroplan.db")
+    const db = openDatabase(file)
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db)
+    const ada = connect(port, `/ws/${plan.id}`, cookieFor(db))
+    const grace = connect(port, `/ws/${plan.id}`, cookieFor(db, GRACE))
+    await until(() => ada.synced() && grace.synced())
+    ada.doc.getText("source").insert(0, "# shared\n")
+    await until(() => grace.text().startsWith("# shared\n"))
+
+    const reopened = openDatabase(file)
+    cleanups.push(() => reopened.close())
+    expect(updateCount(reopened, plan.id)).toBeGreaterThan(0)
+    expect(loadDoc(reopened, plan.id)?.getText("source").toString()).toBe(
+      '# shared\ntitle = "Q3"\n',
+    )
+  })
+
+  it("compacts when the last client leaves", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db)
+    const ada = connect(port, `/ws/${plan.id}`, cookieFor(db))
+    await until(ada.synced)
+    ada.doc.getText("source").delete(0, ada.text().length)
+    ada.doc.getText("source").insert(0, 'title = "Q4"\n')
+    await until(() => updateCount(db, plan.id) > 0)
+    ada.ws.close()
+    const toml = () =>
+      (db.prepare("SELECT toml, title FROM plans WHERE id = ?").get(plan.id) as {
+        toml: string
+        title: string
+      }) ?? { toml: "", title: "" }
+    await until(() => updateCount(db, plan.id) === 0)
+    expect(toml()).toEqual({ toml: 'title = "Q4"\n', title: "Q4" })
+  })
+
+  it("answers a ping with a pong", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db)
+    const client = connect(port, `/ws/${plan.id}`, cookieFor(db))
+    await until(client.synced)
+    client.ws.send(new Uint8Array([9]))
+    await until(() => client.pongs === 1)
+  })
+
+  it("relays awareness and clears it when a client leaves", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db)
+    const ada = connect(port, `/ws/${plan.id}`, cookieFor(db))
+    const grace = connect(port, `/ws/${plan.id}`, cookieFor(db, GRACE))
+    await until(() => ada.synced() && grace.synced())
+    ada.awareness.setLocalState({ name: "Ada" })
+    const adaId = ada.awareness.clientID
+    await until(() => grace.awareness.getStates().get(adaId)?.name === "Ada")
+    ada.ws.close()
+    await until(() => !grace.awareness.getStates().has(adaId))
+  })
+
+  it("closes a socket when its session expires", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db)
+    const cookie = cookieFor(db, ADA, new Date(Date.now() - 7 * DAY + 150))
+    const client = connect(port, `/ws/${plan.id}`, cookie)
+    await until(client.synced)
+    const start = Date.now()
+    expect(await client.closed).toBe(4401)
+    expect(Date.now() - start).toBeLessThan(1000)
+  })
+})
