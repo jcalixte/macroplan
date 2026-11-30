@@ -184,6 +184,17 @@ describe("F8 — Area gutter", () => {
     ])
   })
 
+  it("rules every row that opens a band after the first, gutter to Status", () => {
+    const rows = grouped().findAll(".row")
+    expect(rows.map((r) => r.classes("band-start"))).toEqual([false, true, true])
+    const cells = grouped().findAll(".areacell")
+    expect(cells.map((c) => c.classes("band-start"))).toEqual([false, true, true])
+  })
+
+  it("draws no frontier when nothing is grouped", () => {
+    expect(grid(feat("A") + feat("B")).findAll(".band-start")).toHaveLength(0)
+  })
+
   it("truncates a long label with a tooltip rather than overflowing a 1-row band", () => {
     const label = grid(feat("A", "Change management")).find(".arealabel")
     expect(label.attributes("title")).toBe("Change management")

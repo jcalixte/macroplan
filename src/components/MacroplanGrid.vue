@@ -18,6 +18,13 @@ const emit = defineEmits<{ toggle: [name: string]; inspect: [name: string] }>()
 // and band spans are recounted over what is shown (F11).
 const shown = computed(() => visibleRows(props.plan, props.expanded))
 
+// Row indexes that open a band after the first: the frontier is ruled across
+// the whole grid there, not just in the gutter, so a reader 20 Weeks to the
+// right still sees where one Area hands over to the next.
+const bandStarts = computed(
+  () => new Set(shown.value.bands.map((b) => b.start).filter((i) => i > 0)),
+)
+
 // When two markers land on the same week, the higher rank owns the cell.
 const RANK: Record<MarkerKind, number> = {
   "delivered-late": 3,
@@ -292,6 +299,7 @@ const bandStyle = computed(() => ({
         v-for="b in shown.bands"
         :key="'band-' + b.start"
         class="areacell"
+        :class="{ 'band-start': bandStarts.has(b.start) }"
         :style="{ gridRow: `${b.start + 2} / span ${b.span}` }"
       >
         <span v-if="b.area" class="arealabel" :title="b.area">{{ b.area }}</span>
@@ -304,7 +312,7 @@ const bandStyle = computed(() => ({
         v-for="(row, ri) in shown.rows"
         :key="row.id"
         class="row"
-        :class="trouble(row) && `row-${trouble(row)}`"
+        :class="[trouble(row) && `row-${trouble(row)}`, { 'band-start': bandStarts.has(ri) }]"
       >
         <div
           class="namecell border-l-4"
@@ -572,10 +580,20 @@ const bandStyle = computed(() => ({
   background: var(--color-base-200);
   border-right: 1px solid var(--color-base-300);
 }
-/* Hairline between bands: without it, two labels in adjacent bands read as one
-   run of text. The padding alone leaves a gap; the rule says where it ends. */
-.areacell + .areacell {
-  border-top: 1px solid var(--color-base-300);
+/* Area frontier: one 2px rule from the gutter's edge to the Status column, so
+   the hand-over between Areas reads at any scroll position, not only beside
+   the label. A border (not a shadow) so the gutter and row rules sit on the
+   same pixel row. The row hairlines stay base-200: the frontier must outrank
+   them. 45% base-content, measured: light 3.31:1 on base-100 / 3.12:1 on the
+   base-200 gutter, dark 3.69 / 3.91 — a UI rule's 3:1 on both. */
+.macroplan {
+  --frontier: 2px solid color-mix(in oklab, var(--color-base-content) 45%, var(--color-base-100));
+}
+.areacell.band-start,
+.band-start > .namecell,
+.band-start > .cell,
+.band-start > .learncell {
+  border-top: var(--frontier);
 }
 /* Reads bottom-to-top, like a chart's Y-axis label — the one dimension a band
    has room in. Truncates (with a title tooltip) for a single-Feature band. */
