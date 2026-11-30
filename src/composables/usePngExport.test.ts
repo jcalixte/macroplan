@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { exportFilename, usePngExport } from "./usePngExport"
+import { areaExportFilename, exportFilename, usePngExport } from "./usePngExport"
 
 describe("exportFilename", () => {
   it("slugifies the plan title into a .png name", () => {
@@ -93,5 +93,84 @@ describe("render target", () => {
     expect(liveClassDuringRender).toBe("export-root")
     expect(captured?.isConnected).toBe(false)
     live.remove()
+  })
+})
+
+describe("areaExportFilename", () => {
+  it("names an Area export after plan and Area", () =>
+    expect(areaExportFilename("Q3 Rollout", "Change management")).toBe(
+      "macroplan-q3-rollout-change-management.png",
+    ))
+  it("falls back to plan when the title slugs to nothing", () =>
+    expect(areaExportFilename("", "Comms")).toBe("macroplan-plan-comms.png"))
+})
+
+describe("lazy target", () => {
+  beforeEach(() => vi.resetModules())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.doUnmock("html-to-image")
+  })
+
+  it("resolves a lazy target inside the clipboard write", async () => {
+    const el = document.createElement("div")
+    el.textContent = "area"
+    let captured: HTMLElement | undefined
+    vi.doMock("html-to-image", () => ({
+      toBlob: async (node: HTMLElement) => {
+        captured = node
+        return new Blob(["png"], { type: "image/png" })
+      },
+    }))
+    const write = vi.fn(async (items: ClipboardItem[]) => {
+      await items[0].getType("image/png")
+    })
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { write } })
+    vi.stubGlobal(
+      "ClipboardItem",
+      class {
+        items: Record<string, Promise<Blob>>
+        constructor(items: Record<string, Promise<Blob>>) {
+          this.items = items
+        }
+        getType(t: string) {
+          return this.items[t]
+        }
+      },
+    )
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let resolved = false
+    const { copyPng } = usePngExport()
+    const p = copyPng(async () => {
+      await gate
+      resolved = true
+      return el
+    })
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(resolved).toBe(false)
+    release()
+    await p
+    expect(resolved).toBe(true)
+    expect(captured?.textContent).toBe("area")
+    expect(captured).not.toBe(el)
+  })
+
+  it("downloads from a lazy target", async () => {
+    const el = document.createElement("div")
+    el.textContent = "area"
+    let captured: HTMLElement | undefined
+    vi.doMock("html-to-image", () => ({
+      toBlob: async (node: HTMLElement) => {
+        captured = node
+        return new Blob(["png"], { type: "image/png" })
+      },
+    }))
+    URL.createObjectURL = vi.fn(() => "blob:x")
+    URL.revokeObjectURL = vi.fn()
+    const { downloadPng } = usePngExport()
+    await downloadPng(() => Promise.resolve(el), "x.png")
+    expect(captured).not.toBe(el)
+    expect(captured?.textContent).toBe("area")
   })
 })

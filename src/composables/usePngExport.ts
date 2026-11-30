@@ -22,6 +22,14 @@ export function exportFilename(title: string): string {
   return `macroplan-${slugify(title) || "plan"}.png`
 }
 
+/** Slugified download name for one Area of a plan. */
+export function areaExportFilename(title: string, area: string): string {
+  return `macroplan-${slugify(title) || "plan"}-${slugify(area)}.png`
+}
+
+/** An element, or a function that mounts and resolves one on demand. */
+export type ExportTarget = HTMLElement | (() => Promise<HTMLElement>)
+
 /**
  * Client-side PNG export of a rendered Macroplan (C6 / F7). Captures the full
  * grid — not just the scrolled viewport — by rendering an offscreen clone
@@ -55,7 +63,8 @@ export function usePngExport() {
     if (toast.value) dismissLater()
   }
 
-  async function render(el: HTMLElement): Promise<Blob> {
+  async function render(target: ExportTarget): Promise<Blob> {
+    const el = typeof target === "function" ? await target() : target
     const { toBlob } = await import("html-to-image")
     // `exporting` expands the wrapper to max-content and un-clips the grid so the
     // whole timeline is captured even when it scrolls horizontally on screen.
@@ -81,13 +90,13 @@ export function usePngExport() {
     }
   }
 
-  async function copyPng(el?: HTMLElement | null) {
-    if (!el || busy.value) return
+  async function copyPng(target?: ExportTarget | null) {
+    if (!target || busy.value) return
     busy.value = true
     try {
       // ClipboardItem accepts a Promise<Blob>, so the async render stays inside
       // the user-gesture window — Safari rejects a write started after an await.
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": render(el) })])
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": render(target) })])
       flash("ok", "PNG copied to clipboard")
     } catch {
       flash("err", "Couldn’t copy — use Download instead")
@@ -96,11 +105,11 @@ export function usePngExport() {
     }
   }
 
-  async function downloadPng(el?: HTMLElement | null, filename = "macroplan.png") {
-    if (!el || busy.value) return
+  async function downloadPng(target?: ExportTarget | null, filename = "macroplan.png") {
+    if (!target || busy.value) return
     busy.value = true
     try {
-      const blob = await render(el)
+      const blob = await render(target)
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url
@@ -117,11 +126,15 @@ export function usePngExport() {
 
   /** Hand the PNG to the system share sheet (Slack, Messages, Mail…) — on a
    *  phone that is where a plan goes, and the clipboard rarely takes images. */
-  async function sharePng(el: HTMLElement | null | undefined, filename: string, title: string) {
-    if (!el || busy.value) return
+  async function sharePng(
+    target: ExportTarget | null | undefined,
+    filename: string,
+    title: string,
+  ) {
+    if (!target || busy.value) return
     busy.value = true
     try {
-      const blob = await render(el)
+      const blob = await render(target)
       const file = new File([blob], filename, { type: "image/png" })
       await navigator.share({ files: [file], title })
     } catch (e) {
