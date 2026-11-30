@@ -13,7 +13,8 @@ const props = defineProps<{
 const emit = defineEmits<{ toast: [kind: "ok" | "err", text: string] }>()
 
 // The Offline banner waits until the plan has been live once: a plan still
-// connecting for the first time shows nothing.
+// connecting for the first time shows nothing. The immediate run starts it from
+// the status at mount, so a plan live before this chunk loaded still counts.
 const wasLive = ref(false)
 watch(
   [() => props.activeId, props.shared.status],

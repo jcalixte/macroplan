@@ -92,7 +92,7 @@ describe("SharedChrome", () => {
     )
   })
 
-  it("shows Offline — read-only once the plan was live", async () => {
+  it("shows Offline — read-only when a plan already live at mount drops", async () => {
     const shared = stubShared({ status: "live" })
     const w = mountChrome(shared)
     expect(w.text()).not.toContain("Offline — read-only")
