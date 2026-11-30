@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import * as decoding from "lib0/decoding"
 import * as encoding from "lib0/encoding"
 import { WebSocket } from "ws"
@@ -37,9 +37,9 @@ async function until(check: () => boolean, timeout = 2000): Promise<void> {
   }
 }
 
-async function startSync(db: Database) {
+async function startSync(db: Database, opts: Parameters<typeof attachSync>[2] = {}) {
   const server: Server = createServer()
-  const sync = attachSync(server, db)
+  const sync = attachSync(server, db, opts)
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   cleanups.push(
     () =>
@@ -319,5 +319,56 @@ describe("sync loop", () => {
     const start = Date.now()
     expect(await client.closed).toBe(4401)
     expect(Date.now() - start).toBeLessThan(1000)
+  })
+
+  it("closes a socket that sends a frame over 2 MiB", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db)
+    const client = connect(port, `/ws/${plan.id}`, cookieFor(db))
+    await until(client.synced)
+    client.ws.on("error", () => {})
+    client.ws.send(new Uint8Array(2 * 1024 * 1024 + 1))
+    expect(await client.closed).toBe(1009)
+  })
+
+  it("survives a failing compaction on leave", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const errors: unknown[] = []
+    const logged = vi.spyOn(console, "error").mockImplementation((...args) => errors.push(args))
+    cleanups.push(() => logged.mockRestore())
+    const { port } = await startSync(db, {
+      compact: () => {
+        throw new Error("disk full")
+      },
+    })
+    const ada = connect(port, `/ws/${plan.id}`, cookieFor(db))
+    await until(ada.synced)
+    ada.awareness.setLocalState({ name: "Ada" })
+    ada.doc.getText("source").insert(0, "# kept\n")
+    await until(() => updateCount(db, plan.id) > 0)
+    ada.ws.close()
+    await until(() => errors.length > 0)
+
+    const grace = connect(port, `/ws/${plan.id}`, cookieFor(db, GRACE))
+    await until(grace.synced)
+    expect(grace.text()).toBe('# kept\ntitle = "Q3"\n')
+    expect(grace.awareness.getStates().size).toBe(0)
+  })
+
+  it("closes a socket that stays silent", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db, { idleMs: 200 })
+    const chatty = connect(port, `/ws/${plan.id}`, cookieFor(db))
+    const silent = connect(port, `/ws/${plan.id}`, cookieFor(db, GRACE))
+    await until(() => chatty.synced() && silent.synced())
+    const pinger = setInterval(() => chatty.ws.send(new Uint8Array([9])), 50)
+    cleanups.push(() => clearInterval(pinger))
+    const start = Date.now()
+    expect(await silent.closed).toBe(4408)
+    expect(Date.now() - start).toBeLessThan(1000)
+    expect(chatty.ws.readyState).toBe(WebSocket.OPEN)
   })
 })

@@ -8,12 +8,14 @@ import * as syncProtocol from "y-protocols/sync"
 import * as Y from "yjs"
 import { readSession, SESSION_COOKIE } from "./auth.ts"
 import type { Database } from "./db.ts"
+import { MAX_BODY_BYTES, sameOrigin } from "./origin.ts"
 import { appendUpdate, COMPACT_AT, compact, loadDoc } from "./plans.ts"
 
 const MESSAGE_SYNC = 0
 const MESSAGE_AWARENESS = 1
 const MESSAGE_PING = 9
 const PATH = /^\/ws\/([^/?#]+)$/
+export const IDLE_MS = 30_000
 
 interface Room {
   doc: Y.Doc
@@ -51,16 +53,6 @@ function planId(pathname: string): string | null {
   }
 }
 
-function sameOrigin(request: IncomingMessage): boolean {
-  const { origin, host } = request.headers
-  if (!origin || !host) return false
-  try {
-    return new URL(origin).host === host
-  } catch {
-    return false
-  }
-}
-
 function send(conn: WebSocket, message: Uint8Array): void {
   if (conn.readyState === WebSocket.OPEN) conn.send(message)
 }
@@ -75,19 +67,45 @@ function message(type: number, write: (encoder: encoding.Encoder) => void): Uint
 export function attachSync(
   server: Server,
   db: Database,
-  opts: { now?: () => Date } = {},
+  opts: { now?: () => Date; compact?: typeof compact; idleMs?: number } = {},
 ): { close(): void; closePlan(id: string): void } {
   const now = opts.now ?? (() => new Date())
-  const wss = new WebSocketServer({ noServer: true })
+  const compactPlan = opts.compact ?? compact
+  const idleMs = opts.idleMs ?? IDLE_MS
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_BODY_BYTES })
   const rooms = new Map<string, Room>()
   const timers = new Map<WebSocket, NodeJS.Timeout>()
+  const idle = new Map<WebSocket, NodeJS.Timeout>()
+
+  function tryCompact(id: string, doc: Y.Doc): void {
+    try {
+      compactPlan(db, id, doc)
+    } catch (error) {
+      console.error(`compaction of ${id} failed; its update log is kept`, error)
+    }
+  }
+
+  function forget(conn: WebSocket): void {
+    clearTimeout(timers.get(conn))
+    timers.delete(conn)
+    clearTimeout(idle.get(conn))
+    idle.delete(conn)
+  }
+
+  function keepAlive(conn: WebSocket): void {
+    clearTimeout(idle.get(conn))
+    idle.set(
+      conn,
+      setTimeout(() => conn.close(4408, "No message for too long"), idleMs),
+    )
+  }
 
   function openRoom(id: string, doc: Y.Doc): Room {
     const awareness = new awarenessProtocol.Awareness(doc)
     awareness.setLocalState(null)
     const room: Room = { doc, awareness, conns: new Map() }
     doc.on("update", (update: Uint8Array, origin: unknown) => {
-      if (appendUpdate(db, id, update) >= COMPACT_AT) compact(db, id, doc)
+      if (appendUpdate(db, id, update) >= COMPACT_AT) tryCompact(id, doc)
       const relay = message(MESSAGE_SYNC, (encoder) => syncProtocol.writeUpdate(encoder, update))
       for (const conn of room.conns.keys()) if (conn !== origin) send(conn, relay)
     })
@@ -112,14 +130,13 @@ export function attachSync(
 
   function closeRoom(id: string, room: Room): void {
     rooms.delete(id)
-    compact(db, id, room.doc)
+    tryCompact(id, room.doc)
     room.awareness.destroy()
     room.doc.destroy()
   }
 
   function leave(id: string, room: Room, conn: WebSocket): void {
-    clearTimeout(timers.get(conn))
-    timers.delete(conn)
+    forget(conn)
     const controlled = room.conns.get(conn)
     if (!controlled || rooms.get(id) !== room) return
     room.conns.delete(conn)
@@ -162,14 +179,17 @@ export function attachSync(
       conn,
       setTimeout(() => conn.close(4401, "Session expired"), Math.max(0, remaining)),
     )
+    keepAlive(conn)
     conn.on("message", (data: Buffer) => {
       if (!joined.conns.has(conn)) return
+      keepAlive(conn)
       try {
         receive(joined, conn, new Uint8Array(data))
       } catch {
         conn.close(1003, "Unreadable message")
       }
     })
+    conn.on("error", () => {})
     conn.on("close", () => leave(id, joined, conn))
     send(
       conn,
@@ -196,7 +216,7 @@ export function attachSync(
       socket.destroy()
       return
     }
-    if (!sameOrigin(request)) {
+    if (!sameOrigin(request.headers.origin, request.headers.host)) {
       socket.on("error", () => {})
       socket.once("finish", () => socket.destroy())
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
@@ -212,8 +232,7 @@ export function attachSync(
     room.conns.clear()
     closeRoom(id, room)
     for (const conn of conns) {
-      clearTimeout(timers.get(conn))
-      timers.delete(conn)
+      forget(conn)
       drop(conn)
     }
   }
@@ -226,8 +245,9 @@ export function attachSync(
     close() {
       server.off("upgrade", onUpgrade)
       for (const [id, room] of [...rooms]) evict(id, room, (conn) => conn.terminate())
-      for (const timer of timers.values()) clearTimeout(timer)
+      for (const timer of [...timers.values(), ...idle.values()]) clearTimeout(timer)
       timers.clear()
+      idle.clear()
       wss.close()
     },
   }
