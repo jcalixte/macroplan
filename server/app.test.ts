@@ -9,6 +9,7 @@ import type { Colleague } from "./auth.ts"
 import { openDatabase } from "./db.ts"
 
 const SHELL = "<html><head></head><body></body></html>"
+const ORIGIN = "http://localhost"
 const COLLEAGUE: Colleague = { sub: "s1", email: "ada@sezane.com", name: "Ada" }
 
 let root: string
@@ -42,7 +43,7 @@ function privateApp() {
 async function signIn(app: ReturnType<typeof shared>) {
   const res = await app.request("/api/auth/google", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", origin: ORIGIN },
     body: JSON.stringify({ credential: "token" }),
   })
   const cookie = res.headers.get("set-cookie") ?? ""
@@ -75,6 +76,21 @@ describe("static serving", () => {
     const html = await (await shared({ clientId: 'a"><script>x</script>' }).request("/")).text()
     expect(html).not.toContain("<script>")
     expect(html.match(/<meta name="macroplan-library" content="[^"]*">/)).not.toBeNull()
+  })
+
+  it("stamps /index.html in shared mode", async () => {
+    const res = await shared().request("/index.html")
+    expect(res.status).toBe(200)
+    expect(res.headers.get("cache-control")).toBe("no-cache")
+    expect(await res.text()).toContain('<meta name="macroplan-library"')
+  })
+
+  it("answers 404 for a missing asset instead of the shell", async () => {
+    for (const app of [privateApp(), shared()]) {
+      const res = await app.request("/assets/nope.js")
+      expect(res.status).toBe(404)
+      expect(await res.text()).not.toBe(SHELL)
+    }
   })
 
   it("falls back to index.html for deep links like /abc-123", async () => {
@@ -143,7 +159,7 @@ describe("auth routes", () => {
     const { header } = await signIn(app)
     const out = await app.request("/api/auth/signout", {
       method: "POST",
-      headers: { cookie: header },
+      headers: { cookie: header, origin: ORIGIN },
     })
     expect(out.status).toBe(204)
     expect((await app.request("/api/me", { headers: { cookie: header } })).status).toBe(401)
@@ -158,7 +174,7 @@ describe("auth routes", () => {
 describe("plan routes", () => {
   const json = (cookie: string, body?: unknown) => ({
     method: "POST",
-    headers: { "content-type": "application/json", cookie },
+    headers: { "content-type": "application/json", cookie, origin: ORIGIN },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 
@@ -171,7 +187,7 @@ describe("plan routes", () => {
       ["POST", "/api/plans/x/restore"],
       ["GET", "/api/archive"],
     ]) {
-      expect((await app.request(path, { method })).status).toBe(401)
+      expect((await app.request(path, { method, headers: { origin: ORIGIN } })).status).toBe(401)
     }
   })
 
@@ -252,5 +268,54 @@ describe("plan routes", () => {
     const res = await app.request("/api/nothing", { headers: { cookie: header } })
     expect(res.status).toBe(404)
     expect(await res.json()).toEqual({ error: "not found" })
+  })
+
+  it("refuses an oversized plan body with 413", async () => {
+    const app = shared()
+    const { header } = await signIn(app)
+    const source = "x".repeat(2 * 1024 * 1024 + 1)
+    const res = await app.request("/api/plans", json(header, { source }))
+    expect(res.status).toBe(413)
+    expect(await res.json()).toEqual({ error: "Request body too large" })
+  })
+
+  it("refuses a POST from another origin", async () => {
+    const app = shared()
+    const { header } = await signIn(app)
+    const res = await app.request("/api/plans", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        cookie: header,
+        origin: "https://evil.apoena.dev",
+      },
+      body: JSON.stringify({ source: "" }),
+    })
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: "Cross-origin request refused" })
+    const signOut = await app.request("/api/auth/signout", {
+      method: "POST",
+      headers: { cookie: header, origin: "https://evil.apoena.dev" },
+    })
+    expect(signOut.status).toBe(403)
+    expect((await app.request("/api/me", { headers: { cookie: header } })).status).toBe(200)
+  })
+
+  it("refuses a POST without an origin", async () => {
+    const app = shared()
+    const { header } = await signIn(app)
+    const res = await app.request("/api/plans", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: header },
+      body: JSON.stringify({ source: "" }),
+    })
+    expect(res.status).toBe(403)
+    const login = await app.request("/api/auth/google", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ credential: "token" }),
+    })
+    expect(login.status).toBe(403)
+    expect(login.headers.get("set-cookie")).toBeNull()
   })
 })

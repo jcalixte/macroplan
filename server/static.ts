@@ -52,12 +52,19 @@ async function readFileIn(root: string, urlPath: string): Promise<Buffer | null>
 export function serveDist(root: string, stamp: string | null) {
   return async (c: Context): Promise<Response> => {
     const path = c.req.path
-    const file = path.endsWith("/") ? null : await readFileIn(root, path)
+    const shellPath = path.endsWith("/") || path === "/index.html"
+    const file = shellPath ? null : await readFileIn(root, path)
     if (file) {
       const type = TYPES[extname(path).toLowerCase()] ?? "application/octet-stream"
       const cache = path.startsWith("/assets/") ? IMMUTABLE : "no-cache"
       return new Response(new Uint8Array(file), {
         headers: { "content-type": type, "cache-control": cache },
+      })
+    }
+    if (path.startsWith("/assets/")) {
+      return new Response("Not found", {
+        status: 404,
+        headers: { "content-type": TYPES[".txt"], "cache-control": "no-cache" },
       })
     }
     const shell = await readFile(resolve(root, "index.html"), "utf8")

@@ -1,4 +1,5 @@
 import { Hono } from "hono"
+import { bodyLimit } from "hono/body-limit"
 import { deleteCookie, getCookie, setCookie } from "hono/cookie"
 import type { Context, MiddlewareHandler } from "hono"
 import {
@@ -11,6 +12,7 @@ import {
 } from "./auth.ts"
 import type { Session } from "./auth.ts"
 import type { Database } from "./db.ts"
+import { MAX_BODY_BYTES, sameOrigin } from "./origin.ts"
 import { archivePlan, createPlan, listArchive, listPlans, restorePlan } from "./plans.ts"
 import { libraryMeta, serveDist } from "./static.ts"
 
@@ -46,6 +48,22 @@ export function createApp(db: Database | null, config: Config): Hono<Env> {
     app.all("/api/*", (c) => c.notFound())
   } else {
     const verify = config.verify ?? verifyCredential
+
+    app.use("/api/*", async (c, next) => {
+      if (c.req.method === "GET" || c.req.method === "HEAD") return next()
+      const host = c.req.header("host") ?? new URL(c.req.url).host
+      if (!sameOrigin(c.req.header("origin"), host)) {
+        return c.json({ error: "Cross-origin request refused" }, 403)
+      }
+      return next()
+    })
+    app.use(
+      "/api/*",
+      bodyLimit({
+        maxSize: MAX_BODY_BYTES,
+        onError: (c) => c.json({ error: "Request body too large" }, 413),
+      }),
+    )
 
     app.post("/api/auth/google", async (c) => {
       const body = await c.req.json().catch(() => null)
