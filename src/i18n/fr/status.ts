@@ -32,7 +32,7 @@ export default {
   fields: {
     problem: "Problème",
     countermeasure: "Contre-mesure",
-    learning: "Enseignement",
+    learning: "Apprentissage",
     notStated: "Non précisé",
     noneYet: "Aucune pour l’instant",
   },

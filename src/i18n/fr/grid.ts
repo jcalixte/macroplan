@@ -4,7 +4,7 @@ import type en from "../en/grid"
 
 export default {
   feature: "Feature",
-  statusLearning: "Statut / Enseignement",
+  statusLearning: "Statut / Apprentissage",
   // « aujourd’hui » would not fit a Week column.
   now: "auj.",
   nowFull: "aujourd’hui",

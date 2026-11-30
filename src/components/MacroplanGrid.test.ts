@@ -458,7 +458,7 @@ describe("MacroplanGrid in French", () => {
     chooseLocale("fr")
     try {
       const w = mountGrid()
-      expect(w.find(".learnhead").text()).toBe("Statut / Enseignement")
+      expect(w.find(".learnhead").text()).toBe("Statut / Apprentissage")
       const chips = w.findAll(".learncell .chip").map((c) => c.text())
       expect(chips).toEqual(["appris", "appris", "hors trajectoire", "à risque", "en bonne voie"])
       expect(w.text()).toContain("15 juin")
