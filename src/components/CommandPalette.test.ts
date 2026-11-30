@@ -75,6 +75,27 @@ describe("CommandPalette", () => {
     w.unmount()
   })
 
+  it("moves down with Ctrl+N and up with Ctrl+P", async () => {
+    const mod = { ctrlKey: true }
+    const { w } = await open()
+    const input = w.find("input")
+    await input.trigger("keydown", { key: "n", ...mod })
+    await input.trigger("keydown", { key: "n", ...mod })
+    expect(input.attributes("aria-activedescendant")).toBe("cmd-opt-2")
+    await input.trigger("keydown", { key: "p", ...mod })
+    expect(input.attributes("aria-activedescendant")).toBe("cmd-opt-1")
+    w.unmount()
+  })
+
+  it("leaves a bare N and Cmd+N alone", async () => {
+    const { w } = await open()
+    const input = w.find("input")
+    await input.trigger("keydown", { key: "n" })
+    await input.trigger("keydown", { key: "n", metaKey: true })
+    expect(input.attributes("aria-activedescendant")).toBe("cmd-opt-0")
+    w.unmount()
+  })
+
   it("says so when nothing matches", async () => {
     const { w } = await open()
     await w.find("input").setValue("zzzz")

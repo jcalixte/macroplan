@@ -82,7 +82,7 @@ function run(c: Command | undefined) {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  const readline = e.ctrlKey && (e.key === "n" || e.key === "p")
+  const readline = e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
   if (e.key === "ArrowDown" || (readline && e.key === "n")) {
     e.preventDefault()
     move(1)
@@ -176,7 +176,7 @@ function onDialogClick(e: MouseEvent) {
       <p v-if="!results.length" class="none" role="status">Nothing matches “{{ query.trim() }}”.</p>
 
       <footer class="foot" aria-hidden="true">
-        <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+        <span><kbd>↑</kbd><kbd>↓</kbd> or <kbd>Ctrl</kbd><kbd>N</kbd><kbd>P</kbd> move</span>
         <span><kbd>↵</kbd> run</span>
         <span><kbd>?</kbd> opens this anywhere outside the editor</span>
       </footer>
