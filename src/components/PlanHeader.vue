@@ -25,7 +25,14 @@ const items = computed(() => {
     { n: t.offTrack, glyph: "", cls: "", label: "off track", fill: "chip-off-track" },
     { n: t.atRisk, glyph: "", cls: "", label: "at risk", fill: "chip-at-risk" },
     { n: t.onTrack, glyph: "●", cls: "text-ink-success", label: "on track" },
+    {
+      n: t.slipping,
+      glyph: "△",
+      cls: "text-ink-warning",
+      label: `slipping, from ${t.slipCauses} cause${t.slipCauses === 1 ? "" : "s"}`,
+    },
     { n: t.inFlight, glyph: "○", cls: "text-ink-muted", label: "in flight" },
+    { n: t.planned, glyph: "·", cls: "text-ink-muted", label: "planned" },
   ].filter((i) => i.n > 0)
 })
 </script>

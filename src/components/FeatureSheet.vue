@@ -3,7 +3,7 @@ import { ref, computed, watch, nextTick, useId } from "vue"
 import type { FeatureFacts } from "../model/facts"
 import { weekLabel, weeksBetween } from "../model/week"
 import { GLYPH, MARKER_CLASS, TONE_TEXT, chipClass } from "./glyphs"
-import { rowTone, trouble, stateWord } from "../model/status"
+import { rowTone, trouble, stateWord, slipCause } from "../model/status"
 
 // Everything about one Feature in one place. On a phone it rises as a bottom
 // sheet: the grid spreads a Feature over a row, hover titles and a Status
@@ -94,6 +94,7 @@ function onDialogClick(e: MouseEvent) {
         <span class="chip" :class="chipClass(row)">
           {{ stateWord(row) }}
         </span>
+        <span v-if="slipCause(row)" class="slips">{{ slipCause(row) }}</span>
         <span v-if="row.slipCount" class="slips">
           re-estimated {{ row.slipCount }} time{{ row.slipCount === 1 ? "" : "s" }}
         </span>

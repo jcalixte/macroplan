@@ -36,5 +36,8 @@ export const TONE_CHIP: Record<Tone, string> = {
  *  chip is outlined in its tone. */
 export function chipClass(row: FeatureRow): string {
   const t = trouble(row)
-  return t ? `chip-fill chip-${t}` : TONE_CHIP[rowTone(row)]
+  if (t) return `chip-fill chip-${t}`
+  // An unjudged slip: amber like a △, dashed like the Forecast it reads.
+  if (!row.delivered && !row.status && row.slip) return "text-ink-warning chip-slip"
+  return TONE_CHIP[rowTone(row)]
 }

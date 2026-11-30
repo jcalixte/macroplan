@@ -41,9 +41,7 @@ describe("MacroplanGrid renders the sample plan", () => {
   })
 
   it("heads the trailing column Status / Learning", () => {
-    expect(mountGrid().find(".learnhead").text()).toBe(
-      "Status / Learning",
-    )
+    expect(mountGrid().find(".learnhead").text()).toBe("Status / Learning")
   })
 
   it("labels every trailing cell with a chip saying which kind of text follows", () => {
@@ -52,6 +50,23 @@ describe("MacroplanGrid renders the sample plan", () => {
     // Auth, Payments delivered with a Learning; Dashboard, Search, Notifications in flight
     expect(chips).toEqual(["learned", "learned", "off track", "at risk", "on track"])
     expect(cells[1].text()).toContain("Vendor lead time")
+  })
+
+  it("reads an unjudged slip as slipping, naming the Feature it comes from", () => {
+    const src =
+      `[[feature]]\nname = "Pay"\n` +
+      `[[feature]]\nname = "Contract"\nparent = "Pay"\nstart = 2026-06-01\nweeks = 1\n` +
+      `[[feature]]\nname = "Build"\nparent = "Pay"\nweeks = 2\n`
+    const w = mount(MacroplanGrid, {
+      props: { plan: buildPlan(parseMacroplan(src), "2026-06-17") },
+    })
+    // Folded, the parent still names the cause: Contract, due 06-01, lands this week.
+    const cell = w.find(".learncell")
+    expect(cell.find(".chip").text()).toBe("slipping +2w")
+    expect(cell.find(".chip").classes()).toEqual(
+      expect.arrayContaining(["chip-slip", "text-ink-warning"]),
+    )
+    expect(cell.find(".cause").text()).toBe("pushed by Contract")
   })
 
   it("lights up only in-flight Features in trouble: tinted row and filled chip", () => {

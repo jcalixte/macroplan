@@ -2,7 +2,7 @@
 import { computed, ref, onMounted, useId } from "vue"
 import type { Plan, FeatureRow, MarkerKind } from "../model/types"
 import { GLYPH, MARKER_CLASS, TONE_TEXT, TONE_CHIP, chipClass } from "./glyphs"
-import { rowTone as tone, trouble, stateWord, type Tone } from "../model/status"
+import { rowTone as tone, trouble, stateWord, slipCause, type Tone } from "../model/status"
 import { troubleBelow, visibleRows } from "../model/plan"
 import { weekLabel, type WeekId } from "../model/week"
 
@@ -390,6 +390,7 @@ const bandStyle = computed(() => ({
           </template>
           <template v-else>
             <span class="chip" :class="chipClass(row)">{{ stateWord(row) }}</span>
+            <span v-if="slipCause(row)" class="muted cause">{{ slipCause(row) }}</span>
             <template v-if="trouble(row) && (row.problem || row.countermeasure)">
               <button
                 type="button"
@@ -442,6 +443,10 @@ const bandStyle = computed(() => ({
     <span v-if="plan.breaks.length"><b class="off-swatch"></b> break</span>
     <span><b class="chip chip-fill chip-off-track">off track</b> no countermeasure</span>
     <span><b class="chip chip-fill chip-at-risk">at risk</b> countermeasure set</span>
+    <span v-if="plan.rows.some((r) => slipCause(r))"
+      ><b class="chip text-ink-warning chip-slip">slipping</b> no status yet, pushed by its
+      cause</span
+    >
     <span v-if="plan.rows.some((r) => r.childCount)"
       ><b class="below below-off-track legend-below"></b> trouble inside a folded feature</span
     >
@@ -816,6 +821,12 @@ const bandStyle = computed(() => ({
 }
 .learncell .muted {
   color: var(--color-ink-muted);
+}
+.learncell .cause {
+  max-width: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* The text is a button that opens the full text in a popover. Capping its width
    is what stops one long sentence from widening the whole grid off-screen. */

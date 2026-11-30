@@ -144,6 +144,10 @@
   background: var(--color-alarm);
   color: var(--color-alarm-content);
 }
+/* A slip nobody has judged yet: outlined, dashed like its Forecast. */
+.chip-slip {
+  border-style: dashed;
+}
 /* No Unicode glyph for a dashed △: draw it, sized to sit with the text glyphs. */
 .tri-dash {
   display: inline-block;
