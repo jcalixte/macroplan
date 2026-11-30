@@ -349,6 +349,14 @@ describe("App — Area export", () => {
     expect(w.find(".area-host").exists()).toBe(false)
   })
 
+  it("captures the Area's export root, not the offscreen host around it", async () => {
+    const w = mountSource(feat("Deck", "Training"))
+    await run(w, "download-area-png:Training")
+    const node = vi.mocked(toBlob).mock.lastCall![0] as HTMLElement
+    expect(node.classList.contains("export-root")).toBe(true)
+    expect(node.classList.contains("area-host")).toBe(false)
+  })
+
   it("clears the hidden host when the export fails", async () => {
     const w = mountSource(feat("Deck", "Training"))
     vi.mocked(toBlob).mockRejectedValueOnce(new Error("boom"))

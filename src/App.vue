@@ -667,9 +667,13 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
       </section>
     </main>
 
-    <div v-if="areaExport" ref="areaRoot" class="export-root area-host" aria-hidden="true" inert>
-      <PlanHeader :plan="areaExport" />
-      <MacroplanGrid :plan="areaExport" :expanded="expanded" />
+    <!-- The offscreen position stays on this wrapper: the renderer copies the
+         captured root's computed style, so a root placed off screen draws blank. -->
+    <div v-if="areaExport" class="area-host" aria-hidden="true" inert>
+      <div ref="areaRoot" class="export-root">
+        <PlanHeader :plan="areaExport" />
+        <MacroplanGrid :plan="areaExport" :expanded="expanded" />
+      </div>
     </div>
 
     <FeatureSheet :facts="inspected" @close="inspecting = null" />
