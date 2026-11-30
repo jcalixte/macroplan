@@ -14,7 +14,11 @@ const COLLEAGUE: Colleague = { sub: "s1", email: "ada@sezane.com", name: "Ada" }
 let root: string
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), "macroplan-dist-"))
+  const parent = mkdtempSync(join(tmpdir(), "macroplan-"))
+  root = join(parent, "dist")
+  mkdirSync(root)
+  writeFileSync(join(parent, "secret.txt"), "TOP-SECRET")
+  writeFileSync(join(parent, "dist-evil.txt"), "TOP-SECRET")
   writeFileSync(join(root, "index.html"), SHELL)
   mkdirSync(join(root, "assets"))
   writeFileSync(join(root, "assets", "a.js"), "console.log(1)")
@@ -89,9 +93,14 @@ describe("static serving", () => {
   })
 
   it("refuses a path outside the static root", async () => {
-    const res = await privateApp().request("/assets/%2e%2e/%2e%2e/package.json")
-    expect(res.status).toBe(200)
-    expect(await res.text()).toBe(SHELL)
+    const app = privateApp()
+    for (const path of ["/..%2fsecret.txt", "/%2e%2e%2fsecret.txt", "/..%2fdist-evil.txt"]) {
+      const res = await app.request(path)
+      const body = await res.text()
+      expect(res.status).toBe(200)
+      expect(body).toBe(SHELL)
+      expect(body).not.toContain("TOP-SECRET")
+    }
   })
 })
 
