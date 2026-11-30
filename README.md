@@ -30,7 +30,25 @@ Dashboard              ┣━━━━━◯                             🔴  n
 - **Keyboard-first**: `⌘K` / `Ctrl+K` (or `?`, or `⌥K` / `Alt+K` when the browser keeps `⌘K` for itself) opens a command palette for every action and plan; `Alt+1/2/3` switch panes, `E` jumps into the source and `Esc` leaves it, `N` new plan, `[` `]` cycle plans, `C` / `D` copy / download the PNG, `S` downloads the `.toml`.
 - Keep a **library** of named plans in localStorage and switch between them; **export** any plan as a `.toml` file, or the rendered view as a **PNG** to share into Slack or a deck.
 - Export one **Area** as its own PNG (`⌘K` → _Copy “Training” as PNG_, or click the Area's label): only its rows, its own Weeks and its Milestones.
-- Stack: Vite + Vue 3 + DaisyUI · `smol-toml` (parse) · `html-to-image` (export). Static SPA, no backend.
+- Stack: Vite + Vue 3 + DaisyUI · `smol-toml` (parse) · `html-to-image` (export). Two modes: a static SPA with no backend, or — when the server is given a Google client ID — a **shared Library** that Colleagues sign into and edit together live (see [Deploy](#deploy)).
+
+## Deploy
+
+One image serves both modes. Without `GOOGLE_CLIENT_ID` it serves the static SPA exactly as before: no `/api/*`, no WebSocket, no database. With it, the server adds Google sign-in, the shared Library API and the WebSocket sync, and stamps the mode into `index.html`.
+
+| Variable           | Default                      | Meaning                                                                                                                                       |
+| ------------------ | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GOOGLE_CLIENT_ID` | unset                        | Google OAuth client ID. Unset or empty = private mode.                                                                                        |
+| `SIGN_IN_DOMAINS`  | none                         | Comma-separated Google Workspace domains allowed to sign in. Required when `GOOGLE_CLIENT_ID` is set; the server refuses to start without it. |
+| `MACROPLAN_DB`     | `/data/macroplan.db` (image) | SQLite file holding plans, updates, snapshots and sessions. Mount `/data` as a volume.                                                        |
+| `MACROPLAN_STATIC` | `dist`                       | Directory of the built SPA.                                                                                                                   |
+| `PORT`             | `80` (image)                 | Listening port. Healthcheck path: `/healthz`.                                                                                                 |
+
+- **Google OAuth client**: create a Web application client with an External consent screen, scopes `openid email profile`, and the deployed origin as an authorised JavaScript origin.
+- **Sessions** last a fixed 7 days and never slide; a banner warns one hour before expiry. WebSocket upgrades require `Origin` to match `Host`.
+- **Run**: `pnpm build`, then `pnpm server` (`node server/main.ts`). To try shared mode locally, build with `VITE_LIBRARY=shared`, `VITE_GOOGLE_CLIENT_ID` and `VITE_SIGN_IN_DOMAINS` set, then start the server with `GOOGLE_CLIENT_ID` and `SIGN_IN_DOMAINS`. `pnpm dev` has no proxy for `/api` or `/ws`, so it only serves the private Library.
+- **Check**: `pnpm check:bundle` after `pnpm build`, fails if the shared Library code is statically reachable from `dist/index.html`.
+- **Operate**: data volume, snapshots, restore and reverse-proxy requirements are in [docs/operations.md](docs/operations.md).
 
 ## Documentation
 
@@ -45,4 +63,5 @@ Dashboard              ┣━━━━━◯                             🔴  n
 | [docs/adr/0004-nesting-by-parent-name.md](docs/adr/0004-nesting-by-parent-name.md)                                   | Why a child Feature named its **parent** with a flat key instead of nested TOML tables (superseded by ADR-0006)                                                                                                                                                                              |
 | [docs/adr/0005-problem-and-countermeasure-replace-note.md](docs/adr/0005-problem-and-countermeasure-replace-note.md) | Why `note` became a **Problem** and a **Countermeasure**, and why that bumped the format to version 3                                                                                                                                                                                        |
 | [docs/adr/0006-steps-are-not-features.md](docs/adr/0006-steps-are-not-features.md)                                   | Why nested items are **Steps** in their own `[[step]]` blocks, not child Features, and why that bumped the format to version 4                                                                                                                                                               |
-| [docs/adr/0007-shared-library-with-a-text-crdt.md](docs/adr/0007-shared-library-with-a-text-crdt.md)                 | Why a deployment may opt into a **shared Library** (Google sign-in, Yjs text CRDT, Deno server), narrowing ADR-0002 to local-only deployments                                                                                                                                                |
+| [docs/adr/0007-shared-library-with-a-text-crdt.md](docs/adr/0007-shared-library-with-a-text-crdt.md)                 | Why a deployment may opt into a **shared Library** (Google sign-in, Yjs text CRDT, Node server), narrowing ADR-0002 to local-only deployments                                                                                                                                                |
+| [docs/operations.md](docs/operations.md)                                                                             | **Running a shared Library** — the data volume, daily snapshots and purge, restoring a plan, and the reverse-proxy `Host` requirement                                                                                                                                                        |
