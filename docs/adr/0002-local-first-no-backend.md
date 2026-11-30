@@ -1,3 +1,7 @@
+---
+status: accepted, narrowed by ADR-0007 to local-only deployments
+---
+
 # Local-first, no backend; TOML file is the portable source of truth
 
 The Macroplan app is a static SPA (Vite + Vue + DaisyUI) with **no backend**. A Macroplan is authored as **TOML** in an in-app split editor, parsed on every keystroke. The live store is **localStorage** (an in-app library of named Macroplans); the **`.toml` file is the portable, durable, git-trackable source of truth**, moved in and out via Import/Export. Sharing is done by exporting the rendered plan as a **PNG image** (clipboard + download), not by hosting a URL.

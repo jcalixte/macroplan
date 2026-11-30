@@ -81,8 +81,16 @@ A vertical line marking the current week across the whole plan — the at-a-glan
 _Avoid_: today marker, cursor
 
 **Library**:
-The collection of saved **Macroplans** held in the browser's localStorage — the live store. Always holds at least one Macroplan; durability rests on exporting a Macroplan's `.toml` (per ADR-0002), not on the Library itself. Carries no status of its own.
-_Avoid_: workspace, project, file list
+The collection of saved **Macroplans** the app offers — the live store. An app has exactly one Library, never two side by side: a private one held in this browser, seen by nobody else, or a shared one held on the server, where every **Colleague** sees and edits every Macroplan in it. Always holds at least one Macroplan; durability rests on exporting a Macroplan's `.toml` (per ADR-0002), not on the Library itself. Carries no status of its own.
+_Avoid_: workspace, project, file list, shelf, shared library
+
+**Colleague**:
+A person signed in with an email address from an allowed domain. Only a shared **Library** has Colleagues; each may read and edit every Macroplan in it.
+_Avoid_: user, member, collaborator, account
+
+**Creator**:
+The **Colleague** who created a Macroplan in a shared **Library**, and the only one who may delete it. Creating grants nothing else: every Colleague edits it alike. A Macroplan whose Creator has left stays in the Library, editable by all, until it is deleted outside the app.
+_Avoid_: owner, author, publisher
 
 **Format version**:
 Which revision of the portable Macroplan `.toml` format a file targets, declared by an optional top-level `macroplan_version` (currently `4`, the first to write **Steps** as their own blocks; a file declaring `2` or `3` is still read under its old rules, its nested Features read as Steps). Absent means the current version; a newer version is rejected rather than silently mis-rendered. The format — its fields and render semantics — is defined in [docs/format.md](docs/format.md) so a Macroplan can be produced or consumed outside this app.
@@ -106,7 +114,7 @@ _Avoid_: schema version, file version, app version
 ## Relationships
 
 - A **Macroplan** contains an author-ordered list of **Features** (typically ordered by start **Week**) and many **Milestones**. Features may be grouped into **Areas**; grouping is the only arrangement concept — nothing nests inside an Area but Features, and Areas do not nest.
-- The **Library** holds many **Macroplans**, exactly one of which is active (shown in the editor and grid). Each is identified internally by a stable id and labelled by its **title**.
+- The **Library** holds many **Macroplans**, exactly one of which is active (shown in the editor and grid). Each is identified internally by a stable id and labelled by its **title**. In a shared Library, the active Macroplan is chosen by each **Colleague** for themselves: two Colleagues may have different ones open, and two Colleagues with the same one open edit the same text.
 - A **Feature** has zero or more **Steps**, and a Step has zero or more Steps of its own, to any depth. Siblings come in a fixed order where each depends on the one before (it cannot start until its predecessor ends). The order is a plan, not a law: a Step delivered before its predecessor is still recorded as it happened, and flagged rather than refused. A Step that authors its own start week has no predecessor. A Feature or Step broken into Steps starts with its earliest Step, its **Original Estimate** is the latest of its Steps' Original Estimates, and it is delivered once every Step is.
 - A **Feature** or **Step** has exactly one **Original Estimate**, zero or more **Re-estimates**, at most one **Delivery**, and at most one **Learning**.
 - While in-flight, a **Feature** or **Step** has at most one **Status**, at most one **Problem** and at most one **Countermeasure**. An on-track one carries neither text. An at-risk one always has a Countermeasure and may state its Problem. An off-track one never has a Countermeasure and may state its Problem. Once delivered, all three are dropped and the **Learning** takes over.
