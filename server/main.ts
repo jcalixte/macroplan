@@ -27,9 +27,11 @@ export function startServer(env: Record<string, string | undefined>): ServerType
     staticRoot: resolve(env.MACROPLAN_STATIC || "dist"),
   }
   const db = clientId === "" ? null : openDatabase(env.MACROPLAN_DB || "/data/macroplan.db")
+  let sync: ReturnType<typeof attachSync> | null = null
+  config.onArchive = (id) => sync?.closePlan(id)
   const app = createApp(db, config)
   const server = serve({ fetch: app.fetch, port: Number(env.PORT || 8000), hostname: "::" })
-  if (db) attachSync(server as Server, db)
+  if (db) sync = attachSync(server as Server, db)
   return server
 }
 

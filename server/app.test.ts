@@ -220,6 +220,32 @@ describe("plan routes", () => {
     expect((await app.request(`/api/plans/${plan.id}/restore`, json(grace))).status).toBe(403)
   })
 
+  it("calls onArchive after a Creator archives", async () => {
+    const archived: string[] = []
+    const people: Record<string, Colleague> = {
+      ada: COLLEAGUE,
+      grace: { sub: "s2", email: "grace@sezane.com", name: "Grace" },
+    }
+    const app = shared({
+      verify: async (credential) => people[credential],
+      onArchive: (id) => archived.push(id),
+    })
+    const login = async (credential: string) => {
+      const res = await app.request("/api/auth/google", json("", { credential }))
+      return (res.headers.get("set-cookie") ?? "").split(";")[0]
+    }
+    const ada = await login("ada")
+    const grace = await login("grace")
+    const plan = (await (await app.request("/api/plans", json(ada, { source: "" }))).json()) as {
+      id: string
+    }
+    expect((await app.request(`/api/plans/${plan.id}/archive`, json(grace))).status).toBe(403)
+    expect((await app.request("/api/plans/nope/archive", json(ada))).status).toBe(404)
+    expect(archived).toEqual([])
+    expect((await app.request(`/api/plans/${plan.id}/archive`, json(ada))).status).toBe(204)
+    expect(archived).toEqual([plan.id])
+  })
+
   it("answers 404 JSON on an unknown /api route instead of the app shell", async () => {
     const app = shared()
     const { header } = await signIn(app)

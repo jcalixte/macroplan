@@ -19,6 +19,7 @@ export interface Config {
   domains: string[]
   staticRoot: string
   verify?: typeof verifyCredential
+  onArchive?: (id: string) => void
 }
 
 export type Env = { Variables: { session: Session } }
@@ -94,9 +95,12 @@ export function createApp(db: Database | null, config: Config): Hono<Env> {
           ? c.json({ error: "Only its Creator can do that" }, 403)
           : c.json({ error: "not found" }, 404)
 
-    app.post("/api/plans/:id/archive", (c) =>
-      outcome(archivePlan(db, c.req.param("id"), c.get("session").sub), c),
-    )
+    app.post("/api/plans/:id/archive", (c) => {
+      const id = c.req.param("id")
+      const result = archivePlan(db, id, c.get("session").sub)
+      if (result === "ok") config.onArchive?.(id)
+      return outcome(result, c)
+    })
     app.post("/api/plans/:id/restore", (c) =>
       outcome(restorePlan(db, c.req.param("id"), c.get("session").sub), c),
     )

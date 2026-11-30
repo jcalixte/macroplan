@@ -169,6 +169,31 @@ describe("sync loop", () => {
     expect(await failed).toBe(true)
   })
 
+  it("closes a plan's sockets with 4404 when it is archived", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const other = createPlan(db, GRACE, 'title = "Q4"\n')
+    const { port, sync } = await startSync(db)
+    const ada = connect(port, `/ws/${plan.id}`, cookieFor(db))
+    const grace = connect(port, `/ws/${plan.id}`, cookieFor(db, GRACE))
+    const bystander = connect(port, `/ws/${other.id}`, cookieFor(db, GRACE))
+    await until(() => ada.synced() && grace.synced() && bystander.synced())
+    ada.doc.getText("source").insert(0, "# last words\n")
+    await until(() => grace.text().startsWith("# last words\n"))
+
+    archivePlan(db, plan.id, ADA.sub)
+    sync.closePlan(plan.id)
+    expect(await ada.closed).toBe(4404)
+    expect(await grace.closed).toBe(4404)
+    const row = db.prepare("SELECT toml FROM plans WHERE id = ?").get(plan.id) as { toml: string }
+    expect(row.toml).toBe('# last words\ntitle = "Q3"\n')
+    expect(updateCount(db, plan.id)).toBe(0)
+    expect(await connect(port, `/ws/${plan.id}`, cookieFor(db)).closed).toBe(4404)
+
+    bystander.ws.send(new Uint8Array([9]))
+    await until(() => bystander.pongs === 1)
+  })
+
   it("syncs an existing plan's text to a new client", async () => {
     const db = openDatabase(":memory:")
     const plan = createPlan(db, ADA, 'title = "Q3"\n')

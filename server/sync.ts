@@ -66,7 +66,7 @@ export function attachSync(
   server: Server,
   db: Database,
   opts: { now?: () => Date } = {},
-): { close(): void } {
+): { close(): void; closePlan(id: string): void } {
   const now = opts.now ?? (() => new Date())
   const wss = new WebSocketServer({ noServer: true })
   const rooms = new Map<string, Room>()
@@ -153,6 +153,7 @@ export function attachSync(
       setTimeout(() => conn.close(4401, "Session expired"), Math.max(0, remaining)),
     )
     conn.on("message", (data: Buffer) => {
+      if (!joined.conns.has(conn)) return
       try {
         receive(joined, conn, new Uint8Array(data))
       } catch {
@@ -190,18 +191,25 @@ export function attachSync(
 
   server.on("upgrade", onUpgrade)
 
+  function evict(id: string, room: Room, drop: (conn: WebSocket) => void): void {
+    const conns = [...room.conns.keys()]
+    room.conns.clear()
+    closeRoom(id, room)
+    for (const conn of conns) {
+      clearTimeout(timers.get(conn))
+      timers.delete(conn)
+      drop(conn)
+    }
+  }
+
   return {
+    closePlan(id) {
+      const room = rooms.get(id)
+      if (room) evict(id, room, (conn) => conn.close(4404, "No such Macroplan"))
+    },
     close() {
       server.off("upgrade", onUpgrade)
-      for (const [id, room] of [...rooms]) {
-        for (const conn of room.conns.keys()) {
-          clearTimeout(timers.get(conn))
-          timers.delete(conn)
-          conn.terminate()
-        }
-        room.conns.clear()
-        closeRoom(id, room)
-      }
+      for (const [id, room] of [...rooms]) evict(id, room, (conn) => conn.terminate())
       for (const timer of timers.values()) clearTimeout(timer)
       timers.clear()
       wss.close()
