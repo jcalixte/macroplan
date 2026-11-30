@@ -525,6 +525,7 @@ describe("App — the shared Library", () => {
       name: "Bob Ray",
       email: "bob@sezane.com",
       color: "#1d4ed8",
+      picture: null,
       block: "Payments",
     }
     const w = mountShared(stubLibrary({ people: [bob] }))
@@ -610,6 +611,7 @@ describe("App — the shared Library", () => {
       name: "Bob Ray",
       email: "bob@sezane.com",
       color: "#1d4ed8",
+      picture: null,
       block: "Payments",
     }
     const w = mountShared(stubLibrary({ people: [bob] }))

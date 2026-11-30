@@ -6,6 +6,7 @@ import { rowTone as tone, trouble, stateWord, slipCause, type Tone } from "../mo
 import { troubleBelow, visibleRows } from "../model/plan"
 import { weekLabel, type WeekId } from "../model/week"
 import { firstName, textOn } from "../library/presenceView"
+import PersonFace from "./PersonFace.vue"
 import type { Person } from "../library/presenceView"
 
 // `compact` narrows the name and Week columns for a phone, where a 16rem name
@@ -371,7 +372,9 @@ const bandStyle = computed(() => ({
             class="presence-chip"
             :title="`${p.name} is editing ${row.id}`"
             :style="{ backgroundColor: p.color, color: textOn(p.color) }"
-            >{{ firstName(p.name) }}</span
+            ><PersonFace v-if="p.picture" :picture="p.picture" class="chip-face" />{{
+              firstName(p.name)
+            }}</span
           >
           <span v-if="row.childCount" class="childcount">({{ row.childCount }})</span>
           <span
@@ -797,6 +800,9 @@ const bandStyle = computed(() => ({
 /* The name opens the Feature's details: the one place a cut-off name, its
    Status and its Problem can all be read without hover or a long scroll. */
 .presence-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   flex-shrink: 0;
   padding: 0 0.375rem;
   border-radius: 9999px;
@@ -804,6 +810,12 @@ const bandStyle = computed(() => ({
   font-weight: 700;
   line-height: 1.4;
   white-space: nowrap;
+}
+/* The photo hugs the chip's rounded start, inside its colour. */
+.chip-face {
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-left: -0.25rem;
 }
 .namebtn {
   min-width: 0;

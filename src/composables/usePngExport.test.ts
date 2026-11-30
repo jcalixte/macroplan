@@ -110,6 +110,24 @@ describe("render target", () => {
     expect(zoom).toBe("")
     expect(live.querySelector<HTMLElement>(".macroplan")!.style.zoom).toBe("1.5")
   })
+
+  it("leaves live presence and its photos out of the image", async () => {
+    const live = document.createElement("div")
+    live.innerHTML =
+      '<ul class="avatars"><li><img src="https://lh3.googleusercontent.com/a/x"></li></ul>' +
+      '<div class="macroplan">Payments<span class="presence-chip">Ada</span></div>'
+    let html = ""
+    vi.doMock("html-to-image", () => ({
+      toBlob: async (node: HTMLElement) => {
+        html = node.innerHTML
+        return new Blob(["png"], { type: "image/png" })
+      },
+    }))
+    vi.stubGlobal("navigator", { ...navigator, canShare: () => true, share: vi.fn(async () => {}) })
+    await usePngExport().sharePng(live, "a.png", "A")
+    expect(html).toBe('<div class="macroplan">Payments</div>')
+    expect(live.querySelector(".presence-chip")).not.toBeNull()
+  })
 })
 
 describe("areaExportFilename", () => {

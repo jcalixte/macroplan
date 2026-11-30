@@ -5,6 +5,7 @@ import { getCompletions, type CompletionContext } from "./completion"
 import { fitPopup } from "./popupFit"
 import { caretBox, lineStarts, type EditorMetrics } from "./caretGeometry"
 import { firstName, textOn, type RemoteCaret } from "../library/presenceView"
+import PersonFace from "./PersonFace.vue"
 
 const props = withDefaults(
   defineProps<{
@@ -328,7 +329,11 @@ const remote = computed(() =>
                 height: metrics.lineHeight + 'px',
               }"
             >
-              <span class="remote-flag">{{ c.label }}</span>
+              <span class="remote-flag"
+                ><PersonFace v-if="c.picture" :picture="c.picture" class="flag-face" />{{
+                  c.label
+                }}</span
+              >
             </div>
           </template>
         </div>
@@ -481,6 +486,9 @@ const remote = computed(() =>
   position: absolute;
   left: 0;
   bottom: 100%;
+  display: flex;
+  align-items: center;
+  gap: 3px;
   padding: 2px 5px;
   border-radius: 3px 3px 3px 0;
   background: var(--who);
@@ -495,6 +503,11 @@ const remote = computed(() =>
   transition:
     opacity var(--dur-exit-base) var(--ease-out),
     transform var(--dur-exit-base) var(--ease-out);
+}
+.flag-face {
+  width: 12px;
+  height: 12px;
+  margin-left: -3px;
 }
 .remote-caret.below .remote-flag {
   bottom: auto;

@@ -72,6 +72,9 @@ export function usePngExport() {
     // for the length of the render.
     const clone = el.cloneNode(true) as HTMLElement
     clone.classList.add("exporting")
+    // Live presence is not part of the Macroplan, and its photos are
+    // cross-origin images the renderer cannot embed: drop it, not just hide it.
+    for (const live of clone.querySelectorAll(".avatars, .presence-chip")) live.remove()
     // The reader's grid zoom is theirs alone: a shared image is always 100%.
     for (const z of clone.querySelectorAll<HTMLElement>("[style*='zoom']")) {
       z.style.removeProperty("zoom")

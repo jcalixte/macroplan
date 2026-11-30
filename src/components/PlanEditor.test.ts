@@ -147,7 +147,15 @@ describe("PlanEditor in a shared Library", () => {
 })
 
 describe("remote carets", () => {
-  const bob = { clientId: 7, name: "Bob Ray", color: "#fcd34d", anchor: 3, head: 9, movedAt: 1 }
+  const bob = {
+    clientId: 7,
+    name: "Bob Ray",
+    color: "#fcd34d",
+    picture: null,
+    anchor: 3,
+    head: 9,
+    movedAt: 1,
+  }
 
   it("draws another Colleague's caret, selection and first name, hidden from readers", () => {
     const wrapper = mount(PlanEditor, {
@@ -176,6 +184,15 @@ describe("remote carets", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it("puts the Colleague's photo in the flag when they have one", () => {
+    const face = "https://lh3.googleusercontent.com/a/bob=s96-c"
+    const wrapper = mount(PlanEditor, {
+      props: { modelValue: "ab", error: null, carets: [{ ...bob, picture: face }] },
+    })
+    expect(wrapper.find(".remote-flag img").attributes("src")).toBe(face)
+    expect(wrapper.find(".remote-flag").text()).toBe("Bob")
   })
 
   it("draws nothing without carets", () => {

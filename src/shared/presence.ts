@@ -3,6 +3,7 @@ import type { MaybeRefOrGetter } from "vue"
 import type { Awareness } from "y-protocols/awareness"
 import * as Y from "yjs"
 import { stepId } from "../model/parse"
+import { safePicture } from "../library/presenceView"
 import type { Person, PresenceView, RemoteCaret } from "../library/presenceView"
 
 /** A selection as Yjs relative positions (JSON), so it stays on its characters
@@ -14,7 +15,7 @@ export interface CaretState {
 
 /** What each Colleague publishes through Yjs awareness. */
 export interface PresenceState {
-  user: { name: string; email: string; color: string }
+  user: { name: string; email: string; color: string; picture?: string | null }
   block: string | null
   caret?: CaretState | null
 }
@@ -182,7 +183,9 @@ export function usePresence(awareness: MaybeRefOrGetter<Awareness | null>): Pres
     for (const [clientId, raw] of a.getStates()) {
       const s = raw as Partial<PresenceState>
       if (clientId === a.clientID || !s.user) continue
-      out.push({ clientId, ...s.user, block: s.block ?? null })
+      const { name, email, color } = s.user
+      const picture = safePicture(s.user.picture)
+      out.push({ clientId, name, email, color, picture, block: s.block ?? null })
     }
     return out.sort((x, y) => x.clientId - y.clientId)
   })
@@ -229,7 +232,8 @@ export function usePresence(awareness: MaybeRefOrGetter<Awareness | null>): Pres
         moves.set(clientId, move)
       }
       const { name, color } = s.user
-      out.push({ clientId, name, color, anchor, head, movedAt: move.at })
+      const picture = safePicture(s.user.picture)
+      out.push({ clientId, name, color, picture, anchor, head, movedAt: move.at })
     }
     for (const id of moves.keys()) if (!seen.has(id)) moves.delete(id)
     return out.sort((x, y) => x.clientId - y.clientId)

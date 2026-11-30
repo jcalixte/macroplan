@@ -5,6 +5,8 @@ export interface Person {
   name: string
   email: string
   color: string
+  /** Google profile photo, already checked by `safePicture`. */
+  picture: string | null
   block: string | null
 }
 
@@ -14,6 +16,7 @@ export interface RemoteCaret {
   clientId: number
   name: string
   color: string
+  picture: string | null
   anchor: number
   head: number
   /** When this caret last moved (ms epoch), not counting moves made by edits. */
@@ -70,6 +73,22 @@ export function colorFor(email: string): string {
   let h = 2166136261
   for (const ch of email.trim().toLowerCase()) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619)
   return PALETTE[(h >>> 0) % PALETTE.length]
+}
+
+/**
+ * A profile photo URL safe to load: https on googleusercontent.com, else null.
+ * Presence is whatever another tab publishes, so this is checked on arrival,
+ * not only by the server that issued it.
+ */
+export function safePicture(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 2048) return null
+  try {
+    const url = new URL(value)
+    const host = url.hostname.toLowerCase()
+    return url.protocol === "https:" && host.endsWith(".googleusercontent.com") ? url.href : null
+  } catch {
+    return null
+  }
 }
 
 export function initials(name: string): string {

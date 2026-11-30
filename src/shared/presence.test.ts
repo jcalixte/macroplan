@@ -2,7 +2,15 @@
 import { describe, it, expect, vi, afterEach } from "vitest"
 import { Awareness } from "y-protocols/awareness"
 import * as Y from "yjs"
-import { PALETTE, colorFor, contrast, firstName, initials, textOn } from "../library/presenceView"
+import {
+  PALETTE,
+  colorFor,
+  contrast,
+  firstName,
+  initials,
+  safePicture,
+  textOn,
+} from "../library/presenceView"
 import { blockAt, caretState, throttle, usePresence } from "./presence"
 
 const PLAN = [
@@ -83,6 +91,16 @@ describe("chip colours", () => {
   it("hashes an email to a stable palette colour", () => {
     expect(colorFor("Ada@Sezane.com")).toBe(colorFor("ada@sezane.com"))
     expect(PALETTE).toContain(colorFor("ada@sezane.com"))
+  })
+
+  it("loads only a Google profile photo over https", () => {
+    const face = "https://lh3.googleusercontent.com/a/x=s96-c"
+    expect(safePicture(face)).toBe(face)
+    expect(safePicture("http://lh3.googleusercontent.com/a/x")).toBeNull()
+    expect(safePicture("https://tracker.example.com/pixel.gif")).toBeNull()
+    expect(safePicture("https://googleusercontent.com.evil.example/a.png")).toBeNull()
+    expect(safePicture("javascript:alert(1)")).toBeNull()
+    expect(safePicture({})).toBeNull()
   })
 
   it("names people", () => {
@@ -168,6 +186,20 @@ describe("usePresence", () => {
     const { carets } = usePresence(me)
     relay(tab, me)
     expect(carets.value).toEqual([])
+  })
+
+  it("drops a photo URL another tab publishes from outside Google", () => {
+    const me = track(peer("Ada", "ada@sezane.com", null))
+    const bob = track(peer("Bob", "bob@sezane.com", null))
+    const user = { name: "Bob", email: "bob@sezane.com", color: "#1d4ed8" }
+    const { people } = usePresence(me)
+    bob.setLocalStateField("user", { ...user, picture: "https://tracker.example.com/p.gif" })
+    relay(bob, me)
+    expect(people.value[0].picture).toBeNull()
+    const face = "https://lh3.googleusercontent.com/a/bob=s96-c"
+    bob.setLocalStateField("user", { ...user, picture: face })
+    relay(bob, me)
+    expect(people.value[0].picture).toBe(face)
   })
 
   it("does not clash with my own second tab", () => {

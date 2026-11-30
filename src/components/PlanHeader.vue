@@ -5,6 +5,7 @@ import { tallyPlan } from "../model/plan"
 import { weekLabel } from "../model/week"
 import { initials, textOn } from "../library/presenceView"
 import type { Person } from "../library/presenceView"
+import PersonFace from "./PersonFace.vue"
 
 const props = defineProps<{ plan: Plan; people?: Person[] }>()
 
@@ -48,10 +49,11 @@ const items = computed(() => {
           v-for="p in people"
           :key="p.clientId"
           class="avatar"
+          :class="{ 'has-face': p.picture }"
           :title="p.name"
           :style="{ backgroundColor: p.color, color: textOn(p.color) }"
         >
-          {{ initials(p.name) }}
+          <PersonFace :picture="p.picture" class="avatar-face">{{ initials(p.name) }}</PersonFace>
         </li>
       </ul>
     </div>
@@ -105,6 +107,15 @@ const items = computed(() => {
   font-size: 0.625rem;
   font-weight: 700;
   line-height: 1;
+}
+/* A photo sits inside a ring of the Colleague's colour, so it still matches
+   their caret and chips. */
+.avatar.has-face {
+  padding: 2px;
+}
+.avatar-face {
+  width: 100%;
+  height: 100%;
 }
 .avatar:first-child {
   margin-left: 0;

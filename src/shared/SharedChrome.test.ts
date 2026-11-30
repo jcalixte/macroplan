@@ -73,6 +73,7 @@ describe("SharedChrome", () => {
       name: "Bob Ray",
       email: "bob@sezane.com",
       color: "#1d4ed8",
+      picture: null,
       block: "Payments",
     }
     expect(mountChrome(stubShared({ clash: bob })).text()).toContain(

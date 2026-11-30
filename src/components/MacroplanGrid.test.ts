@@ -419,6 +419,7 @@ describe("MacroplanGrid presence", () => {
     name: "Ada Lovelace",
     email: "ada@sezane.com",
     color: "#b91c1c",
+    picture: null,
     block: "Payments",
   }
 
@@ -434,6 +435,16 @@ describe("MacroplanGrid presence", () => {
     expect(chips[0].attributes("style")).toContain("color: #ffffff")
     const row = w.findAll(".row").find((r) => r.find(".namebtn").text() === "Payments")!
     expect(row.find(".presence-chip").exists()).toBe(true)
+  })
+
+  it("puts a photo before the name when the Colleague has one", () => {
+    const face = "https://lh3.googleusercontent.com/a/ada=s96-c"
+    const w = mount(MacroplanGrid, {
+      props: { plan, presence: new Map([["Payments", [{ ...ada, picture: face }]]]) },
+    })
+    const chip = w.find(".presence-chip")
+    expect(chip.find("img").attributes("src")).toBe(face)
+    expect(chip.text()).toBe("Ada")
   })
 
   it("shows no chip without presence", () => {

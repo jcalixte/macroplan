@@ -9,7 +9,7 @@ import type { LibraryMode } from "../library/mode"
 import type { Library, PlanEntry, SharedState } from "../library/types"
 import { parseMacroplan } from "../model/parse"
 import { createTextBinding } from "./binding"
-import { colorFor } from "../library/presenceView"
+import { colorFor, safePicture } from "../library/presenceView"
 import { blockAt, caretState, throttle, usePresence } from "./presence"
 import type { PresenceState } from "./presence"
 import { forgetGoogleSession } from "./google"
@@ -39,6 +39,8 @@ interface PlanSummary {
 interface Me {
   email: string
   name: string
+  /** Google profile photo; absent from a server older than this field. */
+  picture?: string | null
   expiresAt: string
 }
 
@@ -189,7 +191,8 @@ export async function createSharedLibrary(
     const awareness = new Awareness(doc)
     const binding = createTextBinding(doc.getText("source"), { textarea: () => textarea() })
     if (me.value) {
-      const user = { name: me.value.name, email: me.value.email, color: colorFor(me.value.email) }
+      const { name, email, picture } = me.value
+      const user = { name, email, color: colorFor(email), picture: safePicture(picture) }
       awareness.setLocalState({ user, block: null } satisfies PresenceState)
     }
     const connection = connect(id, doc, awareness)
