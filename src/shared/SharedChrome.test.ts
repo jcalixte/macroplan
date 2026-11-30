@@ -6,7 +6,7 @@ import SharedChrome from "./SharedChrome.vue"
 import type { SharedState } from "../library/types"
 import type { Person } from "../library/presenceView"
 
-type Status = "connecting" | "live" | "offline" | "signed-out" | "gone"
+type Status = "connecting" | "live" | "offline" | "signed-out" | "gone" | "outdated"
 
 function stubShared(
   opts: {
@@ -80,6 +80,16 @@ describe("SharedChrome", () => {
     expect(mountChrome(stubShared()).text()).not.toContain("is also editing")
     // A tutorial lesson is not synced, so no one can clash in it.
     expect(mountChrome(stubShared({ clash: bob }), false).text()).not.toContain("is also editing")
+  })
+
+  it("asks to reload when the tab is outdated", async () => {
+    const reload = vi.fn()
+    vi.stubGlobal("location", { ...location, reload })
+    const w = mountChrome(stubShared({ status: "outdated" }))
+    expect(w.text()).toContain("A new version of Macroplan is out — reload to keep editing.")
+    await w.get("button").trigger("click")
+    expect(reload).toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 
   it("shows the sign-in panel when signed out", async () => {

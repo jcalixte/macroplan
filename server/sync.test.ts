@@ -178,6 +178,33 @@ describe("sync loop", () => {
     expect(await connect(port, `/ws/${plan.id}`, cookieFor(db)).closed).toBe(4404)
   })
 
+  it("closes 4426 when the tab's build is older than the server's", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db, { build: "new" })
+    const stale = connect(port, `/ws/${plan.id}?v=old`, cookieFor(db))
+    expect(await stale.closed).toBe(4426)
+    expect(stale.synced()).toBe(false)
+    expect(await connect(port, `/ws/${plan.id}`, cookieFor(db)).closed).toBe(4426)
+  })
+
+  it("accepts any build when the server has no version", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db, { build: null })
+    const tab = connect(port, `/ws/${plan.id}?v=old`, cookieFor(db))
+    await until(() => tab.synced())
+    expect(tab.text()).toBe('title = "Q3"\n')
+  })
+
+  it("accepts a tab with the server's build", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db, { build: "new" })
+    const tab = connect(port, `/ws/${plan.id}?v=new`, cookieFor(db))
+    await until(() => tab.synced())
+  })
+
   it("refuses upgrades outside /ws/<id>", async () => {
     const db = openDatabase(":memory:")
     const { port } = await startSync(db)

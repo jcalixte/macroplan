@@ -11,7 +11,7 @@ export interface PlanEntry {
 /** What only a shared Library has: its connection, the signed-in Colleague
  *  and the Creator-only Archive. */
 export interface SharedState {
-  status: Ref<"connecting" | "live" | "offline" | "signed-out" | "gone">
+  status: Ref<"connecting" | "live" | "offline" | "signed-out" | "gone" | "outdated">
   /** The open plan has local edits the server has not acknowledged yet. */
   pending: ComputedRef<boolean>
   me: Ref<{ email: string; name: string; expiresAt: string } | null>

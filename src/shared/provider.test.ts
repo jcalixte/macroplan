@@ -38,9 +38,9 @@ function listen(server: Server): Promise<number> {
   )
 }
 
-async function startSync(db: Database): Promise<number> {
+async function startSync(db: Database, opts: Parameters<typeof attachSync>[2] = {}) {
   const server = createServer()
-  const sync = attachSync(server, db)
+  const sync = attachSync(server, db, opts)
   const port = await listen(server)
   cleanups.push(
     () =>
@@ -171,6 +171,17 @@ describe("connectPlan", () => {
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(out.provider.status.value).toBe("signed-out")
     expect(gone.provider.status.value).toBe("gone")
+  })
+
+  it("sends its build and stops reconnecting on 4426", async () => {
+    const { db, id, cookie } = seeded()
+    const port = await startSync(db, { build: "new" })
+    const stale = client(port, id, cookie, { build: "old", backoff: () => 10 })
+    await until(() => stale.provider.status.value === "outdated")
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(stale.provider.status.value).toBe("outdated")
+    const fresh = client(port, id, cookie, { build: "new" })
+    await until(() => fresh.provider.status.value === "live")
   })
 
   it("caps backoff at 30 s", () => {

@@ -12,8 +12,9 @@ const MESSAGE_PING = 9
 const OPEN = 1
 const SIGNED_OUT = 4401
 const GONE = 4404
+const OUTDATED = 4426
 
-export type PlanStatus = "connecting" | "live" | "offline" | "signed-out" | "gone"
+export type PlanStatus = "connecting" | "live" | "offline" | "signed-out" | "gone" | "outdated"
 
 export interface PlanConnection {
   status: Ref<PlanStatus>
@@ -27,6 +28,8 @@ export interface ConnectOptions {
   WebSocketImpl?: typeof WebSocket
   pingMs?: number
   backoff?: (attempt: number) => number
+  /** The build this tab runs; the server closes 4426 when it is older than its own. */
+  build?: string
 }
 
 interface AwarenessChange {
@@ -61,6 +64,7 @@ export function connectPlan(
   const Impl = opts.WebSocketImpl ?? WebSocket
   const pingMs = opts.pingMs ?? 2000
   const backoff = opts.backoff ?? backoffMs
+  const build = opts.build ?? __BUILD_ID__
   const status = ref<PlanStatus>("connecting")
   const pending = ref(false)
   const provider = {}
@@ -157,7 +161,7 @@ export function connectPlan(
   function open(): void {
     if (destroyed) return
     status.value = "connecting"
-    const current = new Impl(url(planId))
+    const current = new Impl(`${url(planId)}?v=${encodeURIComponent(build)}`)
     current.binaryType = "arraybuffer"
     socket = current
     current.onopen = () => {
@@ -188,6 +192,7 @@ export function connectPlan(
       forgetColleagues()
       if (event.code === SIGNED_OUT) status.value = "signed-out"
       else if (event.code === GONE) status.value = "gone"
+      else if (event.code === OUTDATED) status.value = "outdated"
       else retry()
     }
   }

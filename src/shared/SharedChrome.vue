@@ -51,6 +51,10 @@ const sessionEndsSoon = computed(() => {
   return !!ends && Date.parse(ends) - now.value <= SESSION_WARNING_MS
 })
 
+function reload() {
+  location.reload()
+}
+
 const signInError = ref<string | null>(null)
 async function signIn(credential: string) {
   try {
@@ -63,6 +67,10 @@ async function signIn(credential: string) {
 </script>
 
 <template>
+  <div v-if="shared.status.value === 'outdated'" class="banner alert alert-warning" role="status">
+    <span class="flex-1">A new version of Macroplan is out — reload to keep editing.</span>
+    <button type="button" class="btn btn-sm" @click="reload">Reload</button>
+  </div>
   <div v-if="offline" class="banner alert alert-warning alert-soft" role="status">
     {{
       shared.pending.value

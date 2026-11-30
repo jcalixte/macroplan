@@ -1,4 +1,5 @@
 import type { Server } from "node:http"
+import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { serve } from "@hono/node-server"
@@ -14,6 +15,15 @@ export function parseDomains(raw: string | undefined): string[] {
     .split(",")
     .map((domain) => domain.trim().toLowerCase())
     .filter((domain) => domain !== "")
+}
+
+function readBuild(staticRoot: string): string | null {
+  try {
+    const { build } = JSON.parse(readFileSync(resolve(staticRoot, "version.json"), "utf8"))
+    return typeof build === "string" && build !== "" ? build : null
+  } catch {
+    return null
+  }
 }
 
 export interface Running {
@@ -39,7 +49,7 @@ export function startServer(env: Record<string, string | undefined>): Running {
   const server = serve({ fetch: app.fetch, port: Number(env.PORT || 8000), hostname: "::" })
   let maintenance: NodeJS.Timeout | null = null
   if (db) {
-    sync = attachSync(server as Server, db)
+    sync = attachSync(server as Server, db, { build: readBuild(config.staticRoot) })
     const maintain = () => {
       try {
         runMaintenance(db)

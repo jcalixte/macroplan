@@ -67,11 +67,18 @@ function message(type: number, write: (encoder: encoding.Encoder) => void): Uint
 export function attachSync(
   server: Server,
   db: Database,
-  opts: { now?: () => Date; compact?: typeof compact; idleMs?: number } = {},
+  opts: {
+    now?: () => Date
+    compact?: typeof compact
+    idleMs?: number
+    /** The build being served; a tab announcing another one is told to reload. */
+    build?: string | null
+  } = {},
 ): { close(): void; closePlan(id: string): void } {
   const now = opts.now ?? (() => new Date())
   const compactPlan = opts.compact ?? compact
   const idleMs = opts.idleMs ?? IDLE_MS
+  const build = opts.build ?? null
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_BODY_BYTES })
   const rooms = new Map<string, Room>()
   const timers = new Map<WebSocket, NodeJS.Timeout>()
@@ -163,9 +170,15 @@ export function attachSync(
     }
   }
 
-  function connect(conn: WebSocket, request: IncomingMessage, id: string): void {
+  function connect(
+    conn: WebSocket,
+    id: string,
+    tabBuild: string | null,
+    request: IncomingMessage,
+  ): void {
     const session = readSession(db, readCookie(request.headers.cookie, SESSION_COOKIE), now())
     if (!session) return conn.close(4401, "Session missing or expired")
+    if (build !== null && tabBuild !== build) return conn.close(4426, "outdated")
     let room = rooms.get(id)
     if (!room) {
       const doc = loadDoc(db, id)
@@ -210,7 +223,9 @@ export function attachSync(
   }
 
   function onUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {
-    const pathname = new URL(request.url ?? "/", "http://localhost").pathname
+    const url = new URL(request.url ?? "/", "http://localhost")
+    const pathname = url.pathname
+    const tabBuild = url.searchParams.get("v")
     const id = planId(pathname)
     if (id === null) {
       socket.destroy()
@@ -222,7 +237,7 @@ export function attachSync(
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
       return
     }
-    wss.handleUpgrade(request, socket, head, (conn) => connect(conn, request, id))
+    wss.handleUpgrade(request, socket, head, (conn) => connect(conn, id, tabBuild, request))
   }
 
   server.on("upgrade", onUpgrade)

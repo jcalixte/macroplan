@@ -1,5 +1,8 @@
 /// <reference types="vite/client" />
 
+/** This build's id, compared by the server with the build a tab announces. */
+declare const __BUILD_ID__: string
+
 interface ImportMetaEnv {
   /** `shared` runs the shared Library in dev, without the server's meta stamp. */
   readonly VITE_LIBRARY?: string

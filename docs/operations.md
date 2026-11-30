@@ -6,6 +6,10 @@ Notes for whoever runs a shared-Library deployment. Private mode (no `GOOGLE_CLI
 
 One SQLite file, `/data/macroplan.db` (override with `MACROPLAN_DB`), on the app container's volume. In Coolify, add a Persistent Storage mounted at `/data` before the first shared deploy: without it every redeploy starts from an empty database. Back up that file (and its `-wal` / `-shm` siblings, or use `sqlite3 /data/macroplan.db ".backup out.db"`).
 
+## Deploys and open tabs
+
+The build writes `version.json` next to the app, and the server reads it once at start. After a deploy, a tab still running the previous build is closed with code 4426, shows a banner asking to reload, and stays read-only; its unsynced edits wait in the tab until the Colleague reloads. Set `MACROPLAN_BUILD_ID` at build time only to pin an id; by default it is the build time.
+
 ## Snapshots and purge
 
 At start and then hourly the server:
