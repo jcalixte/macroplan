@@ -106,6 +106,9 @@ export async function createSharedLibrary(
   const expandedIds = ref<string[]>([])
   let textarea: () => HTMLTextAreaElement | undefined = () => undefined
   let lessonCount = 0
+  // The plan this tab is archiving: the server closes its sockets with 4404
+  // before answering, and that `gone` is ours, not news to show.
+  let archiving: string | null = null
   let bootFailed = false
   let attempt = 0
   let retryTimer: ReturnType<typeof setTimeout> | undefined
@@ -184,6 +187,7 @@ export async function createSharedLibrary(
 
   function onStatus(s: Session, st: PlanStatus): void {
     if (session.value !== s) return
+    if (st === "gone" && s.id === archiving) return
     status.value = st
     if (st === "signed-out") me.value = null
     if (st === "gone") void leaveGone(s.id)
@@ -314,11 +318,22 @@ export async function createSharedLibrary(
       }
       return null
     }
-    const res = await call(`/api/plans/${encodeURIComponent(id)}/archive`, { method: "POST" })
-    if (res.status === 403) throw new Error(CREATOR_ONLY)
-    if (!res.ok && res.status !== 404) throw new Error("The Archive could not be reached.")
-    await refreshPlans()
-    await refreshArchive()
+    archiving = id
+    try {
+      const res = await call(`/api/plans/${encodeURIComponent(id)}/archive`, { method: "POST" })
+      if (res.status === 403) throw new Error(CREATOR_ONLY)
+      if (!res.ok && res.status !== 404) throw new Error("The Archive could not be reached.")
+      await refreshPlans()
+      await refreshArchive()
+    } catch (e) {
+      // Refused or unreachable: stay on the plan, unless its socket did close
+      // with 4404 after all (the archive went through before the reply was lost).
+      const s = session.value
+      archiving = null
+      if (s?.id === id && s.connection.status.value === "gone") onStatus(s, "gone")
+      throw e
+    }
+    archiving = null
     if (activeId.value === id || (!lesson.value && !isListed(activeId.value))) {
       const next = fallbackId()
       if (next) open(next)

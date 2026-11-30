@@ -16,7 +16,9 @@ interface Summary {
 }
 
 /** An in-memory stand-in for the server's /api routes. */
-function fakeServer(init: { plans?: Summary[]; signedIn?: boolean } = {}) {
+function fakeServer(
+  init: { plans?: Summary[]; signedIn?: boolean; onArchive?: (id: string) => void } = {},
+) {
   const plans: Summary[] = [...(init.plans ?? [])]
   const archive: (Summary & { archivedAt: string })[] = []
   let signedIn = init.signedIn ?? true
@@ -60,6 +62,8 @@ function fakeServer(init: { plans?: Summary[]; signedIn?: boolean } = {}) {
         if (!plans[i].mine) return json({ error: "Only its Creator can do that" }, 403)
         const [p] = plans.splice(i, 1)
         archive.unshift({ ...p, archivedAt: new Date().toISOString() })
+        // Like the server, close the plan's sockets (4404) before answering.
+        init.onArchive?.(id)
       } else {
         const i = archive.findIndex((p) => p.id === id)
         if (i === -1) return json({ error: "not found" }, 404)
@@ -110,10 +114,16 @@ const plan = (id: string, title: string, mine = true): Summary => ({
 })
 
 function setup(
-  opts: { plans?: Summary[]; signedIn?: boolean; path?: string; search?: string } = {},
+  opts: {
+    plans?: Summary[]
+    signedIn?: boolean
+    path?: string
+    search?: string
+    onArchive?: (id: string, net: ReturnType<typeof fakeConnect>) => void
+  } = {},
 ) {
-  const server = fakeServer(opts)
   const net = fakeConnect()
+  const server = fakeServer({ ...opts, onArchive: (id) => opts.onArchive?.(id, net) })
   const nav = fakeLocation(opts.path, opts.search)
   const deps = { fetch: server.fetch, connect: net.connect, storage: localStorage, ...nav }
   return { server, net, nav, deps, open: () => createSharedLibrary(MODE, deps) }
@@ -203,6 +213,38 @@ describe("createSharedLibrary", () => {
       "Only its Creator can archive this Macroplan.",
     )
     expect(lib.activeId.value).toBe("b")
+  })
+
+  it("leaves the Colleague on the open plan when archive is refused", async () => {
+    const { open, net } = setup({
+      plans: [plan("a", "Alpha"), plan("b", "Bravo", false)],
+      path: "/b",
+    })
+    const lib = await open()
+    net.connections[0].status.value = "live"
+    await expect(lib.archivePlan("b")).rejects.toThrow()
+    expect(lib.activeId.value).toBe("b")
+    expect(net.connections).toHaveLength(1)
+    expect(net.connections[0].destroy).not.toHaveBeenCalled()
+    expect(lib.shared?.status.value).toBe("live")
+    expect(lib.shared?.notice.value).toBeNull()
+  })
+
+  it("ignores the 4404 its own archive closes the open plan with", async () => {
+    const { open, net } = setup({
+      plans: [plan("a", "Alpha"), plan("b", "Bravo")],
+      path: "/b",
+      onArchive: (id, n) => {
+        const c = n.connections.find((x) => x.id === id && !x.destroy.mock.calls.length)
+        if (c) c.status.value = "gone"
+      },
+    })
+    const lib = await open()
+    await expect(lib.archivePlan("b")).resolves.toBeNull()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(lib.activeId.value).toBe("a")
+    expect(lib.shared?.notice.value).toBeNull()
+    expect(net.connections.map((c) => c.id)).toEqual(["b", "a"])
   })
 
   it("archives the open plan, opens another and restores it from the Archive", async () => {
