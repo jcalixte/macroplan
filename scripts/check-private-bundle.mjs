@@ -5,7 +5,11 @@ import { readFileSync } from "node:fs"
 import { dirname, join, relative, resolve } from "node:path"
 
 const DIST = resolve(process.argv[2] ?? "dist")
-const FORBIDDEN = ["macroplan-shared-chunk", "Yjs was already imported"]
+const FORBIDDEN = [
+  "macroplan-shared-chunk",
+  "Yjs was already imported",
+  "A new version of Macroplan is out",
+]
 
 const html = readFileSync(join(DIST, "index.html"), "utf8")
 const entries = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+\.js)"/g)].map((m) =>
