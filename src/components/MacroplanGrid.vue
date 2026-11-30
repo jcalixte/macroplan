@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, useId } from "vue"
+import { computed, ref, onMounted, useId, watch } from "vue"
 import type { Plan, FeatureRow, MarkerKind } from "../model/types"
 import { GLYPH, MARKER_CLASS, TONE_TEXT, TONE_CHIP, chipClass } from "./glyphs"
 import { rowTone as tone, trouble, rowState, slipCause, type Tone } from "../model/status"
@@ -31,6 +31,26 @@ const emit = defineEmits<{
 // The rows and Area bands actually drawn: folded parents hide their subtree,
 // and band spans are recounted over what is shown (F11).
 const shown = computed(() => visibleRows(props.plan, props.expanded))
+
+// Rows a fold toggle just revealed: they fade down out of their parent. Only
+// a toggle on the same plan counts, so a first render, a plan switch or an
+// edit in the source draws its rows at once.
+const unfolding = ref<ReadonlySet<string>>(new Set())
+watch(
+  () => [props.plan, props.expanded] as const,
+  ([plan, open], [prevPlan, prevOpen]) => {
+    const revealed = new Set<string>()
+    if (plan === prevPlan) {
+      const rows = visibleRows(plan, open).rows
+      rows.forEach((r, i) => {
+        if (!open.has(r.id) || prevOpen.has(r.id)) return
+        for (let j = i + 1; j < rows.length && rows[j].depth > r.depth; j++)
+          revealed.add(rows[j].id)
+      })
+    }
+    unfolding.value = revealed
+  },
+)
 
 // Row indexes that open a band after the first: the frontier is ruled across
 // the whole grid there, not just in the gutter, so a reader 20 Weeks to the
@@ -344,7 +364,10 @@ const bandStyle = computed(() => ({
         v-for="(row, ri) in shown.rows"
         :key="row.id"
         class="row"
-        :class="[trouble(row) && `row-${trouble(row)}`, { 'band-start': bandStarts.has(ri) }]"
+        :class="[
+          trouble(row) && `row-${trouble(row)}`,
+          { 'band-start': bandStarts.has(ri), unfolding: unfolding.has(row.id) },
+        ]"
       >
         <div
           class="namecell border-l-4"
@@ -778,6 +801,27 @@ const bandStyle = computed(() => ({
 }
 .disclosure[aria-expanded="true"] .chevron {
   rotate: 90deg;
+}
+/* Unfold: the revealed rows fade in and settle 4px down out of their parent.
+   @starting-style fires on insertion only, and only rows a toggle revealed
+   carry the class. Folding is instant: the user already decided. */
+.row.unfolding > * {
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    translate var(--dur-fast) var(--ease-out);
+}
+@starting-style {
+  .row.unfolding > * {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    .row.unfolding > * {
+      translate: none;
+    }
+  }
 }
 .disclosure:focus-visible {
   outline: 2px solid var(--color-primary);

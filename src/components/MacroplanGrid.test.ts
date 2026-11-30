@@ -223,6 +223,27 @@ describe("MacroplanGrid — nested Features (F10, F11)", () => {
     expect(w.find(".childcount").text()).toBe("(2)")
   })
 
+  it("marks only the rows a toggle reveals as unfolding, never the first render", async () => {
+    const w = mountNested(["Payments"])
+    expect(w.findAll(".row.unfolding")).toHaveLength(0)
+    await w.setProps({ expanded: new Set() })
+    expect(w.findAll(".row.unfolding")).toHaveLength(0)
+    await w.setProps({ expanded: new Set(["Payments"]) })
+    expect(w.findAll(".row.unfolding .truncate").map((n) => n.text())).toEqual([
+      "Vendor contract",
+      "Integration",
+    ])
+  })
+
+  it("does not animate rows when the plan itself changes", async () => {
+    const w = mountNested()
+    await w.setProps({
+      plan: buildPlan(parseMacroplan(nested), "2026-06-17"),
+      expanded: new Set(["Payments"]),
+    })
+    expect(w.findAll(".row.unfolding")).toHaveLength(0)
+  })
+
   it("labels a fold toggle by the Step's id, not its bare name", () => {
     const src =
       `[[feature]]\nname = "Payments"\n` +
