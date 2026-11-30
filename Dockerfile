@@ -5,7 +5,12 @@ RUN corepack enable && pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build
 
-FROM nginx:alpine
-COPY --from=build /app/dist /usr/share/nginx/html
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+FROM node:22-alpine
+WORKDIR /app
+COPY package.json pnpm-lock.yaml ./
+RUN corepack enable && pnpm install --prod --frozen-lockfile
+COPY server ./server
+COPY --from=build /app/dist ./dist
+ENV MACROPLAN_STATIC=/app/dist MACROPLAN_DB=/data/macroplan.db PORT=80
 EXPOSE 80
+CMD ["node", "server/main.ts"]
