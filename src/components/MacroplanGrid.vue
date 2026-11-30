@@ -962,9 +962,11 @@ const bandStyle = computed(() => ({
   white-space: nowrap;
 }
 /* The text is a button that opens the full text in a popover. Capping its width
-   is what stops one long sentence from widening the whole grid off-screen. */
+   is what stops one long sentence from widening the whole grid off-screen.
+   In a monospace font 1ch is one character: 80 per line. */
 .learncell .celltext {
-  max-width: 24rem;
+  max-width: 80ch;
+  text-wrap: pretty;
   padding: 0;
   border: 0;
   border-radius: 0.2rem;
