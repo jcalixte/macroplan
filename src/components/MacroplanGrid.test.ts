@@ -199,6 +199,20 @@ describe("F8 — Area gutter", () => {
     const label = grid(feat("A", "Change management")).find(".arealabel")
     expect(label.attributes("title")).toBe("Change management")
   })
+
+  it("emits exportArea when an Area label is clicked", async () => {
+    const w = grouped()
+    const label = w.findAll(".arealabel").find((l) => l.text() === "Training")!
+    await label.trigger("click")
+    expect(w.emitted("exportArea")).toEqual([["Training"]])
+  })
+
+  it("renders the Area label as a button with an accessible name", () => {
+    const label = grouped().findAll(".arealabel")[0]
+    expect(label.element.tagName).toBe("BUTTON")
+    expect(label.attributes("type")).toBe("button")
+    expect(label.attributes("aria-label")).toBe("Export Training as PNG")
+  })
 })
 
 describe("MacroplanGrid — nested Features (F10, F11)", () => {

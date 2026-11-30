@@ -1,7 +1,22 @@
 <script setup lang="ts">
-import { ref, computed, watch, watchEffect, nextTick, onMounted, onBeforeUnmount } from "vue"
+import {
+  ref,
+  shallowRef,
+  computed,
+  watch,
+  watchEffect,
+  nextTick,
+  onMounted,
+  onBeforeUnmount,
+} from "vue"
 import { useMacroplan } from "./composables/useMacroplan"
-import { usePngExport, exportFilename, canShareFiles } from "./composables/usePngExport"
+import {
+  usePngExport,
+  exportFilename,
+  areaExportFilename,
+  canShareFiles,
+  type ExportTarget,
+} from "./composables/usePngExport"
 import { sourceFilename, downloadSource } from "./composables/useSourceExport"
 import PlanEditor from "./components/PlanEditor.vue"
 import MacroplanGrid from "./components/MacroplanGrid.vue"
@@ -10,6 +25,8 @@ import PlanHeader from "./components/PlanHeader.vue"
 import CommandPalette, { type Command } from "./components/CommandPalette.vue"
 import FeatureSheet from "./components/FeatureSheet.vue"
 import { featureFacts } from "./model/facts"
+import { areaPlan } from "./model/areaPlan"
+import type { Plan } from "./model/types"
 import { useMedia, NARROW, TOUCH } from "./composables/useMedia"
 import { useTheme } from "./composables/useTheme"
 import { useSplitPane } from "./composables/useSplitPane"
@@ -85,6 +102,48 @@ const canShare = touch.value && canShareFiles()
 function sharePlanPng() {
   const title = plan.value?.title ?? activeName.value
   sharePng(exportRoot.value, exportFilename(title), title)
+}
+
+// One Area exports from its own Plan, drawn in a hidden host only for the length
+// of the export: the exporter clones what it is handed, but the host is ours to
+// clear, whether the export worked or not.
+const areaExport = shallowRef<Plan | null>(null)
+const areaRoot = ref<HTMLElement>()
+
+function areaTarget(area: string): () => Promise<HTMLElement> {
+  return async () => {
+    areaExport.value = plan.value && areaPlan(plan.value, area)
+    await nextTick()
+    if (!areaRoot.value) throw new Error(`no Area “${area}” to export`)
+    return areaRoot.value
+  }
+}
+
+// The export call starts before any await, so a copy stays inside Safari's
+// user-gesture window. While one export runs, a second is refused here: its
+// cleanup would pull the host out from under the first.
+async function exportArea(area: string, run: (target: ExportTarget) => Promise<void>) {
+  if (busy.value) return
+  try {
+    await run(areaTarget(area))
+  } finally {
+    areaExport.value = null
+  }
+}
+
+function areaFilename(area: string) {
+  return areaExportFilename(plan.value?.title ?? activeName.value, area)
+}
+
+const copyArea = (area: string) => exportArea(area, (t) => copyPng(t))
+const downloadArea = (area: string) => exportArea(area, (t) => downloadPng(t, areaFilename(area)))
+
+// Clicking an Area's label does what the header button does: share on a phone,
+// copy elsewhere.
+function onAreaLabel(area: string) {
+  if (!canShare) return copyArea(area)
+  const title = `${plan.value?.title ?? activeName.value} · ${area}`
+  return exportArea(area, (t) => sharePng(t, areaFilename(area), title))
 }
 
 // Reflect the choice in the URL without stacking a history entry per toggle.
@@ -300,6 +359,23 @@ const commands = computed<Command[]>(() => {
         run: () => downloadPng(exportRoot.value, exportFilename(plan.value?.title ?? "")),
       },
     )
+    for (const { area } of plan.value.bands) {
+      if (!area) continue
+      list.push(
+        {
+          id: `copy-area-png:${area}`,
+          group: "Export",
+          label: `Copy “${area}” as PNG`,
+          run: () => copyArea(area),
+        },
+        {
+          id: `download-area-png:${area}`,
+          group: "Export",
+          label: `Download “${area}” as PNG`,
+          run: () => downloadArea(area),
+        },
+      )
+    }
   }
   list.push({
     id: "download-toml",
@@ -574,6 +650,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
               :compact="narrow"
               @toggle="toggleExpanded"
               @inspect="inspecting = $event"
+              @export-area="onAreaLabel"
             />
           </div>
           <div v-else class="empty" role="status">
@@ -589,6 +666,11 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
         </div>
       </section>
     </main>
+
+    <div v-if="areaExport" ref="areaRoot" class="export-root area-host" aria-hidden="true" inert>
+      <PlanHeader :plan="areaExport" />
+      <MacroplanGrid :plan="areaExport" :expanded="expanded" />
+    </div>
 
     <FeatureSheet :facts="inspected" @close="inspecting = null" />
 
@@ -816,6 +898,19 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
 }
 .export-root.exporting :deep(.macroplan) {
   overflow: visible;
+}
+/* An Area's own Plan is drawn off screen, then cloned by the exporter. */
+.area-host {
+  position: fixed;
+  top: 0;
+  left: -100000px;
+  width: max-content;
+  pointer-events: none;
+}
+/* The Area label is a button on screen, plain text in a PNG. */
+.export-root.exporting :deep(.arealabel) {
+  outline: none;
+  cursor: default;
 }
 /* A PNG has no hover, so text that ellipses on screen (feature names, Learnings,
    Problems and Countermeasures) must wrap to its full length in the capture instead of being cut.

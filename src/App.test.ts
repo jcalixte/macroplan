@@ -10,7 +10,12 @@ vi.mock("./composables/useSourceExport", async (importOriginal) => {
   return { ...actual, downloadSource: vi.fn() }
 })
 
+// The renderer needs a real layout engine; stub it so an export can settle.
+vi.mock("html-to-image", () => ({ toBlob: vi.fn(async () => new Blob(["png"])) }))
+
 import App from "./App.vue"
+import { toBlob } from "html-to-image"
+import type { Command } from "./components/CommandPalette.vue"
 import { downloadSource } from "./composables/useSourceExport"
 import { SAMPLE_PLAN } from "./data/sample"
 
@@ -287,5 +292,69 @@ describe("App — fold all", () => {
 
   it("hides the button when no row has Steps", () => {
     expect(mountApp().find('[aria-keyshortcuts="F"]').exists()).toBe(false)
+  })
+})
+
+describe("App — Area export", () => {
+  const feat = (name: string, area?: string) =>
+    `[[feature]]\nname = "${name}"\nstart = 2026-06-01\noriginal = 2026-06-15\n` +
+    (area ? `area = ${JSON.stringify(area)}\n` : "")
+
+  function mountSource(source: string) {
+    localStorage.setItem(
+      "macroplan:library",
+      JSON.stringify({
+        version: 1,
+        activeId: "p",
+        plans: [{ id: "p", name: "Areas", source, expanded: [] }],
+      }),
+    )
+    return mount(App, { global: { stubs }, attachTo: document.body })
+  }
+  const areaLabels = (w: ReturnType<typeof mountSource>) =>
+    (w.findComponent({ name: "CommandPalette" }).props("commands") as Command[])
+      .filter((c) => c.id.includes("area-png"))
+      .map((c) => [c.id, c.group, c.label, c.chord ?? null])
+
+  it("offers Copy and Download commands per Area", () => {
+    const w = mountSource(feat("Deck", "Training") + feat("Loose") + feat("Email", "Comms"))
+    expect(areaLabels(w)).toEqual([
+      ["copy-area-png:Training", "Export", "Copy “Training” as PNG", null],
+      ["download-area-png:Training", "Export", "Download “Training” as PNG", null],
+      ["copy-area-png:Comms", "Export", "Copy “Comms” as PNG", null],
+      ["download-area-png:Comms", "Export", "Download “Comms” as PNG", null],
+    ])
+  })
+
+  it("offers no Area commands for a plan without Areas", () => {
+    expect(areaLabels(mountSource(feat("A") + feat("B")))).toEqual([])
+  })
+
+  const run = (w: ReturnType<typeof mountSource>, id: string) =>
+    (w.findComponent({ name: "CommandPalette" }).props("commands") as Command[])
+      .find((c) => c.id === id)!
+      .run()
+
+  it("draws the Area in a hidden host for the export, then clears it", async () => {
+    const w = mountSource(feat("Deck", "Training") + feat("Email", "Comms"))
+    let host: Element | null = null
+    vi.mocked(toBlob).mockImplementationOnce(async () => {
+      host = document.querySelector(".area-host")
+      return new Blob(["png"])
+    })
+    await run(w, "download-area-png:Training")
+    expect(host).not.toBeNull()
+    expect(host!.getAttribute("aria-hidden")).toBe("true")
+    await nextTick()
+    expect(w.find(".area-host").exists()).toBe(false)
+  })
+
+  it("clears the hidden host when the export fails", async () => {
+    const w = mountSource(feat("Deck", "Training"))
+    vi.mocked(toBlob).mockRejectedValueOnce(new Error("boom"))
+    await run(w, "download-area-png:Training")
+    await nextTick()
+    expect(w.find(".area-host").exists()).toBe(false)
+    expect(w.find(".alert-error").exists()).toBe(true)
   })
 })
