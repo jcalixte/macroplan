@@ -14,7 +14,7 @@ export interface MilestoneFact {
   met: boolean
 }
 
-/** One Feature, gathered for reading in one place: what the grid spreads over
+/** One Feature or Step (looked up by id), gathered for reading in one place: what the grid spreads over
  *  a row, a hover title and a far-right column. */
 export interface FeatureFacts {
   row: FeatureRow
@@ -31,8 +31,8 @@ const LABEL: Record<MarkerKind, string> = {
   forecast: "Forecast",
 }
 
-export function featureFacts(plan: Plan, name: string): FeatureFacts | undefined {
-  const row = plan.rows.find((r) => r.name === name)
+export function featureFacts(plan: Plan, id: string): FeatureFacts | undefined {
+  const row = plan.rows.find((r) => r.id === id)
   if (!row) return undefined
 
   let n = 0
@@ -48,8 +48,8 @@ export function featureFacts(plan: Plan, name: string): FeatureFacts | undefined
     row,
     timeline: [{ kind: "start", label: "Start", week: row.startWeek }, ...marks],
     milestones: plan.milestones
-      .filter((m) => m.requires.includes(name))
-      .map((m) => ({ name: m.name, week: m.week, met: !m.unmet.includes(name) })),
-    troubleBelow: troubleBelow(plan.rows).get(name),
+      .filter((m) => m.requires.includes(id))
+      .map((m) => ({ name: m.name, week: m.week, met: !m.unmet.includes(id) })),
+    troubleBelow: troubleBelow(plan.rows).get(id),
   }
 }

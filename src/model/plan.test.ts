@@ -1,15 +1,11 @@
 import { describe, it, expect } from "vitest"
 import exampleToml from "../../docs/macroplan.example.toml?raw"
-import { parseMacroplan as parseCurrent, PlanParseError } from "./parse"
+import { PlanParseError, FORMAT_VERSION, parseMacroplan as parseCurrent } from "./parse"
+import { parseLegacy as parseMacroplan } from "./legacy.testutil"
 import { buildPlan, tallyPlan } from "./plan"
 import { mondayOf, weekRange } from "./week"
 import type { FeatureRow } from "./types"
 import { SAMPLE_PLAN } from "../data/sample"
-
-// Nested [[feature]] blocks are the legacy (v2/v3) spelling of Steps: these
-// fixtures read as v3 unless they pin a version themselves.
-const parseMacroplan = (source: string) =>
-  parseCurrent(/^macroplan_version/m.test(source) ? source : `macroplan_version = 3\n${source}`)
 
 const TODAY = "2026-06-17" // a Wednesday → week of Mon 2026-06-15
 
@@ -195,8 +191,14 @@ describe("format version (macroplan_version)", () => {
     expect(() => parseMacroplan(`macroplan_version = 1\n${feature}`)).not.toThrow()
   })
 
-  it("accepts an absent version (defaults to current)", () => {
-    expect(() => parseMacroplan(feature)).not.toThrow()
+  it("accepts an absent version (defaults to current, v4)", () => {
+    const raw = parseCurrent(
+      feature +
+        '[[feature]]\nname = "B"\n[[step]]\nfeature = "B"\nname = "S"\nstart = 2026-06-01\nweeks = 1\n',
+    )
+    expect(raw.version).toBeUndefined()
+    expect(FORMAT_VERSION).toBe(4)
+    expect(raw.features.map((f) => f.kind)).toEqual(["feature", "feature", "step"])
   })
 
   it("rejects a future/unsupported version rather than mis-rendering it", () => {

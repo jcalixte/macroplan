@@ -4,14 +4,15 @@ export type StatusLevel = "on-track" | "at-risk" | "off-track"
 
 // ── Raw model: as authored, after TOML parse + validation, before derivation ──
 
-// Which keys a block may carry depends on where it sits in the tree, so the
-// date/Duration keys are optional here; `validateNesting` (parse.ts) enforces
-// the positional rules:
-//   top-level leaf → start + original (+ reestimates)
-//   child leaf     → weeks (+ reestimate_weeks); the first leaf under a
-//                    top-level parent also carries `start`, the chain's anchor,
-//                    and a later leaf may carry one to unlink from its predecessor
-//   parent         → no dates at all — they are derived from its children
+// A Feature and a Step share this shape; `kind` tells them apart and
+// `validateNesting` (parse.ts) enforces the positional rules:
+//   top-level Feature with no Steps → start + original (+ reestimates)
+//   Feature with Steps              → no dates at all, derived from its Steps
+//   leaf Step                       → weeks (+ reestimate_weeks); the first leaf
+//                                     under a Feature carries `start`, the chain's
+//                                     anchor, and a later one may carry one to
+//                                     unlink from its predecessor
+//   Step with Steps                 → no dates at all, derived from its Steps
 export interface RawFeature {
   /** A Feature's id is its name; a Step's is `Feature › Step` (see `stepId`). */
   id: string

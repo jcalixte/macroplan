@@ -1,13 +1,9 @@
 import { describe, it, expect } from "vitest"
+import { parseLegacy as parseMacroplan } from "./legacy.testutil"
 import { parseMacroplan as parseCurrent } from "./parse"
 import { buildPlan } from "./plan"
 import { featureFacts } from "./facts"
 import { SAMPLE_PLAN } from "../data/sample"
-
-// Nested [[feature]] blocks are the legacy (v2/v3) spelling of Steps: these
-// fixtures read as v3 unless they pin a version themselves.
-const parseMacroplan = (source: string) =>
-  parseCurrent(/^macroplan_version/m.test(source) ? source : `macroplan_version = 3\n${source}`)
 
 const plan = buildPlan(parseMacroplan(SAMPLE_PLAN), "2026-06-17")
 const facts = (name: string) => featureFacts(plan, name)!
@@ -74,6 +70,33 @@ countermeasure = "Pair on it."
       "2026-06-03",
     )
     expect(featureFacts(nested, "Epic")!.troubleBelow).toEqual({ level: "off-track", count: 2 })
-    expect(featureFacts(nested, "A")!.troubleBelow).toBeUndefined()
+    expect(featureFacts(nested, "Epic › A")!.troubleBelow).toBeUndefined()
+  })
+})
+
+describe("featureFacts — Steps are looked up by id", () => {
+  const twoDesigns = buildPlan(
+    parseCurrent(
+      `[[feature]]\nname = "A"\n[[feature]]\nname = "B"\n` +
+        `[[step]]\nfeature = "A"\nname = "Design"\nstart = 2026-06-01\nweeks = 1\nstatus = "off-track"\n` +
+        `[[step]]\nfeature = "B"\nname = "Design"\nstart = 2026-06-08\nweeks = 2\n` +
+        `[[milestone]]\nname = "M"\nweek = 2026-07-01\nrequires = ["A"]\n`,
+    ),
+    "2026-06-03",
+  )
+
+  it("tells two Steps of the same name apart", () => {
+    expect(featureFacts(twoDesigns, "A › Design")!.row.startWeek).toBe("2026-06-01")
+    expect(featureFacts(twoDesigns, "B › Design")!.row.startWeek).toBe("2026-06-08")
+    expect(featureFacts(twoDesigns, "Design")).toBeUndefined()
+  })
+
+  it("counts trouble below a Feature by its id", () => {
+    expect(featureFacts(twoDesigns, "A")!.troubleBelow).toEqual({ level: "off-track", count: 1 })
+  })
+
+  it("gives a Step no Milestones of its own", () => {
+    expect(featureFacts(twoDesigns, "A › Design")!.milestones).toEqual([])
+    expect(featureFacts(twoDesigns, "A")!.milestones).toHaveLength(1)
   })
 })
