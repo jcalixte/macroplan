@@ -16,7 +16,12 @@ export function parseDomains(raw: string | undefined): string[] {
     .filter((domain) => domain !== "")
 }
 
-export function startServer(env: Record<string, string | undefined>): ServerType {
+export interface Running {
+  server: ServerType
+  stop(): Promise<void>
+}
+
+export function startServer(env: Record<string, string | undefined>): Running {
   const clientId = (env.GOOGLE_CLIENT_ID ?? "").trim()
   const domains = parseDomains(env.SIGN_IN_DOMAINS)
   if (clientId !== "" && domains.length === 0) {
@@ -32,6 +37,7 @@ export function startServer(env: Record<string, string | undefined>): ServerType
   config.onArchive = (id) => sync?.closePlan(id)
   const app = createApp(db, config)
   const server = serve({ fetch: app.fetch, port: Number(env.PORT || 8000), hostname: "::" })
+  let maintenance: NodeJS.Timeout | null = null
   if (db) {
     sync = attachSync(server as Server, db)
     const maintain = () => {
@@ -42,14 +48,36 @@ export function startServer(env: Record<string, string | undefined>): ServerType
       }
     }
     maintain()
-    setInterval(maintain, 60 * 60 * 1000).unref()
+    maintenance = setInterval(maintain, 60 * 60 * 1000)
+    maintenance.unref()
   }
-  return server
+  return {
+    server,
+    stop: () =>
+      new Promise<void>((done) => {
+        if (maintenance) clearInterval(maintenance)
+        sync?.close()
+        server.close(() => {
+          db?.close()
+          done()
+        })
+        ;(server as Server).closeAllConnections()
+      }),
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    startServer(process.env)
+    const running = startServer(process.env)
+    process.once("SIGTERM", () => {
+      running.stop().then(
+        () => process.exit(0),
+        (error) => {
+          console.error(error)
+          process.exit(1)
+        },
+      )
+    })
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)
     process.exit(1)
