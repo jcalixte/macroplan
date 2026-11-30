@@ -61,8 +61,8 @@ const gridStyle = computed(() => ({
 const below = computed(() => troubleBelow(props.plan.rows))
 
 function hiddenTrouble(row: FeatureRow) {
-  if (props.expanded.has(row.name)) return undefined
-  const t = below.value.get(row.name)
+  if (props.expanded.has(row.id)) return undefined
+  const t = below.value.get(row.id)
   return t && { ...t, label: `${t.count} ${t.level.replace("-", " ")} below` }
 }
 
@@ -302,7 +302,7 @@ const bandStyle = computed(() => ({
            exists so hovering any cell can tint the whole row -->
       <div
         v-for="(row, ri) in shown.rows"
-        :key="row.name"
+        :key="row.id"
         class="row"
         :class="trouble(row) && `row-${trouble(row)}`"
       >
@@ -315,9 +315,9 @@ const bandStyle = computed(() => ({
             v-if="row.childCount"
             type="button"
             class="disclosure"
-            :aria-expanded="expanded.has(row.name)"
-            :aria-label="`${expanded.has(row.name) ? 'Fold' : 'Unfold'} ${row.name}`"
-            @click="emit('toggle', row.name)"
+            :aria-expanded="expanded.has(row.id)"
+            :aria-label="`${expanded.has(row.id) ? 'Fold' : 'Unfold'} ${row.name}`"
+            @click="emit('toggle', row.id)"
           >
             <span class="chevron" aria-hidden="true">▸</span>
           </button>
@@ -326,7 +326,7 @@ const bandStyle = computed(() => ({
             class="namebtn truncate"
             :title="row.name"
             aria-haspopup="dialog"
-            @click="emit('inspect', row.name)"
+            @click="emit('inspect', row.id)"
           >
             {{ row.name }}
           </button>
@@ -348,7 +348,7 @@ const bandStyle = computed(() => ({
         </div>
         <div
           v-for="(cell, ci) in matrix[ri]"
-          :key="row.name + '-' + ci"
+          :key="row.id + '-' + ci"
           class="cell"
           :class="colClass(ci)"
         >
@@ -448,7 +448,8 @@ const bandStyle = computed(() => ({
       cause</span
     >
     <span v-if="plan.rows.some((r) => r.childCount)"
-      ><b class="below below-off-track legend-below"></b> trouble inside a folded feature</span
+      ><b class="below below-off-track legend-below"></b> trouble inside a folded Feature or
+      Step</span
     >
     <span><i class="legend-problem">problem</i> <b>→</b> countermeasure</span>
   </div>

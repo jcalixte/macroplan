@@ -14,7 +14,7 @@ const StoredPlanSchema = v.object({
   id: v.string(),
   name: v.string(),
   source: v.string(),
-  // Parent Features unfolded in the grid. A view preference, so it lives here
+  // Features and Steps with Steps unfolded in the grid. A view preference, so it lives here
   // beside the plan and never in its portable `.toml` (F11).
   expanded: v.optional(v.array(v.string())),
 })
@@ -168,16 +168,16 @@ export function useMacroplan() {
     hints: computed(() => (parsed.value.plan ? longTextHints(parsed.value.plan) : [])),
     versionHint: computed(() => (parsed.value.plan ? versionHint(parsed.value.version) : null)),
     expanded: computed<ReadonlySet<string>>(() => new Set(active.value.expanded ?? [])),
-    toggleExpanded: (name: string) => {
+    toggleExpanded: (id: string) => {
       const p = active.value
       const open = new Set(p.expanded ?? [])
-      if (open.has(name)) open.delete(name)
-      else open.add(name)
+      if (open.has(id)) open.delete(id)
+      else open.add(id)
       p.expanded = [...open]
     },
     /** Replace the unfolded set wholesale — Unfold all / Fold all. */
-    setExpanded: (names: string[]) => {
-      active.value.expanded = [...names]
+    setExpanded: (ids: string[]) => {
+      active.value.expanded = [...ids]
     },
     plans: computed(() => lib.value.plans.map((p) => ({ id: p.id, name: p.name }))),
     activeId: computed(() => lib.value.activeId),

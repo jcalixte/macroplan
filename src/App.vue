@@ -70,7 +70,7 @@ const mainEl = ref<HTMLElement>()
 const sourcePane = ref<HTMLElement>()
 const split = useSplitPane(mainEl, sourcePane)
 
-// The Feature whose details are open, by name. Cleared on a plan switch, and
+// The Feature or Step whose details are open, by id. Cleared on a plan switch, and
 // the sheet closes by itself if an edit removes the Feature.
 const inspecting = ref<string | null>(null)
 const inspected = computed(() =>
@@ -158,7 +158,7 @@ function cyclePlan(delta: number) {
 }
 
 const parentNames = computed(() =>
-  (plan.value?.rows ?? []).filter((r) => r.childCount > 0).map((r) => r.name),
+  (plan.value?.rows ?? []).filter((r) => r.childCount > 0).map((r) => r.id),
 )
 
 const { theme, choice: themeChoice, choose: chooseTheme, toggle: toggleTheme } = useTheme()
@@ -205,13 +205,13 @@ const commands = computed<Command[]>(() => {
       {
         id: "unfold-all",
         group: "View",
-        label: "Unfold every parent Feature",
+        label: "Unfold every Feature and Step with Steps",
         run: () => setExpanded(parentNames.value),
       },
       {
         id: "fold-all",
         group: "View",
-        label: "Fold every parent Feature",
+        label: "Fold every Feature and Step with Steps",
         run: () => setExpanded([]),
       },
     )

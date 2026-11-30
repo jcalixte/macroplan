@@ -52,11 +52,11 @@ describe("MacroplanGrid renders the sample plan", () => {
     expect(cells[1].text()).toContain("Vendor lead time")
   })
 
-  it("reads an unjudged slip as slipping, naming the Feature it comes from", () => {
+  it("reads an unjudged slip as slipping, naming the Step it comes from", () => {
     const src =
       `[[feature]]\nname = "Pay"\n` +
-      `[[feature]]\nname = "Contract"\nparent = "Pay"\nstart = 2026-06-01\nweeks = 1\n` +
-      `[[feature]]\nname = "Build"\nparent = "Pay"\nweeks = 2\n`
+      `[[step]]\nname = "Contract"\nfeature = "Pay"\nstart = 2026-06-01\nweeks = 1\n` +
+      `[[step]]\nname = "Build"\nfeature = "Pay"\nweeks = 2\n`
     const w = mount(MacroplanGrid, {
       props: { plan: buildPlan(parseMacroplan(src), "2026-06-17") },
     })
@@ -66,7 +66,7 @@ describe("MacroplanGrid renders the sample plan", () => {
     expect(cell.find(".chip").classes()).toEqual(
       expect.arrayContaining(["chip-slip", "text-ink-warning"]),
     )
-    expect(cell.find(".cause").text()).toBe("pushed by Contract")
+    expect(cell.find(".cause").text()).toBe("pushed by Pay › Contract")
   })
 
   it("lights up only in-flight Features in trouble: tinted row and filled chip", () => {
@@ -194,8 +194,8 @@ describe("MacroplanGrid — nested Features (F10, F11)", () => {
   const nested =
     `[[feature]]\nname = "Ops"\nstart = 2026-06-01\noriginal = 2026-06-08\narea = "Platform"\n` +
     `[[feature]]\nname = "Payments"\narea = "Platform"\n` +
-    `[[feature]]\nname = "Vendor contract"\nparent = "Payments"\nstart = 2026-06-01\nweeks = 2\ndelivered = 2026-06-15\n` +
-    `[[feature]]\nname = "Integration"\nparent = "Payments"\nweeks = 3\n`
+    `[[step]]\nname = "Vendor contract"\nfeature = "Payments"\nstart = 2026-06-01\nweeks = 2\ndelivered = 2026-06-15\n` +
+    `[[step]]\nname = "Integration"\nfeature = "Payments"\nweeks = 3\n`
   const nestedPlan = buildPlan(parseMacroplan(nested), "2026-06-17")
   const mountNested = (expanded: string[] = []) =>
     mount(MacroplanGrid, { props: { plan: nestedPlan, expanded: new Set(expanded) } })
@@ -209,6 +209,27 @@ describe("MacroplanGrid — nested Features (F10, F11)", () => {
     expect(button.attributes("aria-expanded")).toBe("false")
     expect(button.attributes("aria-label")).toBe("Unfold Payments")
     expect(w.find(".childcount").text()).toBe("(2)")
+  })
+
+  it("keeps two Features' same-named Steps apart, folding only the Feature toggled", () => {
+    const src =
+      `[[feature]]\nname = "Payments"\n[[feature]]\nname = "Auth"\n` +
+      `[[step]]\nname = "Design"\nfeature = "Payments"\nstart = 2026-06-01\nweeks = 1\n` +
+      `[[step]]\nname = "Design"\nfeature = "Auth"\nstart = 2026-06-01\nweeks = 1\n`
+    const plan = buildPlan(parseMacroplan(src), "2026-06-17")
+    const both = mount(MacroplanGrid, { props: { plan, expanded: new Set(["Payments", "Auth"]) } })
+    expect(both.findAll(".namecell .truncate").map((n) => n.text())).toEqual([
+      "Payments",
+      "Design",
+      "Auth",
+      "Design",
+    ])
+    const onlyAuth = mount(MacroplanGrid, { props: { plan, expanded: new Set(["Auth"]) } })
+    expect(onlyAuth.findAll(".namecell .truncate").map((n) => n.text())).toEqual([
+      "Payments",
+      "Auth",
+      "Design",
+    ])
   })
 
   it("asks to toggle the parent when its disclosure is clicked", async () => {

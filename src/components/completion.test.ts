@@ -31,9 +31,6 @@ describe("completion context", () => {
       "problem",
       "countermeasure",
       "area",
-      "parent",
-      "weeks",
-      "reestimate_weeks",
     ])
   })
 
@@ -50,7 +47,12 @@ describe("completion context", () => {
     // Directly under the last property: nothing left to add ⇒ no popup.
     expect(getCompletions(...atCaret(`${filled}\n|`))).toBeNull()
     // A blank line signals a new block is wanted ⇒ offer the headers.
-    expect(labelsAt(`${filled}\n\n|`)).toEqual(["[[feature]]", "[[milestone]]", "[[break]]"])
+    expect(labelsAt(`${filled}\n\n|`)).toEqual([
+      "[[feature]]",
+      "[[step]]",
+      "[[milestone]]",
+      "[[break]]",
+    ])
   })
 
   it("volunteers headers after a blank line even with keys still open", () => {
@@ -58,6 +60,7 @@ describe("completion context", () => {
       "week",
       "requires",
       "[[feature]]",
+      "[[step]]",
       "[[milestone]]",
       "[[break]]",
     ])
@@ -185,6 +188,7 @@ describe("bracket header block separation", () => {
     // No blank line above ⇒ accepting must not weld the new block to the old one.
     expect(insertsAt('[[feature]]\nname = "X"\n[|')).toEqual([
       "\n[[feature]]",
+      "\n[[step]]",
       "\n[[milestone]]",
       "\n[[break]]",
     ])
@@ -193,13 +197,14 @@ describe("bracket header block separation", () => {
   it("adds no leading newline when a blank line already separates the block", () => {
     expect(insertsAt('[[feature]]\nname = "X"\n\n[|')).toEqual([
       "[[feature]]",
+      "[[step]]",
       "[[milestone]]",
       "[[break]]",
     ])
   })
 
   it("adds no leading newline at the very top of the document", () => {
-    expect(insertsAt("[|")).toEqual(["[[feature]]", "[[milestone]]", "[[break]]"])
+    expect(insertsAt("[|")).toEqual(["[[feature]]", "[[step]]", "[[milestone]]", "[[break]]"])
   })
 })
 
@@ -234,19 +239,63 @@ describe("area value completion", () => {
   })
 })
 
-describe("nesting completion", () => {
-  const PLAN = '[[feature]]\nname = "Payments"\n\n[[feature]]\nname = "Auth"\n\n'
+describe("step completion", () => {
+  const PLAN =
+    '[[feature]]\nname = "Payments"\n\n[[feature]]\nname = "Auth"\n\n' +
+    '[[step]]\nname = "Build"\nfeature = "Payments"\n\n' +
+    '[[step]]\nname = "Login"\nfeature = "Auth"\n\n'
 
-  it("offers other Features as a parent, never the block itself", () => {
-    expect(labelsAt(PLAN + '[[feature]]\nname = "Vendor"\nparent = |')).toEqual([
+  it("offers a [[step]] header", () => {
+    expect(labelsAt(PLAN + "[|")).toContain("[[step]]")
+    expect(labelsAt(PLAN + "[[st|")).toEqual(["[[step]]"])
+  })
+
+  it("offers Step keys inside a [[step]] block", () => {
+    expect(labelsAt("[[step]]\n|")).toEqual([
+      "feature",
+      "parent",
+      "name",
+      "start",
+      "weeks",
+      "reestimate_weeks",
+      "delivered",
+      "status",
+      "problem",
+      "countermeasure",
+      "learning",
+    ])
+  })
+
+  it("offers Feature names for a Step's feature", () => {
+    expect(labelsAt(PLAN + '[[step]]\nname = "X"\nfeature = |')).toEqual(["Payments", "Auth"])
+    expect(labelsAt(PLAN + '[[step]]\nname = "X"\nfeature = "Pa|')).toEqual(["Payments"])
+  })
+
+  it("offers only same-Feature Steps as a parent, never the block itself", () => {
+    const own = PLAN + '[[step]]\nname = "Test"\nfeature = "Payments"\nparent = |'
+    expect(labelsAt(own)).toEqual(["Build"])
+    expect(labelsAt(PLAN + '[[step]]\nname = "Build"\nfeature = "Payments"\nparent = |')).toEqual(
+      [],
+    )
+    expect(labelsAt(PLAN + '[[step]]\nname = "Z"\nfeature = "Auth"\nparent = |')).toEqual(["Login"])
+  })
+
+  it("does not offer parent, weeks or reestimate_weeks in a [[feature]] block", () => {
+    const labels = labelsAt('[[feature]]\nname = "X"\n|')
+    expect(labels).not.toContain("parent")
+    expect(labels).not.toContain("weeks")
+    expect(labels).not.toContain("reestimate_weeks")
+    expect(labelsAt('[[feature]]\nname = "X"\nparent = |')).toEqual([])
+  })
+
+  it("offers Feature names, not Steps, for requires", () => {
+    expect(labelsAt(PLAN + '[[milestone]]\nname = "M"\nrequires = [|')).toEqual([
       "Payments",
       "Auth",
     ])
-    expect(labelsAt(PLAN + '[[feature]]\nname = "Vendor"\nparent = "Pa|')).toEqual(["Payments"])
-    expect(labelsAt('[[feature]]\nname = "Payments"\nparent = |')).toEqual([])
   })
 
   it("completes a key containing an underscore", () => {
-    expect(labelsAt('[[feature]]\nname = "X"\nreestimate_|')).toEqual(["reestimate_weeks"])
+    expect(labelsAt('[[step]]\nname = "X"\nreestimate_|')).toEqual(["reestimate_weeks"])
   })
 })

@@ -154,7 +154,7 @@ function onDialogClick(e: MouseEvent) {
           {{ facts.troubleBelow.count }} {{ facts.troubleBelow.level.replace("-", " ") }} below
         </li>
         <li v-else-if="row.childCount">
-          {{ row.childCount }} sub-feature{{ row.childCount === 1 ? "" : "s" }}, none in trouble
+          {{ row.childCount }} Step{{ row.childCount === 1 ? "" : "s" }}, none in trouble
         </li>
         <li v-if="row.outOfOrder">
           <span class="text-ink-warning" aria-hidden="true">⚠</span> Delivered before an earlier

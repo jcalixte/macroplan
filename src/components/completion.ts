@@ -21,7 +21,7 @@ export interface CompletionContext {
   items: Completion[]
 }
 
-type Block = "plan" | "feature" | "milestone" | "break"
+type Block = "plan" | "feature" | "step" | "milestone" | "break"
 
 const PLAN_KEYS: Completion[] = [
   { label: "title", insert: "title = ", detail: "plan title" },
@@ -31,7 +31,11 @@ const PLAN_KEYS: Completion[] = [
 
 const FEATURE_KEYS: Completion[] = [
   { label: "name", insert: "name = ", detail: "required" },
-  { label: "start", insert: "start = ", detail: "date — a chain's first child, or one to unlink" },
+  {
+    label: "start",
+    insert: "start = ",
+    detail: "date — a chain's first Feature, or one to unlink",
+  },
   { label: "original", insert: "original = ", detail: "Original Estimate — date, top-level" },
   { label: "reestimates", insert: "reestimates = ", detail: "list of dates" },
   { label: "delivered", insert: "delivered = ", detail: "date" },
@@ -40,13 +44,20 @@ const FEATURE_KEYS: Completion[] = [
   { label: "problem", insert: "problem = ", detail: "why it's in trouble — at-risk / off-track" },
   { label: "countermeasure", insert: "countermeasure = ", detail: "what brings it back — at-risk" },
   { label: "area", insert: "area = ", detail: "Area — string, groups Features" },
-  { label: "parent", insert: "parent = ", detail: "parent Feature — makes this a child" },
-  { label: "weeks", insert: "weeks = ", detail: "child's Duration — whole weeks" },
-  {
-    label: "reestimate_weeks",
-    insert: "reestimate_weeks = ",
-    detail: "child's re-estimated Durations",
-  },
+]
+
+const STEP_KEYS: Completion[] = [
+  { label: "feature", insert: "feature = ", detail: "the Feature this Step belongs to" },
+  { label: "parent", insert: "parent = ", detail: "a Step of the same Feature — nests this Step" },
+  { label: "name", insert: "name = ", detail: "required" },
+  { label: "start", insert: "start = ", detail: "date — a chain's first Step, or one to unlink" },
+  { label: "weeks", insert: "weeks = ", detail: "Duration — whole weeks" },
+  { label: "reestimate_weeks", insert: "reestimate_weeks = ", detail: "re-estimated Durations" },
+  { label: "delivered", insert: "delivered = ", detail: "date" },
+  { label: "status", insert: "status = ", detail: "on-track | at-risk | off-track" },
+  { label: "problem", insert: "problem = ", detail: "why it's in trouble — at-risk / off-track" },
+  { label: "countermeasure", insert: "countermeasure = ", detail: "what brings it back — at-risk" },
+  { label: "learning", insert: "learning = ", detail: "string" },
 ]
 
 const MILESTONE_KEYS: Completion[] = [
@@ -63,6 +74,7 @@ const BREAK_KEYS: Completion[] = [
 
 const HEADERS: Completion[] = [
   { label: "[[feature]]", insert: "[[feature]]", detail: "new feature", filter: "feature" },
+  { label: "[[step]]", insert: "[[step]]", detail: "new step", filter: "step" },
   { label: "[[milestone]]", insert: "[[milestone]]", detail: "new milestone", filter: "milestone" },
   {
     label: "[[break]]",
@@ -132,13 +144,25 @@ export function getCompletions(
     }
   }
 
-  // ── value: parent = "<here>" — any other Feature can be a parent ─────────
-  if (block === "feature") {
+  // ── value: feature = "<here>" — the Feature a Step belongs to ─────────────
+  if (block === "step") {
+    const feature = /^(\s*feature\s*=\s*)"?([^"]*)$/.exec(linePrefix)
+    if (feature) {
+      const items = filter(
+        featureNames(source).map((n) => ({ label: n, insert: `"${n}"` })),
+        feature[2],
+      )
+      return result(lineStart + feature[1].length, caret, items)
+    }
+
+    // ── value: parent = "<here>" — a Step of the same Feature, not itself ──
     const parent = /^(\s*parent\s*=\s*)"?([^"]*)$/.exec(linePrefix)
     if (parent) {
-      const own = blockName(source, lineStart, block)
+      const region = blockRegion(source, lineStart, block)
+      const own = /^[ \t]*name\s*=\s*"([^"]*)"/m.exec(region)?.[1]
+      const feat = /^[ \t]*feature\s*=\s*"([^"]*)"/m.exec(region)?.[1]
       const items = filter(
-        featureNames(source)
+        stepNames(source, feat)
           .filter((n) => n !== own)
           .map((n) => ({ label: n, insert: `"${n}"` })),
         parent[2],
@@ -157,6 +181,7 @@ export function getCompletions(
     const keys = {
       plan: PLAN_KEYS,
       feature: FEATURE_KEYS,
+      step: STEP_KEYS,
       milestone: MILESTONE_KEYS,
       break: BREAK_KEYS,
     }[block]
@@ -221,7 +246,7 @@ function filter(items: Completion[], word: string): Completion[] {
   return items.filter((i) => (i.filter ?? i.label).toLowerCase().startsWith(w))
 }
 
-const HEADER_RE = /^[ \t]*\[\[(feature|milestone|break)\]\]/gm
+const HEADER_RE = /^[ \t]*\[\[(feature|step|milestone|break)\]\]/gm
 
 /** The block owning the line at `lineStart` — 'plan' before the first header. */
 function currentBlock(source: string, lineStart: number): Block {
@@ -232,11 +257,6 @@ function currentBlock(source: string, lineStart: number): Block {
     block = m[1] as Block
   }
   return block
-}
-
-/** The `name` of the block owning the line at `lineStart`, if written yet. */
-function blockName(source: string, lineStart: number, block: Block): string | undefined {
-  return /^[ \t]*name\s*=\s*"([^"]*)"/m.exec(blockRegion(source, lineStart, block))?.[1]
 }
 
 /** Keys already written in the current block, so we don't offer duplicates. */
@@ -286,8 +306,22 @@ function areaNames(source: string): string[] {
   return [...seen.values()]
 }
 
+/** Names of `[[step]]` blocks whose `feature` is `feature` — the valid `parent`s. */
+function stepNames(source: string, feature: string | undefined): string[] {
+  if (feature === undefined) return []
+  const names: string[] = []
+  const blocks = source.split(/^[ \t]*(?=\[\[(?:feature|step|milestone|break)\]\])/m)
+  for (const b of blocks) {
+    if (!/^\[\[step\]\]/.test(b)) continue
+    const f = /^[ \t]*feature\s*=\s*"([^"]*)"/m.exec(b)?.[1]
+    const n = /^[ \t]*name\s*=\s*"([^"]*)"/m.exec(b)?.[1]
+    if (f === feature && n) names.push(n)
+  }
+  return names
+}
+
 function featureNames(source: string): string[] {
-  const re = /^[ \t]*\[\[(feature|milestone|break)\]\]|^[ \t]*name\s*=\s*"([^"]*)"/gm
+  const re = /^[ \t]*\[\[(feature|step|milestone|break)\]\]|^[ \t]*name\s*=\s*"([^"]*)"/gm
   const names = new Set<string>()
   let block: Block = "plan"
   let m: RegExpExecArray | null
