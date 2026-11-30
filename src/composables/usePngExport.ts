@@ -24,8 +24,8 @@ export function exportFilename(title: string): string {
 
 /**
  * Client-side PNG export of a rendered Macroplan (C6 / F7). Captures the full
- * grid — not just the scrolled viewport — by expanding the target to its
- * content width for the duration of the render, then copies to the clipboard
+ * grid — not just the scrolled viewport — by rendering an offscreen clone
+ * expanded to its content width, then copies to the clipboard
  * or downloads. html-to-image is dynamically imported so it stays out of the
  * initial bundle (like Shiki in the editor).
  */
@@ -59,16 +59,25 @@ export function usePngExport() {
     const { toBlob } = await import("html-to-image")
     // `exporting` expands the wrapper to max-content and un-clips the grid so the
     // whole timeline is captured even when it scrolls horizontally on screen.
-    el.classList.add("exporting")
-    // reading layout flushes the class's style changes before we measure
-    const width = el.scrollWidth
-    const height = el.scrollHeight
+    // It goes on an offscreen clone: on the live element the plan visibly jumps
+    // for the length of the render.
+    const clone = el.cloneNode(true) as HTMLElement
+    clone.classList.add("exporting")
+    const host = document.createElement("div")
+    host.setAttribute("aria-hidden", "true")
+    host.inert = true
+    host.style.cssText = "position:fixed;top:0;left:-100000px;width:max-content;pointer-events:none"
+    host.append(clone)
+    document.body.append(host)
     try {
-      const blob = await toBlob(el, { width, height, pixelRatio: 2, cacheBust: true })
+      // reading layout flushes the class's style changes before we measure
+      const width = clone.scrollWidth
+      const height = clone.scrollHeight
+      const blob = await toBlob(clone, { width, height, pixelRatio: 2, cacheBust: true })
       if (!blob) throw new Error("renderer returned no image")
       return blob
     } finally {
-      el.classList.remove("exporting")
+      host.remove()
     }
   }
 

@@ -63,3 +63,35 @@ describe("sharePng", () => {
     expect(toast.value?.kind).toBe("err")
   })
 })
+
+describe("render target", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.doUnmock("html-to-image")
+  })
+
+  it("captures an offscreen clone so the on-screen plan never shifts", async () => {
+    const live = document.createElement("div")
+    live.className = "export-root"
+    live.textContent = "plan"
+    document.body.append(live)
+    let captured: HTMLElement | undefined
+    let liveClassDuringRender = ""
+    vi.doMock("html-to-image", () => ({
+      toBlob: async (node: HTMLElement) => {
+        captured = node
+        liveClassDuringRender = live.className
+        return new Blob(["png"], { type: "image/png" })
+      },
+    }))
+    vi.stubGlobal("navigator", { ...navigator, canShare: () => true, share: vi.fn(async () => {}) })
+    const { sharePng } = usePngExport()
+    await sharePng(live, "a.png", "A")
+    expect(captured).not.toBe(live)
+    expect(captured?.classList.contains("exporting")).toBe(true)
+    expect(captured?.textContent).toBe("plan")
+    expect(liveClassDuringRender).toBe("export-root")
+    expect(captured?.isConnected).toBe(false)
+    live.remove()
+  })
+})
