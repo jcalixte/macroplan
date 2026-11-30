@@ -462,7 +462,7 @@ describe("MacroplanGrid in French", () => {
       const chips = w.findAll(".learncell .chip").map((c) => c.text())
       expect(chips).toEqual(["appris", "appris", "hors trajectoire", "à risque", "en bonne voie"])
       expect(w.text()).toContain("15 juin")
-      expect(w.find(".wkhead").classes()).toContain("stack")
+      expect(w.find(".wkhead").classes()).toContain("two-line")
       expect(w.find(".badge-now").text()).toBe("auj.")
       expect(w.find(".legend").text()).toContain("estimation initiale")
     } finally {

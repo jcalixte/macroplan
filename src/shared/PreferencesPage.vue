@@ -99,7 +99,7 @@ function onKeydown(e: KeyboardEvent) {
       <h1 id="prefs-title" ref="heading" tabindex="-1" class="title">{{ t.prefs.title }}</h1>
 
       <section v-if="me" class="row" aria-labelledby="prefs-account">
-        <h2 id="prefs-account" class="label">{{ t.prefs.account }}</h2>
+        <h2 id="prefs-account" class="section-label">{{ t.prefs.account }}</h2>
         <div class="account">
           <span class="face" :style="{ backgroundColor: color, color: textOn(color) }">
             <PersonFace :picture="picture" class="face-img">
@@ -119,7 +119,7 @@ function onKeydown(e: KeyboardEvent) {
 
       <section class="row" aria-labelledby="prefs-language">
         <div>
-          <h2 id="prefs-language" class="label">{{ t.prefs.language }}</h2>
+          <h2 id="prefs-language" class="section-label">{{ t.prefs.language }}</h2>
           <p class="hint">{{ t.prefs.languageHint }}</p>
         </div>
         <div>
@@ -145,7 +145,7 @@ function onKeydown(e: KeyboardEvent) {
               <span class="sample" :lang="o.lang" aria-hidden="true">{{ o.sample }}</span>
             </label>
           </div>
-          <p class="status" role="status">
+          <p class="save-status" role="status">
             <span v-if="saving === 'saving'" class="muted">{{ t.prefs.saving }}</span>
             <span v-else-if="saving === 'saved'" class="ok">{{ t.prefs.saved }}</span>
             <span v-else-if="saving === 'error'" class="err">{{ t.prefs.saveFailed }}</span>
@@ -155,7 +155,7 @@ function onKeydown(e: KeyboardEvent) {
 
       <section class="row" aria-labelledby="prefs-theme">
         <div>
-          <h2 id="prefs-theme" class="label">{{ t.prefs.theme }}</h2>
+          <h2 id="prefs-theme" class="section-label">{{ t.prefs.theme }}</h2>
           <p class="hint">{{ t.prefs.themeHint }}</p>
         </div>
         <div class="join" role="radiogroup" aria-labelledby="prefs-theme">
@@ -210,7 +210,7 @@ function onKeydown(e: KeyboardEvent) {
     gap: 2rem;
   }
 }
-.label {
+.section-label {
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.05em;
@@ -302,7 +302,7 @@ function onKeydown(e: KeyboardEvent) {
     display: none;
   }
 }
-.status {
+.save-status {
   min-height: 1.5rem;
   margin-top: 0.5rem;
   font-size: 0.75rem;

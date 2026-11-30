@@ -312,7 +312,7 @@ const bandStyle = computed(() => ({
         v-for="(c, ci) in cols"
         :key="'h-' + c.w"
         class="hcell wkhead"
-        :class="[colClass(ci), { 'now-head': c.isNow, stack: stackLabels }]"
+        :class="[colClass(ci), { 'now-head': c.isNow, 'two-line': stackLabels }]"
         :title="c.off ? t.grid.weekBreak(c.off) : undefined"
       >
         <span class="wklabel">{{ c.label }}</span>
@@ -611,7 +611,7 @@ const bandStyle = computed(() => ({
   text-align: center;
 }
 /* Day over month, when a language's labels outgrow a Week ("15 juil."). */
-.stack .wklabel {
+.two-line .wklabel {
   width: min-content;
   white-space: normal;
   text-align: center;
