@@ -9,8 +9,8 @@ import { weekLabel, type WeekId } from "../model/week"
 // `compact` narrows the name and Week columns for a phone, where a 16rem name
 // column would leave room for four Weeks.
 const props = withDefaults(
-  defineProps<{ plan: Plan; expanded?: ReadonlySet<string>; compact?: boolean }>(),
-  { expanded: () => new Set<string>(), compact: false },
+  defineProps<{ plan: Plan; expanded?: ReadonlySet<string>; compact?: boolean; zoom?: number }>(),
+  { expanded: () => new Set<string>(), compact: false, zoom: 1 },
 )
 const emit = defineEmits<{
   toggle: [name: string]
@@ -59,7 +59,12 @@ const weeks = computed(() => props.plan.weeks)
 // plan spends no room on it. The column always exists, so column math is
 // unconditional — only its width changes.
 const hasAreas = computed(() => props.plan.bands.some((b) => b.area != null))
-const rootStyle = computed(() => ({ "--area-w": hasAreas.value ? "2rem" : "0rem" }))
+// CSS zoom scales the whole grid at once, so BAND_CHAR's px flag packing and
+// the scroll-to-now math (in the root's own unzoomed px) stay right.
+const rootStyle = computed(() => ({
+  "--area-w": hasAreas.value ? "2rem" : "0rem",
+  ...(props.zoom !== 1 && { zoom: String(props.zoom) }),
+}))
 const leadW = computed(() => (hasAreas.value ? AREA_W : 0) + NAME_W.value)
 
 const gridStyle = computed(() => ({

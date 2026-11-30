@@ -401,3 +401,14 @@ describe("MacroplanGrid — reading on a phone", () => {
     w.unmount()
   })
 })
+
+describe("MacroplanGrid zoom", () => {
+  it("scales the grid by its zoom", () => {
+    const w = mount(MacroplanGrid, { props: { plan, zoom: 1.3 } })
+    expect(w.find(".macroplan").attributes("style")).toContain("zoom: 1.3")
+  })
+
+  it("sets no zoom at 100%", () => {
+    expect(mountGrid().find(".macroplan").attributes("style")).not.toContain("zoom")
+  })
+})
