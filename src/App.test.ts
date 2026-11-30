@@ -462,34 +462,19 @@ describe("grid zoom", () => {
 describe("App — the shared Library", () => {
   type Status = "connecting" | "live" | "offline" | "signed-out" | "gone"
 
-  function stubLibrary(
-    opts: {
-      status?: Status
-      mine?: boolean
-      expiresAt?: string
-      signedIn?: boolean
-      people?: Person[]
-      clash?: Person
-      pending?: boolean
-    } = {},
-  ) {
+  function stubLibrary(opts: { status?: Status; mine?: boolean; people?: Person[] } = {}) {
     const source = ref(SAMPLE_PLAN)
     const derived = useDerivedPlan(source)
     const status = ref<Status>(opts.status ?? "live")
-    const pending = ref(opts.pending ?? false)
     const plans = [{ id: "a", name: "Alpha" }]
     const shared: SharedState = {
       status,
-      pending: computed(() => pending.value),
-      me: ref(
-        opts.signedIn === false
-          ? null
-          : {
-              email: "ada@sezane.com",
-              name: "Ada",
-              expiresAt: opts.expiresAt ?? new Date(Date.now() + 7 * 86_400_000).toISOString(),
-            },
-      ),
+      pending: computed(() => false),
+      me: ref({
+        email: "ada@sezane.com",
+        name: "Ada",
+        expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      }),
       notice: ref<string | null>(null),
       clientId: "cid",
       domains: ["sezane.com"],
@@ -504,7 +489,7 @@ describe("App — the shared Library", () => {
       presence: {
         people: computed(() => opts.people ?? []),
         byRow: computed(() => new Map()),
-        clash: computed(() => opts.clash ?? null),
+        clash: computed(() => null),
       },
     }
     const library: Library = {
@@ -533,7 +518,7 @@ describe("App — the shared Library", () => {
     return mount(App, { global: { stubs, provide: { [LIBRARY_KEY as symbol]: library } } })
   }
 
-  it("shows header avatars and warns when another Colleague is in my block", async () => {
+  it("shows header avatars", () => {
     const bob: Person = {
       clientId: 2,
       name: "Bob Ray",
@@ -541,50 +526,25 @@ describe("App — the shared Library", () => {
       color: "#1d4ed8",
       block: "Payments",
     }
-    const w = mountShared(stubLibrary({ people: [bob], clash: bob }))
+    const w = mountShared(stubLibrary({ people: [bob] }))
     expect(w.find(".avatar").attributes("title")).toBe("Bob Ray")
-    expect(w.text()).toContain("Bob Ray is also editing Payments")
     const calm = mountShared(stubLibrary())
     expect(calm.find(".avatar").exists()).toBe(false)
-    expect(calm.text()).not.toContain("is also editing")
   })
 
-  const google = {
-    accounts: { id: { initialize: vi.fn(), renderButton: vi.fn(), disableAutoSelect: vi.fn() } },
-  }
-  beforeEach(() => {
-    ;(window as unknown as { google: unknown }).google = google
-  })
-  afterEach(() => {
-    delete (window as unknown as { google?: unknown }).google
-  })
-
-  it("shows the sign-in panel when signed out", async () => {
-    const w = mountShared(stubLibrary({ status: "signed-out", signedIn: false }))
-    // The panel is an async component: wait for its chunk, then for Google.
-    await vi.waitFor(() => expect(w.find(".sign-in-panel").exists()).toBe(true))
-    await vi.waitFor(() => expect(google.accounts.id.renderButton).toHaveBeenCalled())
-    expect(google.accounts.id.initialize).toHaveBeenLastCalledWith(
-      expect.objectContaining({ client_id: "cid", hd: "sezane.com" }),
-    )
-  })
-
-  it("shows Offline — read-only and makes the editor readonly", async () => {
+  it("makes the editor readonly while offline", async () => {
     const library = stubLibrary({ status: "live" })
     const w = mountShared(library)
     const editorProps = () => w.findComponent({ name: "PlanEditor" }).props()
-    expect(w.text()).not.toContain("Offline — read-only")
     expect(editorProps().readonly).toBe(false)
     expect(editorProps().history).toBe("custom")
     library.shared!.status.value = "offline"
     await nextTick()
-    expect(w.text()).toContain("Offline — read-only")
     expect(editorProps().readonly).toBe(true)
   })
 
-  it("shows no Offline banner before the plan was ever live, but stays readonly", () => {
+  it("keeps the editor readonly before the plan was ever live", () => {
     const w = mountShared(stubLibrary({ status: "connecting" }))
-    expect(w.text()).not.toContain("Offline — read-only")
     expect(w.findComponent({ name: "PlanEditor" }).props().readonly).toBe(true)
   })
 
@@ -612,23 +572,20 @@ describe("App — the shared Library", () => {
     expect(w.find(".undo").exists()).toBe(false)
   })
 
-  it("shows the notice as a toast", async () => {
+  it("loads the shared chrome and shows its notice as a toast", async () => {
     const library = stubLibrary()
     const w = mountShared(library)
     library.shared!.notice.value = "That Macroplan was archived or never existed."
-    await nextTick()
-    expect(w.find(".alert-error").text()).toBe("That Macroplan was archived or never existed.")
+    // The chrome is an async component: the notice waits for its chunk.
+    await vi.waitFor(() =>
+      expect(w.find(".alert-error").text()).toBe("That Macroplan was archived or never existed."),
+    )
   })
 
-  it("warns an hour before the session ends", async () => {
-    const soon = mountShared(
-      stubLibrary({ expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() }),
-    )
-    expect(soon.text()).toContain("Your session ends soon — sign in again")
-    const later = mountShared(
-      stubLibrary({ expiresAt: new Date(Date.now() + 2 * 3_600_000).toISOString() }),
-    )
-    expect(later.text()).not.toContain("Your session ends soon — sign in again")
+  it("loads no shared chrome in a private Library", async () => {
+    const w = mountApp()
+    await flushPromises()
+    expect(w.findComponent({ name: "SharedChrome" }).exists()).toBe(false)
   })
 
   it("routes undo and redo to the shared history", async () => {
@@ -638,16 +595,6 @@ describe("App — the shared Library", () => {
     w.findComponent({ name: "PlanEditor" }).vm.$emit("redo")
     expect(library.shared!.undo).toHaveBeenCalled()
     expect(library.shared!.redo).toHaveBeenCalled()
-  })
-
-  it("warns to keep the tab open while offline with unsynced edits", async () => {
-    const library = stubLibrary({ status: "live", pending: true })
-    const w = mountShared(library)
-    expect(w.text()).not.toContain("Unsynced edits")
-    library.shared!.status.value = "offline"
-    await nextTick()
-    expect(w.text()).toContain("Unsynced edits — keep this tab open until you're back online")
-    expect(w.text()).not.toContain("Offline — read-only")
   })
 
   it("passes the shared Archive label to the switcher", () => {

@@ -36,8 +36,8 @@ import { useZoom } from "./composables/useZoom"
 import { useSplitPane } from "./composables/useSplitPane"
 import { matches, isTypingTarget, chordKeys, ariaChord, type Chord } from "./composables/shortcuts"
 
-// Only a shared Library signs in, so Google's button stays out of the private bundle.
-const SignInPanel = defineAsyncComponent(() => import("./shared/SignInPanel.vue"))
+// Only a shared Library has banners and signs in, so they stay out of the private bundle.
+const SharedChrome = defineAsyncComponent(() => import("./shared/SharedChrome.vue"))
 
 const {
   source,
@@ -79,54 +79,8 @@ const synced = computed(() => !!shared && !inLesson.value)
 // Presence only exists for a synced plan; a private Library or lesson passes none.
 const presencePeople = computed(() => (synced.value ? shared?.presence.people.value : undefined))
 const presenceByRow = computed(() => (synced.value ? shared?.presence.byRow.value : undefined))
-// Read-only until the open plan is live. The Offline banner waits until it has
-// been live once: a plan still connecting for the first time shows nothing.
-const wasLive = ref(false)
-if (shared) {
-  watch(
-    [activeId, shared.status],
-    ([id, status], [prevId]) => {
-      if (id !== prevId) wasLive.value = status === "live"
-      else if (status === "live") wasLive.value = true
-    },
-    { immediate: true },
-  )
-  watch(
-    shared.notice,
-    (text) => {
-      if (!text) return
-      flash("err", text)
-      shared.notice.value = null
-    },
-    { immediate: true },
-  )
-}
+// Read-only until the open plan is live.
 const readonly = computed(() => synced.value && shared?.status.value !== "live")
-const offline = computed(
-  () =>
-    synced.value &&
-    wasLive.value &&
-    (shared?.status.value === "offline" || shared?.status.value === "connecting"),
-)
-
-// The session never slides: from an hour before it ends, offer a fresh sign-in.
-const SESSION_WARNING_MS = 3_600_000
-const now = ref(Date.now())
-let clock: ReturnType<typeof setInterval> | undefined
-const sessionEndsSoon = computed(() => {
-  const ends = shared?.me.value?.expiresAt
-  return !!ends && Date.parse(ends) - now.value <= SESSION_WARNING_MS
-})
-
-const signInError = ref<string | null>(null)
-async function signIn(credential: string) {
-  try {
-    await shared?.signIn(credential)
-    signInError.value = null
-  } catch (e) {
-    signInError.value = e instanceof Error ? e.message : String(e)
-  }
-}
 
 // Which panes are visible: the Source editor, the rendered Macroplan, or both.
 // Kept in the URL (?view=…) so a layout is shareable/bookmarkable, not persisted.
@@ -546,11 +500,9 @@ onMounted(() => {
   window.addEventListener("keydown", onKeydown)
   if (!shared) return
   shared.attachEditor(() => editor.value?.textarea)
-  clock = setInterval(() => (now.value = Date.now()), 60_000)
 })
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown)
-  clearInterval(clock)
 })
 
 const paletteKeys = chordKeys(PALETTE)
@@ -676,35 +628,13 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
       </button>
     </header>
 
-    <div v-if="offline" class="banner alert alert-warning alert-soft" role="status">
-      {{
-        shared?.pending.value
-          ? "Unsynced edits — keep this tab open until you're back online"
-          : "Offline — read-only"
-      }}
-    </div>
-    <div
-      v-if="shared && sessionEndsSoon && shared.status.value !== 'signed-out'"
-      class="banner alert alert-info alert-soft"
-      role="status"
-    >
-      <span class="flex-1">Your session ends soon — sign in again</span>
-      <SignInPanel
-        inline
-        :client-id="shared.clientId"
-        :domain="shared.domains[0]"
-        :error="signInError"
-        @credential="signIn"
-      />
-    </div>
-
-    <div
-      v-if="synced && shared?.presence.clash.value"
-      class="banner alert alert-warning alert-soft"
-      role="status"
-    >
-      {{ shared.presence.clash.value.name }} is also editing {{ shared.presence.clash.value.block }}
-    </div>
+    <SharedChrome
+      v-if="shared"
+      :shared="shared"
+      :synced="synced"
+      :active-id="activeId"
+      @toast="flash"
+    />
 
     <main ref="mainEl" class="flex min-h-0 flex-1 flex-col md:flex-row">
       <section
@@ -866,14 +796,6 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
       </div>
     </div>
 
-    <SignInPanel
-      v-if="shared && shared.status.value === 'signed-out'"
-      :client-id="shared.clientId"
-      :domain="shared.domains[0]"
-      :error="signInError"
-      @credential="signIn"
-    />
-
     <FeatureSheet :facts="inspected" @close="inspecting = null" />
 
     <CommandPalette :open="paletteOpen" :commands="commands" @close="paletteOpen = false" />
@@ -980,12 +902,6 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
 }
 .splitter.dragging {
   transition: none;
-}
-/* A full-width strip under the header, for the connection and the session. */
-.banner {
-  border-radius: 0;
-  padding-block: 0.375rem;
-  font-size: 0.875rem;
 }
 /* Both panes open on the same 2.5rem bar, so their content starts on one line. */
 .pane-bar {
