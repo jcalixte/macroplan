@@ -5,8 +5,8 @@ import { GLYPH, MARKER_CLASS, TONE_TEXT, TONE_CHIP, chipClass } from "./glyphs"
 import { rowTone as tone, trouble, stateWord, slipCause, type Tone } from "../model/status"
 import { troubleBelow, visibleRows } from "../model/plan"
 import { weekLabel, type WeekId } from "../model/week"
-import { firstName, textOn } from "../shared/presence"
-import type { Person } from "../shared/presence"
+import { firstName, textOn } from "../library/presenceView"
+import type { Person } from "../library/presenceView"
 
 // `compact` narrows the name and Week columns for a phone, where a 16rem name
 // column would leave room for four Weeks.

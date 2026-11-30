@@ -2,17 +2,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest"
 import { Awareness } from "y-protocols/awareness"
 import * as Y from "yjs"
-import {
-  PALETTE,
-  blockAt,
-  colorFor,
-  contrast,
-  firstName,
-  initials,
-  textOn,
-  throttle,
-  usePresence,
-} from "./presence"
+import { PALETTE, colorFor, contrast, firstName, initials, textOn } from "../library/presenceView"
+import { blockAt, throttle, usePresence } from "./presence"
 
 const PLAN = [
   'title = "Plan"', // 0

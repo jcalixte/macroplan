@@ -3,8 +3,8 @@ import { computed } from "vue"
 import type { Plan } from "../model/types"
 import { tallyPlan } from "../model/plan"
 import { weekLabel } from "../model/week"
-import { initials, textOn } from "../shared/presence"
-import type { Person } from "../shared/presence"
+import { initials, textOn } from "../library/presenceView"
+import type { Person } from "../library/presenceView"
 
 const props = defineProps<{ plan: Plan; people?: Person[] }>()
 

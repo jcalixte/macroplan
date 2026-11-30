@@ -20,7 +20,7 @@ import { downloadSource } from "./composables/useSourceExport"
 import { SAMPLE_PLAN } from "./data/sample"
 import { useDerivedPlan } from "./library/derive"
 import { LIBRARY_KEY, type Library, type SharedState } from "./library/types"
-import type { Person } from "./shared/presence"
+import type { Person } from "./library/presenceView"
 
 // The editor lazy-loads Shiki and the grid is heavy; neither is under test here.
 const stubs = { PlanEditor: true, MacroplanGrid: true }
