@@ -799,17 +799,23 @@ const bandStyle = computed(() => ({
 }
 /* The name opens the Feature's details: the one place a cut-off name, its
    Status and its Problem can all be read without hover or a long scroll. */
+/* Apart from the name, as a person rather than part of it; a few chips on one
+   row sit closer to each other than to the name. */
 .presence-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
   flex-shrink: 0;
+  margin-left: 0.5rem;
   padding: 0 0.375rem;
   border-radius: 9999px;
   font-size: 0.6875rem;
   font-weight: 700;
   line-height: 1.4;
   white-space: nowrap;
+}
+.presence-chip + .presence-chip {
+  margin-left: 0.25rem;
 }
 /* The photo hugs the chip's rounded start, inside its colour. */
 .chip-face {
