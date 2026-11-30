@@ -154,3 +154,24 @@ export function compact(db: Database, id: string, doc: Y.Doc): void {
     throw error
   }
 }
+
+export function restoreFromSnapshot(db: Database, id: string, day: string): "ok" | "no-snapshot" {
+  const row = db
+    .prepare("SELECT toml FROM snapshots WHERE plan_id = ? AND day = ?")
+    .get(id, day) as { toml: string } | undefined
+  if (!row) return "no-snapshot"
+  const doc = new Y.Doc()
+  doc.getText("source").insert(0, row.toml)
+  db.exec("BEGIN")
+  try {
+    db.prepare(
+      "UPDATE plans SET state = ?, toml = ?, title = ?, archived_at = NULL WHERE id = ?",
+    ).run(Y.encodeStateAsUpdate(doc), row.toml, planTitle(row.toml), id)
+    db.prepare("DELETE FROM updates WHERE plan_id = ?").run(id)
+    db.exec("COMMIT")
+  } catch (error) {
+    db.exec("ROLLBACK")
+    throw error
+  }
+  return "ok"
+}

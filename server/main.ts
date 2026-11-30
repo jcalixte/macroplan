@@ -6,6 +6,7 @@ import type { ServerType } from "@hono/node-server"
 import { createApp } from "./app.ts"
 import type { Config } from "./app.ts"
 import { openDatabase } from "./db.ts"
+import { runMaintenance } from "./maintenance.ts"
 import { attachSync } from "./sync.ts"
 
 export function parseDomains(raw: string | undefined): string[] {
@@ -31,7 +32,11 @@ export function startServer(env: Record<string, string | undefined>): ServerType
   config.onArchive = (id) => sync?.closePlan(id)
   const app = createApp(db, config)
   const server = serve({ fetch: app.fetch, port: Number(env.PORT || 8000), hostname: "::" })
-  if (db) sync = attachSync(server as Server, db)
+  if (db) {
+    sync = attachSync(server as Server, db)
+    runMaintenance(db)
+    setInterval(() => runMaintenance(db), 60 * 60 * 1000).unref()
+  }
   return server
 }
 
