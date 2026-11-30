@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import type { SharedState } from "../library/types"
 import SignInPanel from "./SignInPanel.vue"
+import { t } from "../i18n"
 
 const props = defineProps<{
   shared: SharedState
@@ -68,22 +69,18 @@ async function signIn(credential: string) {
 
 <template>
   <div v-if="shared.status.value === 'outdated'" class="banner alert alert-warning" role="status">
-    <span class="flex-1">A new version of Macroplan is out — reload to keep editing.</span>
-    <button type="button" class="btn btn-sm" @click="reload">Reload</button>
+    <span class="flex-1">{{ t.shared.newVersion }}</span>
+    <button type="button" class="btn btn-sm" @click="reload">{{ t.shared.reload }}</button>
   </div>
   <div v-if="offline" class="banner alert alert-warning alert-soft" role="status">
-    {{
-      shared.pending.value
-        ? "Unsynced edits — keep this tab open until you're back online"
-        : "Offline — read-only"
-    }}
+    {{ shared.pending.value ? t.shared.unsynced : t.shared.offlineReadOnly }}
   </div>
   <div
     v-if="sessionEndsSoon && shared.status.value !== 'signed-out'"
     class="banner alert alert-info alert-soft"
     role="status"
   >
-    <span class="flex-1">Your session ends soon — sign in again</span>
+    <span class="flex-1">{{ t.shared.sessionEndsSoon }}</span>
     <SignInPanel
       inline
       :client-id="shared.clientId"
@@ -98,7 +95,7 @@ async function signIn(credential: string) {
     class="banner alert alert-warning alert-soft"
     role="status"
   >
-    {{ shared.presence.clash.value.name }} is also editing {{ shared.presence.clash.value.block }}
+    {{ t.shared.clash(shared.presence.clash.value.name, shared.presence.clash.value.block ?? "") }}
   </div>
 
   <SignInPanel

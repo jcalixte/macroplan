@@ -15,19 +15,19 @@ describe("featureFacts — everything a reader needs about one Feature", () => {
 
   it("lists the timeline in week order, start first", () => {
     expect(facts("Payments").timeline).toEqual([
-      { kind: "start", label: "Start", week: "2026-06-01" },
-      { kind: "original", label: "Original estimate", week: "2026-06-15" },
-      { kind: "reestimate", label: "Re-estimate 1", week: "2026-06-29" },
-      { kind: "reestimate", label: "Re-estimate 2", week: "2026-07-13" },
-      { kind: "delivered-late", label: "Delivered late", week: "2026-07-20" },
+      { kind: "start", week: "2026-06-01" },
+      { kind: "original", week: "2026-06-15" },
+      { kind: "reestimate", week: "2026-06-29", n: 1 },
+      { kind: "reestimate", week: "2026-07-13", n: 2 },
+      { kind: "delivered-late", week: "2026-07-20" },
     ])
   })
 
   it("names the Original Estimate while the Feature is in flight", () => {
-    expect(facts("Search").timeline.map((t) => t.label)).toEqual([
-      "Start",
-      "Original estimate",
-      "Re-estimate 1",
+    expect(facts("Search").timeline.map((t) => [t.kind, t.n])).toEqual([
+      ["start", undefined],
+      ["original", undefined],
+      ["reestimate", 1],
     ])
   })
 

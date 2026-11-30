@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue"
 import type { PlanEntry } from "../library/types"
+import { t } from "../i18n"
 
 const props = withDefaults(
   defineProps<{
@@ -35,7 +36,7 @@ const sections = computed(() => {
 })
 
 const activeName = computed(
-  () => props.plans.find((p) => p.id === props.activeId)?.name ?? "Untitled",
+  () => props.plans.find((p) => p.id === props.activeId)?.name ?? t.value.switcher.untitled,
 )
 
 // The dropdown stays open while focus is inside it. Archiving removes the
@@ -71,7 +72,7 @@ function remove(id: string, event: Event) {
     >
       <template v-for="section in sections" :key="section.group">
         <li v-if="section.group && section.rows.length" class="menu-title group-title">
-          {{ section.group }}
+          {{ section.group === "Tutorial" ? t.switcher.tutorial : section.group }}
         </li>
         <li v-for="p in section.rows" :key="p.id" class="plan-row">
           <a
@@ -85,8 +86,8 @@ function remove(id: string, event: Event) {
           <button
             v-if="canArchive(p.id)"
             class="btn btn-ghost btn-sm btn-square archive"
-            :title="`Archive “${p.name}”`"
-            :aria-label="`Archive “${p.name}”`"
+            :title="t.switcher.archive(p.name)"
+            :aria-label="t.switcher.archive(p.name)"
             @click="remove(p.id, $event)"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -100,22 +101,26 @@ function remove(id: string, event: Event) {
       <template v-if="archived">
         <div class="my-1 border-t border-base-200"></div>
         <li class="menu-title archive-title">
-          {{ shared ? "Archive · 30 days" : "Archive · keeps the last one" }}
+          {{ shared ? t.switcher.archiveShared : t.switcher.archivePrivate }}
         </li>
         <li class="plan-row">
           <span class="archived-name min-w-0 flex-1 truncate">{{ archived.name }}</span>
           <button
             class="btn btn-ghost btn-sm restore"
-            :title="`Restore “${archived.name}” to your plans`"
+            :title="t.switcher.restoreTitle(archived.name)"
             @click="emit('restore')"
           >
-            Restore
+            {{ t.switcher.restore }}
           </button>
         </li>
       </template>
       <div class="my-1 border-t border-base-200"></div>
-      <li><a @click="emit('new')">＋ New plan</a></li>
-      <li><a @click="emit('download', activeId)">⤓ Download .toml</a></li>
+      <li>
+        <a @click="emit('new')">{{ t.switcher.newPlan }}</a>
+      </li>
+      <li>
+        <a @click="emit('download', activeId)">{{ t.switcher.downloadToml }}</a>
+      </li>
     </ul>
   </div>
 </template>

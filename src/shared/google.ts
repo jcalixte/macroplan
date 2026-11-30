@@ -45,6 +45,7 @@ export async function renderSignInButton(
   clientId: string,
   hd: string,
   onCredential: (credential: string) => void,
+  locale?: string,
 ): Promise<void> {
   const id = await loadGoogle()
   id.initialize({ client_id: clientId, hd, callback: (r) => onCredential(r.credential) })
@@ -53,6 +54,7 @@ export async function renderSignInButton(
     theme: "outline",
     size: "large",
     text: "signin_with",
+    locale,
   })
 }
 

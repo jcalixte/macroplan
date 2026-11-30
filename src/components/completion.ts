@@ -3,6 +3,9 @@
 // The key / value lists below mirror the schema in `src/model/parse.ts`.
 // Keep them in sync when fields are added, removed, or renamed.
 
+import type { Widen } from "../i18n/widen"
+import enEditor from "../i18n/en/editor"
+
 export interface Completion {
   /** Text shown in the popup. */
   label: string
@@ -23,75 +26,79 @@ export interface CompletionContext {
 
 type Block = "plan" | "feature" | "step" | "milestone" | "break"
 
-const PLAN_KEYS: Completion[] = [
-  { label: "title", insert: "title = ", detail: "plan title" },
-  { label: "start", insert: "start = ", detail: "left edge — date, optional" },
-  { label: "end", insert: "end = ", detail: "right edge — date, optional" },
-]
+/** The popup's greyed hints, in the reader's language. English by default, so
+ *  this module stays free of Vue and of the current-language state. */
+export type CompletionDetails = Widen<typeof enEditor.completion>
 
-const FEATURE_KEYS: Completion[] = [
-  { label: "name", insert: "name = ", detail: "required" },
-  {
-    label: "start",
-    insert: "start = ",
-    detail: "date — required unless it has Steps",
-  },
-  { label: "original", insert: "original = ", detail: "Original Estimate — date" },
-  { label: "reestimates", insert: "reestimates = ", detail: "list of dates" },
-  { label: "delivered", insert: "delivered = ", detail: "date" },
-  { label: "status", insert: "status = ", detail: "on-track | at-risk | off-track" },
-  { label: "learning", insert: "learning = ", detail: "string" },
-  { label: "problem", insert: "problem = ", detail: "why it's in trouble — at-risk / off-track" },
-  { label: "countermeasure", insert: "countermeasure = ", detail: "what brings it back — at-risk" },
-  { label: "area", insert: "area = ", detail: "Area — string, groups Features" },
-]
+function keysOf(d: CompletionDetails): Record<Block, Completion[]> {
+  return {
+    plan: [
+      { label: "title", insert: "title = ", detail: d.planTitle },
+      { label: "start", insert: "start = ", detail: d.leftEdge },
+      { label: "end", insert: "end = ", detail: d.rightEdge },
+    ],
+    feature: [
+      { label: "name", insert: "name = ", detail: d.required },
+      { label: "start", insert: "start = ", detail: d.featureStart },
+      { label: "original", insert: "original = ", detail: d.original },
+      { label: "reestimates", insert: "reestimates = ", detail: d.dates },
+      { label: "delivered", insert: "delivered = ", detail: d.date },
+      { label: "status", insert: "status = ", detail: d.statuses },
+      { label: "learning", insert: "learning = ", detail: d.string },
+      { label: "problem", insert: "problem = ", detail: d.problem },
+      { label: "countermeasure", insert: "countermeasure = ", detail: d.countermeasure },
+      { label: "area", insert: "area = ", detail: d.area },
+    ],
+    step: [
+      { label: "feature", insert: "feature = ", detail: d.stepFeature },
+      { label: "parent", insert: "parent = ", detail: d.stepParent },
+      { label: "name", insert: "name = ", detail: d.required },
+      { label: "start", insert: "start = ", detail: d.stepStart },
+      { label: "weeks", insert: "weeks = ", detail: d.weeks },
+      { label: "reestimate_weeks", insert: "reestimate_weeks = ", detail: d.reestimateWeeks },
+      { label: "delivered", insert: "delivered = ", detail: d.date },
+      { label: "status", insert: "status = ", detail: d.statuses },
+      { label: "problem", insert: "problem = ", detail: d.problem },
+      { label: "countermeasure", insert: "countermeasure = ", detail: d.countermeasure },
+      { label: "learning", insert: "learning = ", detail: d.string },
+    ],
+    milestone: [
+      { label: "name", insert: "name = ", detail: d.required },
+      { label: "week", insert: "week = ", detail: d.milestoneWeek },
+      { label: "requires", insert: "requires = ", detail: d.requires },
+    ],
+    break: [
+      { label: "name", insert: "name = ", detail: d.breakName },
+      { label: "from", insert: "from = ", detail: d.breakFrom },
+      { label: "to", insert: "to = ", detail: d.breakTo },
+    ],
+  }
+}
 
-const STEP_KEYS: Completion[] = [
-  { label: "feature", insert: "feature = ", detail: "the Feature this Step belongs to" },
-  { label: "parent", insert: "parent = ", detail: "a Step of the same Feature — nests this Step" },
-  { label: "name", insert: "name = ", detail: "required" },
-  { label: "start", insert: "start = ", detail: "date — a chain's first Step, or one to unlink" },
-  { label: "weeks", insert: "weeks = ", detail: "Duration — whole weeks" },
-  { label: "reestimate_weeks", insert: "reestimate_weeks = ", detail: "re-estimated Durations" },
-  { label: "delivered", insert: "delivered = ", detail: "date" },
-  { label: "status", insert: "status = ", detail: "on-track | at-risk | off-track" },
-  { label: "problem", insert: "problem = ", detail: "why it's in trouble — at-risk / off-track" },
-  { label: "countermeasure", insert: "countermeasure = ", detail: "what brings it back — at-risk" },
-  { label: "learning", insert: "learning = ", detail: "string" },
-]
-
-const MILESTONE_KEYS: Completion[] = [
-  { label: "name", insert: "name = ", detail: "required" },
-  { label: "week", insert: "week = ", detail: "date, required" },
-  { label: "requires", insert: "requires = ", detail: "list of feature names" },
-]
-
-const BREAK_KEYS: Completion[] = [
-  { label: "name", insert: "name = ", detail: "required — e.g. Christmas break" },
-  { label: "from", insert: "from = ", detail: "first week off — date, required" },
-  { label: "to", insert: "to = ", detail: "last week off — date, optional" },
-]
-
-const HEADERS: Completion[] = [
-  { label: "[[feature]]", insert: "[[feature]]", detail: "new feature", filter: "feature" },
-  { label: "[[step]]", insert: "[[step]]", detail: "new step", filter: "step" },
-  { label: "[[milestone]]", insert: "[[milestone]]", detail: "new milestone", filter: "milestone" },
-  {
-    label: "[[break]]",
-    insert: "[[break]]",
-    detail: "weeks the team is off",
-    filter: "break",
-  },
-]
+function headersOf(d: CompletionDetails): Completion[] {
+  return [
+    { label: "[[feature]]", insert: "[[feature]]", detail: d.newFeature, filter: "feature" },
+    { label: "[[step]]", insert: "[[step]]", detail: d.newStep, filter: "step" },
+    {
+      label: "[[milestone]]",
+      insert: "[[milestone]]",
+      detail: d.newMilestone,
+      filter: "milestone",
+    },
+    { label: "[[break]]", insert: "[[break]]", detail: d.newBreak, filter: "break" },
+  ]
+}
 
 const STATUSES = ["on-track", "at-risk", "off-track"] // keep in sync with parse.ts
 
 /** What to suggest at `caret` in `source`, or null when nothing applies.
- *  `today` (yyyy-mm-dd) seeds the date suggestions; injectable for tests. */
+ *  `today` (yyyy-mm-dd) seeds the date suggestions; injectable for tests.
+ *  `details` words the greyed hints; English unless the caller passes another. */
 export function getCompletions(
   source: string,
   caret: number,
   today: string = todayYmd(),
+  details: CompletionDetails = enEditor.completion,
 ): CompletionContext | null {
   const lineStart = source.lastIndexOf("\n", caret - 1) + 1
   const linePrefix = source.slice(lineStart, caret)
@@ -110,13 +117,13 @@ export function getCompletions(
   // Only on an empty value, so it never fights a date already being typed
   // (the chained refresh after picking the key surfaces these immediately).
   if (/^\s*(?:start|end|original|delivered|week|from|to)\s*=\s*$/.test(linePrefix)) {
-    return result(caret, caret, dateItems(today))
+    return result(caret, caret, dateItems(today, details))
   }
 
   // ── value: reestimates = [ … <here> ] — a date for a fresh array element ──
   const inReestimates = /reestimates\s*=\s*\[[^\]]*$/.test(linePrefix)
   if (inReestimates && /[[,]\s*$/.test(linePrefix)) {
-    return result(caret, caret, dateItems(today))
+    return result(caret, caret, dateItems(today, details))
   }
 
   const block = currentBlock(source, lineStart)
@@ -176,15 +183,13 @@ export function getCompletions(
   if (key) {
     const [, indent, brackets, word] = key
     if (brackets) {
-      return result(lineStart + indent.length, caret, filter(headerItems(source, lineStart), word))
+      return result(
+        lineStart + indent.length,
+        caret,
+        filter(headerItems(source, lineStart, details), word),
+      )
     }
-    const keys = {
-      plan: PLAN_KEYS,
-      feature: FEATURE_KEYS,
-      step: STEP_KEYS,
-      milestone: MILESTONE_KEYS,
-      break: BREAK_KEYS,
-    }[block]
+    const keys = keysOf(details)[block]
     const taken = presentKeys(source, lineStart, block)
     const remaining = keys.filter((k) => !taken.has(k.label))
     // Volunteer a new block header only once there's a blank line above: a new
@@ -193,7 +198,7 @@ export function getCompletions(
     // bare `[` still summons headers anywhere (handled above). With all keys set
     // and no gap, `remaining` is empty ⇒ result() returns null ⇒ no popup.
     const items = filter(
-      blankLineAbove(source, lineStart) ? [...remaining, ...HEADERS] : remaining,
+      blankLineAbove(source, lineStart) ? [...remaining, ...headersOf(details)] : remaining,
       word,
     )
     return result(caret - word.length, caret, items)
@@ -210,9 +215,10 @@ function result(from: number, to: number, items: Completion[]): CompletionContex
  *  by a blank line, the insert carries a leading newline so accepting `[[…]]`
  *  never glues the new block onto the previous one. (At the top of the document
  *  there's nothing to separate, so no gap is added.) */
-function headerItems(source: string, lineStart: number): Completion[] {
-  if (lineStart === 0 || blankLineAbove(source, lineStart)) return HEADERS
-  return HEADERS.map((h) => ({ ...h, insert: "\n" + h.insert }))
+function headerItems(source: string, lineStart: number, d: CompletionDetails): Completion[] {
+  const headers = headersOf(d)
+  if (lineStart === 0 || blankLineAbove(source, lineStart)) return headers
+  return headers.map((h) => ({ ...h, insert: "\n" + h.insert }))
 }
 
 /** Is the line directly above the caret's line blank (empty or whitespace only)?
@@ -233,10 +239,10 @@ function todayYmd(): string {
 
 /** Date suggestions: the full date (easy to tweak the day/month in place) and
  *  the current-year prefix (accept it, then type the month-day). */
-function dateItems(today: string): Completion[] {
+function dateItems(today: string, d: CompletionDetails): Completion[] {
   return [
-    { label: today, insert: today, detail: "today" },
-    { label: today.slice(0, 5), insert: today.slice(0, 5), detail: "this year" },
+    { label: today, insert: today, detail: d.today },
+    { label: today.slice(0, 5), insert: today.slice(0, 5), detail: d.thisYear },
   ]
 }
 

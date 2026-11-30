@@ -8,6 +8,8 @@ import { useDerivedPlan } from "../library/derive"
 import type { LibraryMode } from "../library/mode"
 import type { Library, PlanEntry, SharedState } from "../library/types"
 import { parseMacroplan } from "../model/parse"
+import { chooseLocale, t, type LocaleChoice } from "../i18n"
+import { isLocale } from "../i18n/locale"
 import { createTextBinding } from "./binding"
 import { colorFor, safePicture } from "../library/presenceView"
 import { blockAt, caretState, throttle, usePresence } from "./presence"
@@ -24,10 +26,7 @@ const LAST_KEY = "macroplan:shared:last"
 const expandedKey = (id: string) => `macroplan:shared:expanded:${id}`
 const TUTORIAL_PREFIX = "tutorial:"
 
-const GONE_NOTICE = "That Macroplan was archived or never existed."
-const CREATOR_ONLY = "Only its Creator can archive this Macroplan."
-const OFFLINE_NOTICE = "Can’t reach the shared Library. Retrying…"
-const SWITCH_UNSYNCED = "Your latest edits haven't reached the server yet. Switch anyway?"
+const msg = () => t.value.shared
 
 interface PlanSummary {
   id: string
@@ -42,6 +41,8 @@ interface Me {
   /** Google profile photo; absent from a server older than this field. */
   picture?: string | null
   expiresAt: string
+  /** The Colleague's language; absent from a server older than this field. */
+  locale?: string | null
 }
 
 /** A tutorial lesson: a plain in-memory plan, gone on reload. */
@@ -118,6 +119,29 @@ export async function createSharedLibrary(
   const activeId = ref("")
   const session = shallowRef<Session | null>(null)
   const expandedIds = ref<string[]>([])
+
+  // Signed in, the language follows the Colleague from device to device.
+  watch(me, (m) => {
+    if (m && m.locale !== undefined) chooseLocale(isLocale(m.locale) ? m.locale : null)
+  })
+
+  async function setLocale(choice: LocaleChoice): Promise<void> {
+    const before = me.value?.locale ?? null
+    chooseLocale(choice)
+    const res = await call("/api/preferences", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ locale: choice }),
+    }).catch((e: unknown) => {
+      if (e instanceof HttpError && e.status === 401) signedOut()
+      return null
+    })
+    if (!res?.ok) {
+      chooseLocale(isLocale(before) ? before : null)
+      throw new Error(t.value.prefs.saveFailed)
+    }
+    if (me.value) me.value = { ...me.value, locale: choice }
+  }
   let textarea: () => HTMLTextAreaElement | undefined = () => undefined
   const presence = usePresence(() => session.value?.awareness ?? null)
   let lessonCount = 0
@@ -209,7 +233,7 @@ export async function createSharedLibrary(
     s.stop = watch(connection.status, (st) => onStatus(s, st), { immediate: true, flush: "sync" })
     expandedIds.value = readExpanded(id)
     derived.resetLastGood()
-    hist.replaceState(hist.state, "", `/${encodeURIComponent(id)}${loc.search}`)
+    hist.replaceState(hist.state, "", `/${encodeURIComponent(id)}${loc.search}${loc.hash ?? ""}`)
     write(LAST_KEY, id)
   }
 
@@ -259,7 +283,7 @@ export async function createSharedLibrary(
 
   /** The open plan was archived by its Creator: open another. */
   async function leaveGone(id: string): Promise<void> {
-    notice.value = GONE_NOTICE
+    notice.value = msg().gone
     summaries.value = summaries.value.filter((p) => p.id !== id)
     try {
       await refreshPlans()
@@ -343,12 +367,12 @@ export async function createSharedLibrary(
         return
       }
       const wanted = idFromPath()
-      if (wanted && !isListed(wanted)) notice.value = GONE_NOTICE
+      if (wanted && !isListed(wanted)) notice.value = msg().gone
       const id = wanted && isListed(wanted) ? wanted : fallbackId()
       if (id) open(id)
     } catch (e) {
       if (e instanceof HttpError && e.status === 401) return signedOut()
-      if (!bootFailed) notice.value = OFFLINE_NOTICE
+      if (!bootFailed) notice.value = msg().offline
       bootFailed = true
       status.value = "offline"
       retryTimer = setTimeout(() => void boot(), backoffMs(attempt++))
@@ -369,14 +393,14 @@ export async function createSharedLibrary(
   // ── Library operations ──────────────────────────────────────────────────────
   function selectPlan(id: string): void {
     if (lessons.value.some((l) => l.id === id)) {
-      if (pending.value && !confirmLeave(SWITCH_UNSYNCED)) return
+      if (pending.value && !confirmLeave(msg().switchUnsynced)) return
       teardown()
       activeId.value = id
       derived.resetLastGood()
       return
     }
     if (!isListed(id) || session.value?.id === id) return
-    if (pending.value && !confirmLeave(SWITCH_UNSYNCED)) return
+    if (pending.value && !confirmLeave(msg().switchUnsynced)) return
     open(id)
   }
 
@@ -402,8 +426,8 @@ export async function createSharedLibrary(
     archiving = id
     try {
       const res = await call(`/api/plans/${encodeURIComponent(id)}/archive`, { method: "POST" })
-      if (res.status === 403) throw new Error(CREATOR_ONLY)
-      if (!res.ok && res.status !== 404) throw new Error("The Archive could not be reached.")
+      if (res.status === 403) throw new Error(msg().creatorOnlyArchive)
+      if (!res.ok && res.status !== 404) throw new Error(msg().archiveUnreachable)
       await refreshPlans()
       await refreshArchive()
     } catch (e) {
@@ -426,8 +450,7 @@ export async function createSharedLibrary(
     try {
       const res = await call(`/api/plans/${encodeURIComponent(id)}/restore`, { method: "POST" })
       if (!res.ok) {
-        notice.value =
-          res.status === 403 ? "Only its Creator can restore this Macroplan." : GONE_NOTICE
+        notice.value = res.status === 403 ? msg().creatorOnlyRestore : msg().gone
         await refreshArchive()
         return
       }
@@ -436,7 +459,7 @@ export async function createSharedLibrary(
       open(id)
     } catch (e) {
       if (e instanceof HttpError && e.status === 401) signedOut()
-      else notice.value = "The Archive could not be reached."
+      else notice.value = msg().archiveUnreachable
     }
   }
 
@@ -483,7 +506,8 @@ export async function createSharedLibrary(
       })
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null
-        throw new Error(body?.error ?? "Sign-in refused")
+        const refusal = body?.error ?? "Sign-in refused"
+        throw new Error(msg().refusals[refusal] ?? refusal)
       }
       await boot()
     },
@@ -501,6 +525,7 @@ export async function createSharedLibrary(
     attachEditor(get) {
       textarea = get
     },
+    setLocale,
     presence,
   }
 
@@ -556,7 +581,7 @@ export async function createSharedLibrary(
         })
         .catch((e) => {
           if (e instanceof HttpError && e.status === 401) signedOut()
-          else notice.value = "The new Macroplan could not be created. Check your connection."
+          else notice.value = msg().createFailed
         })
     },
     startTutorial(today = new Date()) {

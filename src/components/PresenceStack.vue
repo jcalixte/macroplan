@@ -2,6 +2,7 @@
 import { computed } from "vue"
 import { initials, textOn, type Person } from "../library/presenceView"
 import PersonFace from "./PersonFace.vue"
+import { t } from "../i18n"
 
 /**
  * Who else is in the open plan, as overlapping faces in the navbar, so it shows
@@ -9,7 +10,7 @@ import PersonFace from "./PersonFace.vue"
  */
 const props = withDefaults(defineProps<{ people: Person[]; max?: number }>(), { max: 4 })
 
-const where = (p: Person) => (p.block ? `editing ${p.block}` : "in the plan")
+const where = (p: Person) => (p.block ? t.value.shared.editing(p.block) : t.value.shared.inPlan)
 
 // "+1" would take the room of the face it hides: show that face instead.
 const shown = computed(() =>
@@ -19,7 +20,7 @@ const rest = computed(() => props.people.slice(shown.value.length))
 </script>
 
 <template>
-  <ul class="stack" aria-label="Colleagues in this Macroplan">
+  <ul class="stack" :aria-label="t.shared.colleagues">
     <li
       v-for="p in shown"
       :key="p.clientId"
@@ -39,7 +40,7 @@ const rest = computed(() => props.people.slice(shown.value.length))
       :title="rest.map((p) => `${p.name} · ${where(p)}`).join('\n')"
     >
       <span aria-hidden="true">+{{ rest.length }}</span>
-      <span class="sr-only">and {{ rest.map((p) => p.name).join(", ") }}</span>
+      <span class="sr-only">{{ t.shared.andOthers(rest.map((p) => p.name).join(", ")) }}</span>
     </li>
   </ul>
 </template>

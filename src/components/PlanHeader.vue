@@ -3,6 +3,7 @@ import { computed } from "vue"
 import type { Plan } from "../model/types"
 import { tallyPlan } from "../model/plan"
 import { weekLabel } from "../model/week"
+import { locale, t } from "../i18n"
 
 const props = defineProps<{ plan: Plan }>()
 
@@ -11,28 +12,25 @@ const tally = computed(() => tallyPlan(props.plan))
 const span = computed(() => {
   const w = props.plan.weeks
   const n = w.length
-  if (n === 0) return "No weeks yet"
-  return `${weekLabel(w[0])} → ${weekLabel(w[n - 1])} · ${n} week${n === 1 ? "" : "s"}`
+  const m = t.value.header
+  if (n === 0) return m.noWeeks
+  return `${weekLabel(w[0], locale.value)} → ${weekLabel(w[n - 1], locale.value)} · ${m.weeks(n)}`
 })
 
 // The legend's own vocabulary, so the readout and the grid speak the same
 // glyphs. Zero counts are dropped: the line only names what is in the plan.
 const items = computed(() => {
-  const t = tally.value
+  const n = tally.value
+  const m = t.value.header
   return [
-    { n: t.onTime, glyph: "◉", cls: "text-ink-success", label: "on time" },
-    { n: t.late, glyph: "▲", cls: "text-ink-error", label: "late" },
-    { n: t.offTrack, glyph: "", cls: "", label: "off track", fill: "chip-off-track" },
-    { n: t.atRisk, glyph: "", cls: "", label: "at risk", fill: "chip-at-risk" },
-    { n: t.onTrack, glyph: "●", cls: "text-ink-success", label: "on track" },
-    {
-      n: t.slipping,
-      glyph: "△",
-      cls: "text-ink-warning",
-      label: `slipping, from ${t.slipCauses} cause${t.slipCauses === 1 ? "" : "s"}`,
-    },
-    { n: t.inFlight, glyph: "○", cls: "text-ink-muted", label: "in flight" },
-    { n: t.planned, glyph: "·", cls: "text-ink-muted", label: "planned" },
+    { n: n.onTime, glyph: "◉", cls: "text-ink-success", label: m.onTime },
+    { n: n.late, glyph: "▲", cls: "text-ink-error", label: m.late },
+    { n: n.offTrack, glyph: "", cls: "", label: m.offTrack, fill: "chip-off-track" },
+    { n: n.atRisk, glyph: "", cls: "", label: m.atRisk, fill: "chip-at-risk" },
+    { n: n.onTrack, glyph: "●", cls: "text-ink-success", label: m.onTrack },
+    { n: n.slipping, glyph: "△", cls: "text-ink-warning", label: m.slipping(n.slipCauses) },
+    { n: n.inFlight, glyph: "○", cls: "text-ink-muted", label: m.inFlight },
+    { n: n.planned, glyph: "·", cls: "text-ink-muted", label: m.planned },
   ].filter((i) => i.n > 0)
 })
 </script>
@@ -42,10 +40,8 @@ const items = computed(() => {
     <div class="title-line">
       <h2 class="plan-title">{{ plan.title }}</h2>
     </div>
-    <p class="plan-span">
-      {{ span }} · {{ tally.features }} feature{{ tally.features === 1 ? "" : "s" }}
-    </p>
-    <ul v-if="items.length || tally.milestones" class="readout" aria-label="Plan status">
+    <p class="plan-span">{{ span }} · {{ t.header.features(tally.features) }}</p>
+    <ul v-if="items.length || tally.milestones" class="readout" :aria-label="t.header.readout">
       <li v-for="i in items" :key="i.label" :class="i.fill && ['fill', i.fill]">
         <span v-if="i.glyph" class="glyph" :class="i.cls" aria-hidden="true">{{ i.glyph }}</span>
         <b>{{ i.n }}</b> {{ i.label }}
@@ -53,14 +49,10 @@ const items = computed(() => {
       <li v-if="tally.milestones" class="ms" :class="{ 'has-unmet': tally.unmetMilestones }">
         <span class="glyph" aria-hidden="true">◆</span>
         <template v-if="tally.unmetMilestones">
-          <b>{{ tally.unmetMilestones }}</b> of {{ tally.milestones }} milestone{{
-            tally.milestones === 1 ? "" : "s"
-          }}
-          unmet
+          <b>{{ tally.unmetMilestones }}</b
+          >{{ t.header.milestonesUnmet(tally.milestones) }}
         </template>
-        <template v-else>
-          all {{ tally.milestones }} milestone{{ tally.milestones === 1 ? "" : "s" }} met
-        </template>
+        <template v-else>{{ t.header.milestonesMet(tally.milestones) }}</template>
       </li>
     </ul>
   </header>

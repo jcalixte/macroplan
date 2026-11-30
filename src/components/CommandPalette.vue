@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick } from "vue"
 import { chordKeys, fuzzyScore, type Chord } from "../composables/shortcuts"
 import { useMedia, TOUCH } from "../composables/useMedia"
+import { t } from "../i18n"
 
 export interface Command {
   id: string
@@ -117,7 +118,7 @@ function onDialogClick(e: MouseEvent) {
   <dialog
     ref="dialog"
     class="palette"
-    aria-label="Command palette"
+    :aria-label="t.palette.dialogLabel"
     :autofocus="touch || undefined"
     @cancel.prevent="emit('close')"
     @click="onDialogClick"
@@ -134,8 +135,8 @@ function onDialogClick(e: MouseEvent) {
           aria-expanded="true"
           aria-controls="cmd-list"
           :aria-activedescendant="results.length ? optionId(active) : undefined"
-          aria-label="Type a command or a plan name"
-          placeholder="Type a command or a plan name…"
+          :aria-label="t.palette.inputLabel"
+          :placeholder="t.palette.placeholder"
           spellcheck="false"
           autocomplete="off"
           @keydown="onKeydown"
@@ -148,7 +149,7 @@ function onDialogClick(e: MouseEvent) {
         id="cmd-list"
         ref="listEl"
         role="listbox"
-        aria-label="Commands"
+        :aria-label="t.palette.listLabel"
         class="list"
       >
         <template v-for="(c, i) in results" :key="c.id">
@@ -164,7 +165,7 @@ function onDialogClick(e: MouseEvent) {
           >
             <span class="label">
               {{ c.label }}
-              <span v-if="c.current" class="current">current</span>
+              <span v-if="c.current" class="current">{{ t.palette.current }}</span>
             </span>
             <span v-if="!grouped" class="tag">{{ c.group }}</span>
             <span v-if="c.chord" class="chord" aria-hidden="true">
@@ -173,12 +174,17 @@ function onDialogClick(e: MouseEvent) {
           </li>
         </template>
       </ul>
-      <p v-if="!results.length" class="none" role="status">Nothing matches “{{ query.trim() }}”.</p>
+      <p v-if="!results.length" class="none" role="status">
+        {{ t.palette.nothingMatches(query.trim()) }}
+      </p>
 
       <footer class="foot" aria-hidden="true">
-        <span><kbd>↑</kbd><kbd>↓</kbd> or <kbd>Ctrl</kbd><kbd>N</kbd><kbd>P</kbd> move</span>
-        <span><kbd>↵</kbd> run</span>
-        <span><kbd>?</kbd> opens this anywhere outside the editor</span>
+        <span
+          ><kbd>↑</kbd><kbd>↓</kbd> {{ t.palette.or }} <kbd>Ctrl</kbd><kbd>N</kbd><kbd>P</kbd>
+          {{ t.palette.move }}</span
+        >
+        <span><kbd>↵</kbd> {{ t.palette.run }}</span>
+        <span><kbd>?</kbd> {{ t.palette.opensAnywhere }}</span>
       </footer>
     </div>
   </dialog>

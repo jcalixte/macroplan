@@ -6,13 +6,15 @@ import { fitPopup } from "./popupFit"
 import { caretBox, lineStarts, type EditorMetrics } from "./caretGeometry"
 import { firstName, textOn, type RemoteCaret } from "../library/presenceView"
 import PersonFace from "./PersonFace.vue"
+import type { LongTextHint, VersionHint } from "../model/hints"
+import { t } from "../i18n"
 
 const props = withDefaults(
   defineProps<{
     modelValue: string
     error: string | null
-    hints?: string[]
-    versionHint?: string | null
+    hints?: LongTextHint[]
+    versionHint?: VersionHint | null
     readonly?: boolean
     /** "custom": undo/redo keys are emitted for the parent component's own history (a
      *  shared Library undoes only this author's edits), not left to the browser. */
@@ -84,7 +86,9 @@ function measure() {
 function refresh() {
   const el = textarea.value
   if (!el) return
-  completion.value = justEscaped ? null : getCompletions(el.value, el.selectionStart)
+  completion.value = justEscaped
+    ? null
+    : getCompletions(el.value, el.selectionStart, undefined, t.value.editor.completion)
   selected.value = 0
   if (completion.value) position()
 }
@@ -208,6 +212,17 @@ function onBeforeinput(e: InputEvent) {
   if (e.inputType === "historyUndo") emit("undo")
   else emit("redo")
 }
+
+const hintLines = computed(() =>
+  props.hints.map((h) => t.value.editor.longText(h.id, h.field, h.length, h.limit)),
+)
+const versionLine = computed(() => {
+  const v = props.versionHint
+  if (!v) return null
+  return v.kind === "undeclared"
+    ? t.value.editor.versionUndeclared(v.latest)
+    : t.value.editor.versionOlder(v.declared, v.latest)
+})
 
 const highlighted = computed(() => {
   // a trailing newline needs a trailing char so the last backdrop line keeps height
@@ -347,7 +362,7 @@ const remote = computed(() =>
         autocapitalize="off"
         autocorrect="off"
         autocomplete="off"
-        aria-label="Macroplan TOML source"
+        :aria-label="t.editor.sourceLabel"
         @beforeinput="onBeforeinput"
         @input="onInput"
         @scroll="syncScroll"
@@ -372,16 +387,16 @@ const remote = computed(() =>
       </ul>
     </div>
     <div v-if="error" class="editor-error" role="alert">
-      <span class="font-semibold">Can’t parse:</span> {{ error }}
+      <span class="font-semibold">{{ t.editor.cantParse }}</span> {{ error }}
     </div>
     <template v-else>
-      <div v-if="hints.length" class="editor-hint" role="status">
-        <span class="font-semibold">Too long for one line:</span>
+      <div v-if="hintLines.length" class="editor-hint" role="status">
+        <span class="font-semibold">{{ t.editor.tooLong }}</span>
         <ul>
-          <li v-for="hint in hints" :key="hint">{{ hint }}</li>
+          <li v-for="hint in hintLines" :key="hint">{{ hint }}</li>
         </ul>
       </div>
-      <div v-if="versionHint" class="editor-version" role="status">{{ versionHint }}</div>
+      <div v-if="versionLine" class="editor-version" role="status">{{ versionLine }}</div>
     </template>
   </div>
 </template>

@@ -5,6 +5,7 @@ import MacroplanGrid from "./MacroplanGrid.vue"
 import { parseMacroplan } from "../model/parse"
 import { buildPlan } from "../model/plan"
 import { SAMPLE_PLAN } from "../data/sample"
+import { chooseLocale } from "../i18n"
 
 const plan = buildPlan(parseMacroplan(SAMPLE_PLAN), "2026-06-17")
 
@@ -449,5 +450,23 @@ describe("MacroplanGrid presence", () => {
 
   it("shows no chip without presence", () => {
     expect(mountGrid().find(".presence-chip").exists()).toBe(false)
+  })
+})
+
+describe("MacroplanGrid in French", () => {
+  it("speaks French: header, Status chips, week labels and legend", () => {
+    chooseLocale("fr")
+    try {
+      const w = mountGrid()
+      expect(w.find(".learnhead").text()).toBe("Statut / Enseignement")
+      const chips = w.findAll(".learncell .chip").map((c) => c.text())
+      expect(chips).toEqual(["appris", "appris", "hors trajectoire", "à risque", "en bonne voie"])
+      expect(w.text()).toContain("15 juin")
+      expect(w.find(".wkhead").classes()).toContain("stack")
+      expect(w.find(".badge-now").text()).toBe("auj.")
+      expect(w.find(".legend").text()).toContain("estimation initiale")
+    } finally {
+      chooseLocale(null)
+    }
   })
 })

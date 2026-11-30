@@ -1,4 +1,5 @@
 import { ref } from "vue"
+import { t } from "../i18n"
 
 type Toast = { kind: "ok" | "err"; text: string } | null
 
@@ -104,9 +105,9 @@ export function usePngExport() {
       // ClipboardItem accepts a Promise<Blob>, so the async render stays inside
       // the user-gesture window — Safari rejects a write started after an await.
       await navigator.clipboard.write([new ClipboardItem({ "image/png": render(target) })])
-      flash("ok", "PNG copied to clipboard")
+      flash("ok", t.value.app.toast.copied)
     } catch {
-      flash("err", "Couldn’t copy — use Download instead")
+      flash("err", t.value.app.toast.copyFailed)
     } finally {
       busy.value = false
     }
@@ -123,9 +124,9 @@ export function usePngExport() {
       a.download = filename
       a.click()
       URL.revokeObjectURL(url)
-      flash("ok", "PNG downloaded")
+      flash("ok", t.value.app.toast.downloaded)
     } catch {
-      flash("err", "Export failed — please retry")
+      flash("err", t.value.app.toast.exportFailed)
     } finally {
       busy.value = false
     }
@@ -147,7 +148,7 @@ export function usePngExport() {
     } catch (e) {
       // Dismissing the sheet is a choice, not a failure.
       if (!(e instanceof DOMException && e.name === "AbortError")) {
-        flash("err", "Couldn’t share — use Download instead")
+        flash("err", t.value.app.toast.shareFailed)
       }
     } finally {
       busy.value = false

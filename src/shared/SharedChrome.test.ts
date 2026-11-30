@@ -20,6 +20,7 @@ function stubShared(
   const pending = ref(opts.pending ?? false)
   return {
     status: ref<Status>(opts.status ?? "live"),
+    setLocale: async () => {},
     pending: computed(() => pending.value),
     me: ref(
       opts.signedIn === false

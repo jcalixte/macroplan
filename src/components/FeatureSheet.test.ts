@@ -6,6 +6,7 @@ import { parseMacroplan } from "../model/parse"
 import { buildPlan } from "../model/plan"
 import { featureFacts } from "../model/facts"
 import { SAMPLE_PLAN } from "../data/sample"
+import { chooseLocale } from "../i18n"
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.setAttribute("open", "")
@@ -98,5 +99,25 @@ original = 2026-06-08
     const w = mountSheet("Auth")
     await w.find("button.close").trigger("click")
     expect(w.emitted("close")).toHaveLength(1)
+  })
+
+  it("speaks French: Status, timeline and week labels", () => {
+    chooseLocale("fr")
+    try {
+      const w = mountSheet("Payments")
+      expect(w.find(".state .chip").text()).toBe("livrée en retard")
+      expect(w.findAll(".timeline .what").map((s) => s.text())).toEqual([
+        "Début",
+        "Estimation initiale",
+        "Réestimation 1",
+        "Réestimation 2",
+        "Livrée en retard",
+      ])
+      expect(w.find(".timeline .when").text()).toBe("01 juin")
+      expect(w.find(".timeline .gap").text()).toBe("+2\u00a0sem.")
+      expect(w.find("button.close").attributes("aria-label")).toBe("Fermer")
+    } finally {
+      chooseLocale(null)
+    }
   })
 })

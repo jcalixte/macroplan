@@ -2,11 +2,12 @@
 import { computed, ref, onMounted, useId } from "vue"
 import type { Plan, FeatureRow, MarkerKind } from "../model/types"
 import { GLYPH, MARKER_CLASS, TONE_TEXT, TONE_CHIP, chipClass } from "./glyphs"
-import { rowTone as tone, trouble, stateWord, slipCause, type Tone } from "../model/status"
+import { rowTone as tone, trouble, rowState, slipCause, type Tone } from "../model/status"
 import { troubleBelow, visibleRows } from "../model/plan"
 import { weekLabel, type WeekId } from "../model/week"
 import { firstName, textOn } from "../library/presenceView"
 import PersonFace from "./PersonFace.vue"
+import { t, locale } from "../i18n"
 import type { Person } from "../library/presenceView"
 
 // `compact` narrows the name and Week columns for a phone, where a 16rem name
@@ -88,8 +89,8 @@ const below = computed(() => troubleBelow(props.plan.rows))
 
 function hiddenTrouble(row: FeatureRow) {
   if (props.expanded.has(row.id)) return undefined
-  const t = below.value.get(row.id)
-  return t && { ...t, label: `${t.count} ${t.level.replace("-", " ")} below` }
+  const b = below.value.get(row.id)
+  return b && { ...b, label: t.value.status.below(b.count, b.level) }
 }
 
 // Each Status / Problem / Countermeasure / Learning cell opens a popover with its full
@@ -155,12 +156,16 @@ function offAt(w: WeekId) {
 const cols = computed(() =>
   weeks.value.map((w) => ({
     w,
-    label: weekLabel(w),
+    label: weekLabel(w, locale.value),
     isNow: props.plan.nowInRange && w === props.plan.nowWeek,
     isMilestone: props.plan.milestones.some((m) => m.week === w),
     off: offAt(w)?.name,
   })),
 )
+
+// A label too wide for one line of a Week column ("15 juil.") stacks the day
+// over the month in every column, so the header keeps one height and rhythm.
+const stackLabels = computed(() => cols.value.some((c) => c.label.length > 6))
 
 // Hatching is a background image and the now tint a background colour, so a
 // week that is both "now" and off shows both.
@@ -191,10 +196,10 @@ const milestoneFlags = computed(() => {
     name: m.name,
     unmet: m.unmet,
     col: weeks.value.indexOf(m.week) + WEEK_COL_1,
-    text: `◆ ${m.name}` + (m.unmet.length ? ` · ${m.unmet.length} unmet` : ""),
+    text: `◆ ${m.name}` + (m.unmet.length ? ` · ${t.value.grid.unmet(m.unmet.length)}` : ""),
     title: m.unmet.length
-      ? `${m.name} — unmet: ${m.unmet.join(", ")}`
-      : `${m.name} — all required features met`,
+      ? t.value.grid.unmetTitle(m.name, m.unmet.join(", "))
+      : t.value.grid.allMetTitle(m.name),
     detail: "",
   }))
   // An off period is flagged at its first visible week, so one that began
@@ -202,7 +207,8 @@ const milestoneFlags = computed(() => {
   const off: FlagItem[] = props.plan.breaks.flatMap((u) => {
     const i = weeks.value.findIndex((w) => w >= u.from && w <= u.to)
     if (i < 0) return []
-    const span = u.from === u.to ? weekLabel(u.from) : `${weekLabel(u.from)} – ${weekLabel(u.to)}`
+    const label = (w: WeekId) => weekLabel(w, locale.value)
+    const span = u.from === u.to ? label(u.from) : `${label(u.from)} – ${label(u.to)}`
     return [
       {
         kind: "off" as const,
@@ -210,8 +216,8 @@ const milestoneFlags = computed(() => {
         unmet: [],
         col: i + WEEK_COL_1,
         text: `▨ ${u.name}`,
-        title: `${u.name} — break, ${span}`,
-        detail: `Break, ${span}`,
+        title: t.value.grid.breakTitle(u.name, span),
+        detail: t.value.grid.breakDetail(span),
       },
     ]
   })
@@ -275,7 +281,9 @@ const bandStyle = computed(() => ({
         >
           <span v-if="f.kind === 'off'" class="off-icon">▨</span>
           <span v-else class="ms-dia">◆</span> {{ f.name
-          }}<span v-if="f.unmet.length" class="ms-unmet"> · {{ f.unmet.length }} unmet</span>
+          }}<span v-if="f.unmet.length" class="ms-unmet">
+            · {{ t.grid.unmet(f.unmet.length) }}</span
+          >
         </button>
         <div
           :id="flagPopId(fi)"
@@ -286,10 +294,10 @@ const bandStyle = computed(() => ({
           <p class="popname">{{ f.name }}</p>
           <dl v-if="f.kind === 'milestone'">
             <template v-if="f.unmet.length">
-              <dt>Unmet</dt>
+              <dt>{{ t.grid.unmetHeading }}</dt>
               <dd>{{ f.unmet.join(", ") }}</dd>
             </template>
-            <dd v-else>All required Features met</dd>
+            <dd v-else>{{ t.grid.allMet }}</dd>
           </dl>
           <p v-else>{{ f.detail }}</p>
         </div>
@@ -299,18 +307,18 @@ const bandStyle = computed(() => ({
     <div class="plan-grid" :style="gridStyle">
       <!-- header row -->
       <div class="hcell areacorner"></div>
-      <div class="hcell corner">Feature</div>
+      <div class="hcell corner">{{ t.grid.feature }}</div>
       <div
         v-for="(c, ci) in cols"
         :key="'h-' + c.w"
         class="hcell wkhead"
-        :class="[colClass(ci), { 'now-head': c.isNow }]"
-        :title="c.off ? `${c.off} — break` : undefined"
+        :class="[colClass(ci), { 'now-head': c.isNow, stack: stackLabels }]"
+        :title="c.off ? t.grid.weekBreak(c.off) : undefined"
       >
         <span class="wklabel">{{ c.label }}</span>
-        <span v-if="c.isNow" class="badge-now">now</span>
+        <abbr v-if="c.isNow" class="badge-now" :title="t.grid.nowFull">{{ t.grid.now }}</abbr>
       </div>
-      <div class="hcell learnhead">Status / Learning</div>
+      <div class="hcell learnhead">{{ t.grid.statusLearning }}</div>
 
       <!-- Area gutter: one cell per band, spanning its Features. Explicitly
            placed, so the auto-flowed feature rows below skip column 1. -->
@@ -325,8 +333,8 @@ const bandStyle = computed(() => ({
           v-if="b.area"
           type="button"
           class="arealabel"
-          :title="`${b.area} — click to copy as PNG`"
-          :aria-label="`Export ${b.area} as PNG`"
+          :title="t.grid.areaTitle(b.area)"
+          :aria-label="t.grid.areaExport(b.area)"
           @click="emit('exportArea', b.area)"
         >
           <span class="arealabel-text">{{ b.area }}</span>
@@ -352,7 +360,7 @@ const bandStyle = computed(() => ({
             type="button"
             class="disclosure"
             :aria-expanded="expanded.has(row.id)"
-            :aria-label="`${expanded.has(row.id) ? 'Fold' : 'Unfold'} ${row.id}`"
+            :aria-label="expanded.has(row.id) ? t.grid.fold(row.id) : t.grid.unfold(row.id)"
             @click="emit('toggle', row.id)"
           >
             <span class="chevron" aria-hidden="true">▸</span>
@@ -370,7 +378,7 @@ const bandStyle = computed(() => ({
             v-for="p in presence?.get(row.id)"
             :key="p.clientId"
             class="presence-chip"
-            :title="`${p.name} is editing ${row.id}`"
+            :title="t.grid.editing(p.name, row.id)"
             :style="{ backgroundColor: p.color, color: textOn(p.color) }"
             ><PersonFace v-if="p.picture" :picture="p.picture" class="chip-face" />{{
               firstName(p.name)
@@ -388,7 +396,7 @@ const bandStyle = computed(() => ({
           <span
             v-if="row.outOfOrder"
             class="out-of-order text-ink-warning"
-            title="Delivered before an earlier Step in its chain"
+            :title="t.status.outOfOrder"
             >⚠</span
           >
         </div>
@@ -405,7 +413,7 @@ const bandStyle = computed(() => ({
           ></i>
           <i v-if="cell.isStart" class="riser" :class="TONE_TEXT[tone(row)]"></i>
           <span v-if="cell.slipForecast" class="glyph" :class="cell.glyphCls"
-            ><svg class="tri-dash" viewBox="0 0 12 12" role="img" aria-label="forecast slip">
+            ><svg class="tri-dash" viewBox="0 0 12 12" role="img" :aria-label="t.grid.forecastSlip">
               <path d="M6 1.6 L11 10.4 H1 Z" /></svg
           ></span>
           <span v-else-if="cell.glyph" class="glyph" :class="cell.glyphCls">{{ cell.glyph }}</span>
@@ -413,7 +421,7 @@ const bandStyle = computed(() => ({
         <div class="learncell">
           <template v-if="row.delivered">
             <template v-if="row.learning">
-              <span class="chip" :class="TONE_CHIP[tone(row)]">learned</span>
+              <span class="chip" :class="TONE_CHIP[tone(row)]">{{ t.grid.learned }}</span>
               <button
                 type="button"
                 class="celltext"
@@ -425,18 +433,18 @@ const bandStyle = computed(() => ({
               <div :id="popId(ri)" popover class="cellpop" :style="{ positionAnchor: anchor(ri) }">
                 <p class="popname">{{ row.name }}</p>
                 <dl>
-                  <dt>Learning</dt>
+                  <dt>{{ t.status.fields.learning }}</dt>
                   <dd>{{ row.learning }}</dd>
                 </dl>
               </div>
             </template>
-            <span v-else class="muted">{{
-              row.onTime ? "delivered on time" : "delivered late"
-            }}</span>
+            <span v-else class="muted">{{ t.status.state(rowState(row)) }}</span>
           </template>
           <template v-else>
-            <span class="chip" :class="chipClass(row)">{{ stateWord(row) }}</span>
-            <span v-if="slipCause(row)" class="muted cause">{{ slipCause(row) }}</span>
+            <span class="chip" :class="chipClass(row)">{{ t.status.state(rowState(row)) }}</span>
+            <span v-if="slipCause(row)" class="muted cause">{{
+              t.status.cause(slipCause(row)!)
+            }}</span>
             <template v-if="trouble(row) && (row.problem || row.countermeasure)">
               <button
                 type="button"
@@ -452,14 +460,16 @@ const bandStyle = computed(() => ({
               </button>
               <div :id="popId(ri)" popover class="cellpop" :style="{ positionAnchor: anchor(ri) }">
                 <p class="popname">
-                  {{ row.name }} <span class="popstatus">{{ stateWord(row) }}</span>
+                  {{ row.name }} <span class="popstatus">{{ t.status.state(rowState(row)) }}</span>
                 </p>
                 <dl>
-                  <dt>Problem</dt>
-                  <dd :class="{ muted: !row.problem }">{{ row.problem ?? "Not stated" }}</dd>
-                  <dt>Countermeasure</dt>
+                  <dt>{{ t.status.fields.problem }}</dt>
+                  <dd :class="{ muted: !row.problem }">
+                    {{ row.problem ?? t.status.fields.notStated }}
+                  </dd>
+                  <dt>{{ t.status.fields.countermeasure }}</dt>
                   <dd :class="{ muted: !row.countermeasure }">
-                    {{ row.countermeasure ?? "None yet" }}
+                    {{ row.countermeasure ?? t.status.fields.noneYet }}
                   </dd>
                 </dl>
               </div>
@@ -472,32 +482,40 @@ const bandStyle = computed(() => ({
 
   <!-- legend -->
   <div class="legend">
-    <span><b class="text-base-content/60">◯</b> original estimate</span>
-    <span><b class="text-ink-warning">△</b> re-estimate</span>
-    <span><b class="text-ink-success">◉</b> on time</span>
-    <span><b class="text-ink-error">▲</b> late</span>
+    <span><b class="text-base-content/60">◯</b> {{ t.grid.legend.original }}</span>
+    <span><b class="text-ink-warning">△</b> {{ t.grid.legend.reestimate }}</span>
+    <span><b class="text-ink-success">◉</b> {{ t.grid.legend.onTime }}</span>
+    <span><b class="text-ink-error">▲</b> {{ t.grid.legend.late }}</span>
     <span
       ><b class="text-base-content/50"
         ><svg class="tri-dash" viewBox="0 0 12 12" aria-hidden="true">
           <path d="M6 1.6 L11 10.4 H1 Z" /></svg></b
-      ><b class="dash-swatch"></b> forecast slip</span
+      ><b class="dash-swatch"></b> {{ t.grid.legend.forecastSlip }}</span
     >
-    <span><b class="text-base-content/50">◌</b> forecast, earlier</span>
-    <span><b>┣━</b> feature bar</span>
-    <span><b class="ms-dia">◆</b> milestone</span>
-    <span><b class="now-swatch"></b> today</span>
-    <span v-if="plan.breaks.length"><b class="off-swatch"></b> break</span>
-    <span><b class="chip chip-fill chip-off-track">off track</b> no countermeasure</span>
-    <span><b class="chip chip-fill chip-at-risk">at risk</b> countermeasure set</span>
+    <span><b class="text-base-content/50">◌</b> {{ t.grid.legend.forecastEarlier }}</span>
+    <span><b>┣━</b> {{ t.grid.legend.featureBar }}</span>
+    <span><b class="ms-dia">◆</b> {{ t.grid.legend.milestone }}</span>
+    <span><b class="now-swatch"></b> {{ t.grid.legend.today }}</span>
+    <span v-if="plan.breaks.length"><b class="off-swatch"></b> {{ t.grid.legend.break }}</span>
+    <span
+      ><b class="chip chip-fill chip-off-track">{{ t.status.level["off-track"] }}</b>
+      {{ t.grid.legend.noCountermeasure }}</span
+    >
+    <span
+      ><b class="chip chip-fill chip-at-risk">{{ t.status.level["at-risk"] }}</b>
+      {{ t.grid.legend.countermeasureSet }}</span
+    >
     <span v-if="plan.rows.some((r) => slipCause(r))"
-      ><b class="chip text-ink-warning chip-slip">slipping</b> no status yet, pushed by its
-      cause</span
+      ><b class="chip text-ink-warning chip-slip">{{ t.grid.legend.slipping }}</b>
+      {{ t.grid.legend.slippingNote }}</span
     >
     <span v-if="plan.rows.some((r) => r.childCount)"
-      ><b class="below below-off-track legend-below"></b> trouble inside a folded Feature or
-      Step</span
+      ><b class="below below-off-track legend-below"></b> {{ t.grid.legend.troubleInside }}</span
     >
-    <span><i class="legend-problem">problem</i> <b>→</b> countermeasure</span>
+    <span
+      ><i class="legend-problem">{{ t.grid.legend.problem }}</i> <b>→</b>
+      {{ t.grid.legend.countermeasure }}</span
+    >
   </div>
 </template>
 
@@ -592,10 +610,17 @@ const bandStyle = computed(() => ({
   white-space: normal;
   text-align: center;
 }
+/* Day over month, when a language's labels outgrow a Week ("15 juil."). */
+.stack .wklabel {
+  width: min-content;
+  white-space: normal;
+  text-align: center;
+}
 .now-head {
   color: var(--color-primary);
 }
 .badge-now {
+  text-decoration: none;
   font-size: 0.6875rem;
   font-weight: 700;
   color: var(--color-primary);

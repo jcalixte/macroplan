@@ -25,22 +25,19 @@ describe("longTextHints", () => {
         ]),
       ),
     ).toEqual([
-      "Search: `problem` is 92 characters, keep it within 80",
-      "Auth: `learning` is 92 characters, keep it within 80",
+      { id: "Search", field: "problem", length: 92, limit: 80 },
+      { id: "Auth", field: "learning", length: 92, limit: 80 },
     ])
   })
 })
 
 describe("versionHint", () => {
   it("says the latest version is served when the file declares none", () => {
-    expect(versionHint(undefined)).toBe(
-      `Read as macroplan_version ${FORMAT_VERSION} (latest): no version declared, ` +
-        `add \`macroplan_version = ${FORMAT_VERSION}\` to pin it`,
-    )
+    expect(versionHint(undefined)).toEqual({ kind: "undeclared", latest: FORMAT_VERSION })
   })
 
   it("names the older version a file pins", () => {
-    expect(versionHint(2)).toBe(`Read as macroplan_version 2: the latest is ${FORMAT_VERSION}`)
+    expect(versionHint(2)).toEqual({ kind: "older", declared: 2, latest: FORMAT_VERSION })
   })
 
   it("says nothing when the file pins the latest", () => {

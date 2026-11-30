@@ -22,6 +22,7 @@ import { SAMPLE_PLAN } from "./data/sample"
 import { useDerivedPlan } from "./library/derive"
 import { LIBRARY_KEY, type Library, type SharedState } from "./library/types"
 import type { Person } from "./library/presenceView"
+import { chooseLocale, locale } from "./i18n"
 
 // The editor lazy-loads Shiki and the grid is heavy; neither is under test here.
 const stubs = { PlanEditor: true, MacroplanGrid: true }
@@ -469,6 +470,7 @@ describe("App — the shared Library", () => {
     const plans = [{ id: "a", name: "Alpha" }]
     const shared: SharedState = {
       status,
+      setLocale: async () => {},
       pending: computed(() => false),
       me: ref({
         email: "ada@sezane.com",
@@ -518,6 +520,51 @@ describe("App — the shared Library", () => {
   function mountShared(library: Library) {
     return mount(App, { global: { stubs, provide: { [LIBRARY_KEY as symbol]: library } } })
   }
+
+  it("opens Preferences from the Colleague's face and saves the language to their account", async () => {
+    const library = stubLibrary()
+    const setLocale = vi.fn(async (l: "en" | "fr" | null) => chooseLocale(l))
+    library.shared!.setLocale = setLocale
+    const w = mountShared(library)
+    await w.find("header .me").trigger("click")
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    expect(location.hash).toBe("#preferences")
+    expect(w.findComponent({ name: "MacroplanGrid" }).exists()).toBe(false)
+    expect(w.find("#prefs-title").text()).toBe("Preferences")
+    expect(w.text()).toContain("ada@sezane.com")
+    const radios = w.findAll("input[name='locale']")
+    expect(radios).toHaveLength(3) // browser, English, Français
+    await radios[2].trigger("change")
+    await flushPromises()
+    expect(setLocale).toHaveBeenCalledWith("fr")
+    expect(w.find("#prefs-title").text()).toBe("Préférences")
+    expect(w.text()).toContain("Enregistré")
+    await w.find(".prefs .back").trigger("click")
+    // history.back() is async in a browser; happy-dom fires popstate on its own time.
+    window.dispatchEvent(new PopStateEvent("popstate"))
+    history.replaceState(null, "", location.pathname + location.search)
+    window.dispatchEvent(new PopStateEvent("popstate"))
+    await flushPromises()
+    expect(w.find("#prefs-title").exists()).toBe(false)
+    chooseLocale(null)
+  })
+
+  it("keeps the language choice when the server refuses it, and says so", async () => {
+    const library = stubLibrary()
+    library.shared!.setLocale = vi.fn(async () => {
+      throw new Error("nope")
+    })
+    const w = mountShared(library)
+    await w.find("header .me").trigger("click")
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    await w.findAll("input[name='locale']")[2].trigger("change")
+    await flushPromises()
+    expect(w.text()).toContain("Couldn’t save your language")
+    history.replaceState(null, "", location.pathname + location.search)
+    window.dispatchEvent(new PopStateEvent("popstate"))
+  })
 
   it("shows who is in the plan in the navbar, whichever panes are open", async () => {
     const bob: Person = {
@@ -628,5 +675,35 @@ describe("App — the shared Library", () => {
     expect(root.findComponent({ name: "MacroplanGrid" }).props("presence")).toBeDefined()
     const rule = /\.export-root\.exporting :deep\(\.presence-chip\)\s*\{\s*display: none;/
     expect(appSource).toMatch(rule)
+  })
+})
+
+describe("App — language", () => {
+  afterEach(() => chooseLocale(null))
+
+  const commands = (w: ReturnType<typeof mountApp>) =>
+    w.findComponent({ name: "CommandPalette" }).props("commands") as Command[]
+
+  it("offers French in French, keeps it in this browser, and offers the way back", async () => {
+    const w = mountApp()
+    const fr = commands(w).find((c) => c.id === "language-fr")!
+    expect(fr.label).toBe("Passer en français")
+    fr.run()
+    await nextTick()
+    expect(locale.value).toBe("fr")
+    expect(localStorage.getItem("macroplan:locale")).toBe("fr")
+    expect(w.text()).toContain("Commandes")
+    expect(commands(w).map((c) => c.id)).toContain("language-browser")
+    commands(w)
+      .find((c) => c.id === "language-en")!
+      .run()
+    await nextTick()
+    expect(w.text()).toContain("Commands")
+  })
+
+  it("has no Preferences without an account", () => {
+    const w = mountApp()
+    expect(commands(w).some((c) => c.id === "preferences")).toBe(false)
+    expect(w.find("header .me").exists()).toBe(false)
   })
 })

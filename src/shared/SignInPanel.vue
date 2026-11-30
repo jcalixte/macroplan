@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue"
 import { renderSignInButton } from "./google"
+import { locale, t } from "../i18n"
 
 const props = defineProps<{
   clientId: string
@@ -18,9 +19,13 @@ const unavailable = ref(false)
 
 onMounted(() => {
   if (!host.value) return
-  renderSignInButton(host.value, props.clientId, props.domain, (c) => emit("credential", c)).catch(
-    () => (unavailable.value = true),
-  )
+  renderSignInButton(
+    host.value,
+    props.clientId,
+    props.domain,
+    (c) => emit("credential", c),
+    locale.value,
+  ).catch(() => (unavailable.value = true))
 })
 </script>
 
@@ -33,14 +38,13 @@ onMounted(() => {
     <div class="card w-full max-w-sm border border-base-300 bg-base-100 shadow-lg">
       <div class="card-body items-start gap-3">
         <img src="/favicon.svg" alt="" class="size-8" />
-        <h1 id="sign-in-title" class="card-title">Sign in to the shared Library</h1>
+        <h1 id="sign-in-title" class="card-title">{{ t.shared.signInTitle }}</h1>
         <p class="text-sm text-ink-muted">
-          Every Colleague with an <strong>@{{ domain }}</strong> Google account sees and edits the
-          same Macroplans.
+          {{ t.shared.signInLead }} <strong>@{{ domain }}</strong> {{ t.shared.signInTail }}
         </p>
         <div ref="host" class="min-h-10"></div>
         <p v-if="unavailable" class="text-sm text-ink-error" role="alert">
-          Google sign-in could not load. Check your connection and reload.
+          {{ t.shared.signInUnavailable }}
         </p>
         <p v-if="error" class="text-sm text-ink-error" role="alert">{{ error }}</p>
       </div>

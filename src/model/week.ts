@@ -49,9 +49,9 @@ export function weekRange(start: WeekId, end: WeekId): WeekId[] {
   return weeks
 }
 
-/** Short column label for a week, e.g. "Jun 15". */
-export function weekLabel(week: WeekId): string {
-  return utcNoon(week).toLocaleDateString("en-US", {
+/** Short column label for a week, e.g. "Jun 15" (or "15 juin" in French). */
+export function weekLabel(week: WeekId, locale = "en-US"): string {
+  return utcNoon(week).toLocaleDateString(locale, {
     month: "short",
     day: "2-digit",
     timeZone: "UTC",

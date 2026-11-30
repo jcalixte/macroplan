@@ -3,6 +3,8 @@ import { describe, it, expect, beforeAll, vi } from "vitest"
 import { nextTick } from "vue"
 import { mount } from "@vue/test-utils"
 import PlanEditor from "./PlanEditor.vue"
+import { chooseLocale } from "../i18n"
+import type { LongTextHint, VersionHint } from "../model/hints"
 
 // happy-dom ships no canvas 2D context; measure() only needs measureText, so a
 // tiny stub keeps onMounted from throwing without pulling in a canvas polyfill.
@@ -75,12 +77,14 @@ describe("PlanEditor completion keys", () => {
 })
 
 describe("PlanEditor length hints", () => {
-  const hint = "Search: `problem` is 92 characters, keep it within 80"
+  const hint: LongTextHint = { id: "Search", field: "problem", length: 92, limit: 80 }
 
   it("lists each hint under the editor while the plan parses", async () => {
     const w = mountEditor()
     await w.setProps({ hints: [hint] })
-    expect(w.find(".editor-hint li").text()).toBe(hint)
+    expect(w.find(".editor-hint li").text()).toBe(
+      "Search: `problem` is 92 characters, keep it within 80",
+    )
   })
 
   it("gives way to a parse error: the error is what needs fixing", async () => {
@@ -92,12 +96,20 @@ describe("PlanEditor length hints", () => {
 })
 
 describe("PlanEditor version hint", () => {
-  const hint = "Read as macroplan_version 3 (latest): no version declared"
+  const hint: VersionHint = { kind: "undeclared", latest: 3 }
 
   it("shows which version the plan is read as", async () => {
     const w = mountEditor()
     await w.setProps({ versionHint: hint })
-    expect(w.find(".editor-version").text()).toBe(hint)
+    expect(w.find(".editor-version").text()).toBe(
+      "Read as macroplan_version 3 (latest): no version declared, add `macroplan_version = 3` to pin it",
+    )
+  })
+
+  it("names an older pinned version", async () => {
+    const w = mountEditor()
+    await w.setProps({ versionHint: { kind: "older", declared: 2, latest: 3 } })
+    expect(w.find(".editor-version").text()).toBe("Read as macroplan_version 2: the latest is 3")
   })
 
   it("gives way to a parse error", async () => {
@@ -198,5 +210,23 @@ describe("remote carets", () => {
   it("draws nothing without carets", () => {
     const wrapper = mount(PlanEditor, { props: { modelValue: "ab", error: null } })
     expect(wrapper.find(".remote").exists()).toBe(false)
+  })
+})
+
+describe("PlanEditor in French", () => {
+  it("words its hints, label and completion details in French", async () => {
+    chooseLocale("fr")
+    try {
+      const w = mountEditor()
+      await w.setProps({ hints: [{ id: "Search", field: "problem", length: 92, limit: 80 }] })
+      expect(w.find("textarea").attributes("aria-label")).toBe("Source TOML du Macroplan")
+      expect(w.find(".editor-hint").text()).toContain("Trop long pour une ligne")
+      expect(w.find(".editor-hint li").text()).toContain("fait 92\u00a0caractères")
+      await type(w, "t")
+      const title = w.findAll(".completion li").find((li) => li.find(".label").text() === "title")
+      expect(title?.find(".detail").text()).toBe("titre du plan")
+    } finally {
+      chooseLocale(null)
+    }
   })
 })

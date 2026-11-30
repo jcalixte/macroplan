@@ -7,15 +7,27 @@ export const ONE_LINE = 80
 
 const FIELDS = ["problem", "countermeasure", "learning"] as const
 
+/** A text past one line: which Feature, which TOML key, how long, and the limit.
+ *  Data only: the editor words it in the reader's language. */
+export interface LongTextHint {
+  id: string
+  field: (typeof FIELDS)[number]
+  length: number
+  limit: number
+}
+
+/** Which format version the plan is read as, when it isn't a pinned latest. */
+export type VersionHint =
+  | { kind: "undeclared"; latest: number }
+  | { kind: "older"; declared: number; latest: number }
+
 /** Non-blocking advice on a plan that parses: never stops it from rendering. */
-export function longTextHints(plan: Plan): string[] {
-  const hints: string[] = []
+export function longTextHints(plan: Plan): LongTextHint[] {
+  const hints: LongTextHint[] = []
   for (const row of plan.rows) {
     for (const field of FIELDS) {
       const length = row[field]?.length ?? 0
-      if (length > ONE_LINE) {
-        hints.push(`${row.id}: \`${field}\` is ${length} characters, keep it within ${ONE_LINE}`)
-      }
+      if (length > ONE_LINE) hints.push({ id: row.id, field, length, limit: ONE_LINE })
     }
   }
   return hints
@@ -24,12 +36,8 @@ export function longTextHints(plan: Plan): string[] {
 /** Say which format version the plan is read as, when the file doesn't pin the
  *  latest: an absent marker silently means the current version, and an older
  *  one switches off what came after it. */
-export function versionHint(declared: number | undefined): string | null {
-  if (declared == null) {
-    return `Read as macroplan_version ${FORMAT_VERSION} (latest): no version declared, add \`macroplan_version = ${FORMAT_VERSION}\` to pin it`
-  }
-  if (declared < FORMAT_VERSION) {
-    return `Read as macroplan_version ${declared}: the latest is ${FORMAT_VERSION}`
-  }
+export function versionHint(declared: number | undefined): VersionHint | null {
+  if (declared == null) return { kind: "undeclared", latest: FORMAT_VERSION }
+  if (declared < FORMAT_VERSION) return { kind: "older", declared, latest: FORMAT_VERSION }
   return null
 }

@@ -1,5 +1,7 @@
 import type { ComputedRef, InjectionKey, Ref, WritableComputedRef } from "vue"
 import type { Plan } from "../model/types"
+import type { LongTextHint, VersionHint } from "../model/hints"
+import type { LocaleChoice } from "../i18n/locale"
 import type { PresenceView } from "./presenceView"
 
 export interface PlanEntry {
@@ -14,7 +16,13 @@ export interface SharedState {
   status: Ref<"connecting" | "live" | "offline" | "signed-out" | "gone" | "outdated">
   /** The open plan has local edits the server has not acknowledged yet. */
   pending: ComputedRef<boolean>
-  me: Ref<{ email: string; name: string; expiresAt: string } | null>
+  me: Ref<{
+    email: string
+    name: string
+    picture?: string | null
+    expiresAt: string
+    locale?: string | null
+  } | null>
   /** A one-off message for the Colleague (shown as a toast); App clears it once shown. */
   notice: Ref<string | null>
   /** Google sign-in settings, from the stamped Library mode. */
@@ -27,6 +35,9 @@ export interface SharedState {
   signOut: () => Promise<void>
   undo: () => void
   redo: () => void
+  /** Save the Colleague's language on the server (null follows the browser).
+   *  Applies at once; rejects, and reverts, if the server does not take it. */
+  setLocale: (choice: LocaleChoice) => Promise<void>
   /** Hand the Library the editor's textarea, read lazily, so remote edits keep the caret. */
   attachEditor: (get: () => HTMLTextAreaElement | undefined) => void
   /** Who else is in the open plan and which block each is editing. */
@@ -38,8 +49,8 @@ export interface Library {
   source: WritableComputedRef<string>
   plan: ComputedRef<Plan | null>
   error: ComputedRef<string | null>
-  hints: ComputedRef<string[]>
-  versionHint: ComputedRef<string | null>
+  hints: ComputedRef<LongTextHint[]>
+  versionHint: ComputedRef<VersionHint | null>
   expanded: ComputedRef<ReadonlySet<string>>
   toggleExpanded(id: string): void
   setExpanded(ids: string[]): void

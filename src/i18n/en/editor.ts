@@ -1,0 +1,43 @@
+export default {
+  sourceLabel: "Macroplan TOML source",
+  cantParse: "Can’t parse:",
+  tooLong: "Too long for one line:",
+  longText: (id: string, field: string, length: number, limit: number) =>
+    `${id}: \`${field}\` is ${length} characters, keep it within ${limit}`,
+  versionUndeclared: (latest: number) =>
+    `Read as macroplan_version ${latest} (latest): no version declared, add \`macroplan_version = ${latest}\` to pin it`,
+  versionOlder: (declared: number, latest: number) =>
+    `Read as macroplan_version ${declared}: the latest is ${latest}`,
+  /** Greyed hints after each completion in the editor's popup. */
+  completion: {
+    planTitle: "plan title",
+    leftEdge: "left edge — date, optional",
+    rightEdge: "right edge — date, optional",
+    required: "required",
+    featureStart: "date — required unless it has Steps",
+    original: "Original Estimate — date",
+    dates: "list of dates",
+    date: "date",
+    statuses: "on-track | at-risk | off-track",
+    string: "string",
+    problem: "why it's in trouble — at-risk / off-track",
+    countermeasure: "what brings it back — at-risk",
+    area: "Area — string, groups Features",
+    stepFeature: "the Feature this Step belongs to",
+    stepParent: "a Step of the same Feature — nests this Step",
+    stepStart: "date — a chain's first Step, or one to unlink",
+    weeks: "Duration — whole weeks",
+    reestimateWeeks: "re-estimated Durations",
+    milestoneWeek: "date, required",
+    requires: "list of feature names",
+    breakName: "required — e.g. Christmas break",
+    breakFrom: "first week off — date, required",
+    breakTo: "last week off — date, optional",
+    newFeature: "new feature",
+    newStep: "new step",
+    newMilestone: "new milestone",
+    newBreak: "weeks the team is off",
+    today: "today",
+    thisYear: "this year",
+  },
+}

@@ -3,7 +3,8 @@ import { ref, computed, watch, nextTick, useId } from "vue"
 import type { FeatureFacts } from "../model/facts"
 import { weekLabel, weeksBetween } from "../model/week"
 import { GLYPH, MARKER_CLASS, TONE_TEXT, chipClass } from "./glyphs"
-import { rowTone, trouble, stateWord, slipCause } from "../model/status"
+import { rowTone, trouble, rowState, slipCause } from "../model/status"
+import { t, locale } from "../i18n"
 
 // Everything about one Feature in one place. On a phone it rises as a bottom
 // sheet: the grid spreads a Feature over a row, hover titles and a Status
@@ -31,7 +32,7 @@ const row = computed(() => props.facts?.row)
 const context = computed(() => {
   const r = row.value
   if (!r) return ""
-  return [r.area, r.parent && `in ${r.parent}`].filter(Boolean).join(" · ")
+  return [r.area, r.parent && t.value.sheet.inParent(r.parent)].filter(Boolean).join(" · ")
 })
 
 // The grid's bar turned upright. Each step carries the weeks since the one
@@ -41,14 +42,16 @@ const steps = computed(() => {
   const f = props.facts
   const r = row.value
   if (!f || !r) return []
-  return f.timeline.map((t, i) => {
+  const m = t.value.sheet.marker
+  return f.timeline.map((fact, i) => {
     const prev = f.timeline[i - 1]
-    const slip = t.kind === "forecast" && t.week === r.forecastWeek
+    const slip = fact.kind === "forecast" && fact.week === r.forecastWeek
     return {
-      ...t,
-      key: t.kind + t.week + t.label,
+      ...fact,
+      label: fact.kind === "reestimate" ? m.reestimate(fact.n ?? 0) : m[fact.kind],
+      key: fact.kind + fact.week + (fact.n ?? ""),
       slip,
-      gap: prev ? weeksBetween(prev.week, t.week) : 0,
+      gap: prev ? weeksBetween(prev.week, fact.week) : 0,
     }
   })
 })
@@ -56,6 +59,8 @@ const steps = computed(() => {
 function glyphOf(kind: string): string {
   return GLYPH[kind as keyof typeof GLYPH]
 }
+
+const when = (week: string) => weekLabel(week, locale.value)
 
 // A click on the ::backdrop lands on the <dialog> itself.
 function onDialogClick(e: MouseEvent) {
@@ -80,7 +85,7 @@ function onDialogClick(e: MouseEvent) {
         <button
           type="button"
           class="close btn btn-ghost btn-square"
-          aria-label="Close"
+          :aria-label="t.sheet.close"
           @click="emit('close')"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -92,57 +97,59 @@ function onDialogClick(e: MouseEvent) {
 
       <p class="state">
         <span class="chip" :class="chipClass(row)">
-          {{ stateWord(row) }}
+          {{ t.status.state(rowState(row)) }}
         </span>
-        <span v-if="slipCause(row)" class="slips">{{ slipCause(row) }}</span>
+        <span v-if="slipCause(row)" class="slips">{{ t.status.cause(slipCause(row)!) }}</span>
         <span v-if="row.slipCount" class="slips">
-          re-estimated {{ row.slipCount }} time{{ row.slipCount === 1 ? "" : "s" }}
+          {{ t.sheet.reestimated(row.slipCount) }}
         </span>
       </p>
 
       <dl v-if="trouble(row) || row.learning" class="prose">
         <template v-if="trouble(row)">
-          <dt>Problem</dt>
+          <dt>{{ t.status.fields.problem }}</dt>
           <dd class="problem" :class="{ muted: !row.problem }">
-            {{ row.problem ?? "Not stated" }}
+            {{ row.problem ?? t.status.fields.notStated }}
           </dd>
-          <dt>Countermeasure</dt>
-          <dd :class="{ muted: !row.countermeasure }">{{ row.countermeasure ?? "None yet" }}</dd>
+          <dt>{{ t.status.fields.countermeasure }}</dt>
+          <dd :class="{ muted: !row.countermeasure }">
+            {{ row.countermeasure ?? t.status.fields.noneYet }}
+          </dd>
         </template>
         <template v-if="row.learning">
-          <dt>Learning</dt>
+          <dt>{{ t.status.fields.learning }}</dt>
           <dd>{{ row.learning }}</dd>
         </template>
       </dl>
 
       <section class="block">
-        <h4>Timeline</h4>
+        <h4>{{ t.sheet.timeline }}</h4>
         <ol class="timeline" :class="TONE_TEXT[rowTone(row)]">
-          <li v-for="(t, i) in steps" :key="t.key" :class="{ 'leg-dashed': t.slip }">
-            <div v-if="i > 0" class="leg" :style="{ '--weeks': t.gap }">
-              <span v-if="t.gap > 0" class="gap">+{{ t.gap }} wk</span>
+          <li v-for="(s, i) in steps" :key="s.key" :class="{ 'leg-dashed': s.slip }">
+            <div v-if="i > 0" class="leg" :style="{ '--weeks': s.gap }">
+              <span v-if="s.gap > 0" class="gap">{{ t.sheet.gap(s.gap) }}</span>
             </div>
-            <span v-if="t.kind === 'start'" class="glyph cap" aria-hidden="true"></span>
-            <span v-else class="glyph" :class="MARKER_CLASS[t.kind]" aria-hidden="true">
-              <svg v-if="t.slip" class="tri-dash" viewBox="0 0 12 12">
+            <span v-if="s.kind === 'start'" class="glyph cap" aria-hidden="true"></span>
+            <span v-else class="glyph" :class="MARKER_CLASS[s.kind]" aria-hidden="true">
+              <svg v-if="s.slip" class="tri-dash" viewBox="0 0 12 12">
                 <path d="M6 1.6 L11 10.4 H1 Z" /></svg
-              ><template v-else>{{ glyphOf(t.kind) }}</template>
+              ><template v-else>{{ glyphOf(s.kind) }}</template>
             </span>
-            <span class="what">{{ t.label }}</span>
-            <span class="when">{{ weekLabel(t.week) }}</span>
+            <span class="what">{{ s.label }}</span>
+            <span class="when">{{ when(s.week) }}</span>
           </li>
         </ol>
       </section>
 
       <section v-if="facts.milestones.length" class="block milestones">
-        <h4>Required by</h4>
+        <h4>{{ t.sheet.requiredBy }}</h4>
         <ul>
           <li v-for="m in facts.milestones" :key="m.name">
             <span class="ms-dia" aria-hidden="true">◆</span>
             <span class="what">{{ m.name }}</span>
-            <span class="when">{{ weekLabel(m.week) }}</span>
+            <span class="when">{{ when(m.week) }}</span>
             <span class="met" :class="m.met ? 'text-ink-success' : 'unmet'">{{
-              m.met ? "met" : "unmet"
+              m.met ? t.sheet.met : t.sheet.unmet
             }}</span>
           </li>
         </ul>
@@ -151,14 +158,14 @@ function onDialogClick(e: MouseEvent) {
       <ul v-if="row.outOfOrder || facts.troubleBelow || row.childCount" class="notes">
         <li v-if="facts.troubleBelow">
           <span class="dot" :class="`dot-${facts.troubleBelow.level}`" aria-hidden="true"></span>
-          {{ facts.troubleBelow.count }} {{ facts.troubleBelow.level.replace("-", " ") }} below
+          {{ t.status.below(facts.troubleBelow.count, facts.troubleBelow.level) }}
         </li>
         <li v-else-if="row.childCount">
-          {{ row.childCount }} Step{{ row.childCount === 1 ? "" : "s" }}, none in trouble
+          {{ t.sheet.noTroubleBelow(row.childCount) }}
         </li>
         <li v-if="row.outOfOrder">
-          <span class="text-ink-warning" aria-hidden="true">⚠</span> Delivered before an earlier
-          Step in its chain
+          <span class="text-ink-warning" aria-hidden="true">⚠</span>
+          {{ t.status.outOfOrder }}
         </li>
       </ul>
     </div>

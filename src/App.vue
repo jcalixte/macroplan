@@ -36,9 +36,13 @@ import { useTheme } from "./composables/useTheme"
 import { useZoom } from "./composables/useZoom"
 import { useSplitPane } from "./composables/useSplitPane"
 import { matches, isTypingTarget, chordKeys, ariaChord, type Chord } from "./composables/shortcuts"
+import { t, locale, localeChoice, chooseLocale, LOCALES, type LocaleChoice } from "./i18n"
+import { colorFor, initials, safePicture, textOn } from "./library/presenceView"
+import PersonFace from "./components/PersonFace.vue"
 
 // Only a shared Library has banners and signs in, so they stay out of the private bundle.
 const SharedChrome = defineAsyncComponent(() => import("./shared/SharedChrome.vue"))
+const PreferencesPage = defineAsyncComponent(() => import("./shared/PreferencesPage.vue"))
 
 const {
   source,
@@ -179,7 +183,7 @@ watch(mode, (m) => {
 })
 
 const activeName = computed(
-  () => plans.value.find((p) => p.id === activeId.value)?.name ?? "Untitled",
+  () => plans.value.find((p) => p.id === activeId.value)?.name ?? t.value.app.untitled,
 )
 
 function downloadToml() {
@@ -208,7 +212,7 @@ function releaseUndo() {
 }
 
 async function archive(id: string) {
-  const name = plans.value.find((p) => p.id === id)?.name ?? "Untitled"
+  const name = plans.value.find((p) => p.id === id)?.name ?? t.value.app.untitled
   let evicted: string | null
   try {
     evicted = await archivePlan(id)
@@ -250,9 +254,7 @@ const parentNames = computed(() =>
 )
 const allUnfolded = computed(() => parentNames.value.every((id) => expanded.value.has(id)))
 const foldAllLabel = computed(() =>
-  allUnfolded.value
-    ? "Fold every Feature and Step with Steps"
-    : "Unfold every Feature and Step with Steps",
+  allUnfolded.value ? t.value.app.foldAllLong : t.value.app.unfoldAllLong,
 )
 function toggleFoldAll() {
   setExpanded(allUnfolded.value ? [] : parentNames.value)
@@ -262,37 +264,89 @@ const { theme, choice: themeChoice, choose: chooseTheme, toggle: toggleTheme } =
 const otherTheme = computed(() => (theme.value === "dark" ? "light" : "dark"))
 const { zoom, zoomIn, zoomOut, resetZoom, canZoomIn, canZoomOut } = useZoom()
 
+// ── Preferences ──────────────────────────────────────────────────────────────
+// Only a signed-in Colleague has an account to keep preferences on. The page
+// lives at #preferences, so Back closes it and a reload keeps it open.
+const PREFS_HASH = "#preferences"
+const prefsOpen = ref(false)
+const canOpenPrefs = computed(() => !!shared?.me.value)
+const showPrefs = computed(() => prefsOpen.value && canOpenPrefs.value)
+let prefsPushed = false
+
+function syncPrefsFromHash() {
+  prefsOpen.value = location.hash === PREFS_HASH
+  if (!prefsOpen.value) prefsPushed = false
+}
+syncPrefsFromHash()
+
+function openPrefs() {
+  if (!canOpenPrefs.value || prefsOpen.value) return
+  history.pushState(history.state, "", PREFS_HASH)
+  prefsPushed = true
+  prefsOpen.value = true
+}
+
+function closePrefs() {
+  if (prefsPushed) return history.back()
+  const url = new URL(location.href)
+  url.hash = ""
+  history.replaceState(history.state, "", url)
+  prefsOpen.value = false
+}
+
+const myFace = computed(() => {
+  const me = shared?.me.value
+  if (!me) return null
+  const color = colorFor(me.email)
+  return { name: me.name, picture: safePicture(me.picture), color, ink: textOn(color) }
+})
+
+// Private, the language lives in this browser; signed in, on the Colleague's account.
+async function setLanguage(choice: LocaleChoice) {
+  if (!shared) return chooseLocale(choice)
+  try {
+    await shared.setLocale(choice)
+  } catch (e) {
+    flash("err", e instanceof Error ? e.message : String(e))
+  }
+}
+
+const TO_LANGUAGE = { en: "Switch to English", fr: "Passer en français" } as const
+
 const commands = computed<Command[]>(() => {
+  const m = t.value.app
+  const cmd = m.cmd
+  const g = m.groups
   const list: Command[] = (
     [
       {
         id: "view-source",
-        group: "View",
-        label: "Show the source only",
+        group: g.View,
+        label: cmd.sourceOnly,
         chord: { code: "Digit1", alt: true },
         current: mode.value === "source",
         run: () => (mode.value = "source"),
       },
       {
         id: "view-split",
-        group: "View",
-        label: "Show source and Macroplan side by side",
+        group: g.View,
+        label: cmd.split,
         chord: { code: "Digit2", alt: true },
         current: mode.value === "split",
         run: () => (mode.value = "split"),
       },
       {
         id: "view-macroplan",
-        group: "View",
-        label: "Show the Macroplan only",
+        group: g.View,
+        label: cmd.macroplanOnly,
         chord: { code: "Digit3", alt: true },
         current: mode.value === "macroplan",
         run: () => (mode.value = "macroplan"),
       },
       {
         id: "focus-source",
-        group: "View",
-        label: "Edit the source",
+        group: g.View,
+        label: cmd.editSource,
         chord: { key: "e" },
         run: focusSource,
       },
@@ -301,7 +355,7 @@ const commands = computed<Command[]>(() => {
   if (parentNames.value.length) {
     list.push({
       id: "fold-all-toggle",
-      group: "View",
+      group: g.View,
       label: foldAllLabel.value,
       chord: { key: "f" },
       run: toggleFoldAll,
@@ -310,31 +364,31 @@ const commands = computed<Command[]>(() => {
 
   list.push({
     id: "theme-toggle",
-    group: "View",
-    label: `Switch to the ${otherTheme.value} theme`,
+    group: g.View,
+    label: m.switchTheme(otherTheme.value),
     chord: { key: "t" },
     run: toggleTheme,
   })
   list.push(
     {
       id: "zoom-in",
-      group: "View",
-      label: "Zoom in the Macroplan",
+      group: g.View,
+      label: m.zoomIn,
       chord: { key: "+" },
       aliases: [{ key: "=" }], // + without Shift on a US keyboard
       run: zoomIn,
     },
     {
       id: "zoom-out",
-      group: "View",
-      label: "Zoom out the Macroplan",
+      group: g.View,
+      label: m.zoomOut,
       chord: { key: "-" },
       run: zoomOut,
     },
     {
       id: "zoom-reset",
-      group: "View",
-      label: "Reset the Macroplan zoom",
+      group: g.View,
+      label: m.zoomReset,
       chord: { key: "0" },
       run: resetZoom,
     },
@@ -342,32 +396,51 @@ const commands = computed<Command[]>(() => {
   if (themeChoice.value) {
     list.push({
       id: "theme-system",
-      group: "View",
-      label: "Follow the system theme",
+      group: g.View,
+      label: m.followSystemTheme,
       run: () => chooseTheme(null),
     })
   }
+  // Each offer is written in the language it switches to, so a reader who
+  // cannot read the current one still finds their own.
+  for (const l of LOCALES) {
+    if (l === locale.value) continue
+    list.push({
+      id: `language-${l}`,
+      group: g.View,
+      label: TO_LANGUAGE[l],
+      run: () => setLanguage(l),
+    })
+  }
+  if (localeChoice.value) {
+    list.push({
+      id: "language-browser",
+      group: g.View,
+      label: cmd.followBrowserLanguage,
+      run: () => setLanguage(null),
+    })
+  }
 
-  list.push({ id: "new", group: "Plan", label: "New plan", chord: { key: "n" }, run: newPlan })
+  list.push({ id: "new", group: g.Plan, label: cmd.newPlan, chord: { key: "n" }, run: newPlan })
   list.push({
     id: "tutorial",
-    group: "Plan",
-    label: "Start the tutorial: learn to write a plan",
+    group: g.Plan,
+    label: cmd.tutorial,
     run: () => startTutorial(),
   })
   if (plans.value.length > 1) {
     list.push(
       {
         id: "next",
-        group: "Plan",
-        label: "Next plan",
+        group: g.Plan,
+        label: cmd.next,
         chord: { key: "]" },
         run: () => cyclePlan(1),
       },
       {
         id: "prev",
-        group: "Plan",
-        label: "Previous plan",
+        group: g.Plan,
+        label: cmd.prev,
         chord: { key: "[" },
         run: () => cyclePlan(-1),
       },
@@ -376,8 +449,8 @@ const commands = computed<Command[]>(() => {
   if (!shared || shared.canArchive(activeId.value)) {
     list.push({
       id: "archive",
-      group: "Plan",
-      label: `Archive “${activeName.value}”`,
+      group: g.Plan,
+      label: cmd.archive(activeName.value),
       run: () => archive(activeId.value),
     })
   }
@@ -385,19 +458,26 @@ const commands = computed<Command[]>(() => {
     for (const a of shared.archiveList.value) {
       list.push({
         id: `restore:${a.id}`,
-        group: "Plan",
-        label: `Restore “${a.name}”`,
+        group: g.Plan,
+        label: cmd.restore(a.name),
         run: () => shared.restore(a.id),
       })
     }
     if (shared.me.value) {
-      list.push({ id: "sign-out", group: "Plan", label: "Sign out", run: () => shared.signOut() })
+      list.push({
+        id: "preferences",
+        group: g.Plan,
+        label: cmd.preferences,
+        chord: { key: "," },
+        run: openPrefs,
+      })
+      list.push({ id: "sign-out", group: g.Plan, label: cmd.signOut, run: () => shared.signOut() })
     }
   } else if (archived.value) {
     list.push({
       id: "restore",
-      group: "Plan",
-      label: `Restore “${archived.value.name}” from the Archive`,
+      group: g.Plan,
+      label: cmd.restoreArchive(archived.value.name),
       run: restoreArchived,
     })
   }
@@ -406,23 +486,23 @@ const commands = computed<Command[]>(() => {
     if (canShare) {
       list.push({
         id: "share-png",
-        group: "Export",
-        label: "Share the Macroplan as PNG",
+        group: g.Export,
+        label: cmd.sharePng,
         run: sharePlanPng,
       })
     }
     list.push(
       {
         id: "copy-png",
-        group: "Export",
-        label: "Copy the Macroplan as PNG",
+        group: g.Export,
+        label: cmd.copyPng,
         chord: { key: "c" },
         run: () => copyPng(exportRoot.value),
       },
       {
         id: "download-png",
-        group: "Export",
-        label: "Download the Macroplan as PNG",
+        group: g.Export,
+        label: cmd.downloadPng,
         chord: { key: "d" },
         run: () => downloadPng(exportRoot.value, exportFilename(plan.value?.title ?? "")),
       },
@@ -432,14 +512,14 @@ const commands = computed<Command[]>(() => {
       list.push(
         {
           id: `copy-area-png:${area}`,
-          group: "Export",
-          label: `Copy “${area}” as PNG`,
+          group: g.Export,
+          label: cmd.copyArea(area),
           run: () => copyArea(area),
         },
         {
           id: `download-area-png:${area}`,
-          group: "Export",
-          label: `Download “${area}” as PNG`,
+          group: g.Export,
+          label: cmd.downloadArea(area),
           run: () => downloadArea(area),
         },
       )
@@ -447,8 +527,8 @@ const commands = computed<Command[]>(() => {
   }
   list.push({
     id: "download-toml",
-    group: "Export",
-    label: "Download the source as .toml",
+    group: g.Export,
+    label: cmd.downloadToml,
     chord: { key: "s" },
     run: downloadToml,
   })
@@ -456,7 +536,7 @@ const commands = computed<Command[]>(() => {
   for (const p of plans.value) {
     list.push({
       id: `open-${p.id}`,
-      group: "Switch plan",
+      group: g["Switch plan"],
       label: p.name,
       current: p.id === activeId.value,
       run: () => selectPlan(p.id),
@@ -468,6 +548,7 @@ const commands = computed<Command[]>(() => {
 function onKeydown(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing) return
   if (paletteOpen.value || inspecting.value) return // their own dialogs handle their keys
+  if (showPrefs.value && !matches(e, PALETTE) && !matches(e, PALETTE_FALLBACK)) return
   if (matches(e, PALETTE) || matches(e, PALETTE_FALLBACK)) {
     e.preventDefault()
     paletteOpen.value = true
@@ -500,11 +581,13 @@ function onKeydown(e: KeyboardEvent) {
 
 onMounted(() => {
   window.addEventListener("keydown", onKeydown)
+  window.addEventListener("popstate", syncPrefsFromHash)
   if (!shared) return
   shared.attachEditor(() => editor.value?.textarea)
 })
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown)
+  window.removeEventListener("popstate", syncPrefsFromHash)
 })
 
 const paletteKeys = chordKeys(PALETTE)
@@ -530,44 +613,44 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
         />
       </div>
       <PresenceStack v-if="presencePeople?.length" :people="presencePeople" :max="narrow ? 2 : 4" />
-      <div class="join" role="group" aria-label="Choose which panes to show">
+      <div v-if="!showPrefs" class="join" role="group" :aria-label="t.app.panes">
         <button
           class="btn btn-sm join-item"
           :class="{ 'btn-active': mode === 'source' }"
           :aria-pressed="mode === 'source'"
           aria-keyshortcuts="Alt+1"
-          title="Show only the TOML source"
+          :title="t.app.sourceOnlyTitle"
           @click="mode = 'source'"
         >
-          Source
+          {{ t.app.source }}
         </button>
         <button
           class="btn btn-sm join-item max-md:hidden"
           :class="{ 'btn-active': mode === 'split' }"
           :aria-pressed="mode === 'split'"
           aria-keyshortcuts="Alt+2"
-          title="Show the source and the Macroplan side by side"
+          :title="t.app.splitTitle"
           @click="mode = 'split'"
         >
-          Split
+          {{ t.app.split }}
         </button>
         <button
           class="btn btn-sm join-item"
           :class="{ 'btn-active': mode === 'macroplan' }"
           :aria-pressed="mode === 'macroplan'"
           aria-keyshortcuts="Alt+3"
-          title="Show only the rendered Macroplan"
+          :title="t.app.macroplanOnlyTitle"
           @click="mode = 'macroplan'"
         >
-          Macroplan
+          {{ t.app.macroplan }}
         </button>
       </div>
-      <div v-if="!narrow" class="join" role="group" aria-label="Macroplan zoom">
+      <div v-if="!narrow && !showPrefs" class="join" role="group" :aria-label="t.app.zoomGroup">
         <button
           class="btn btn-ghost btn-sm btn-square join-item"
-          aria-label="Zoom out the Macroplan"
+          :aria-label="t.app.zoomOut"
           aria-keyshortcuts="-"
-          title="Zoom out the Macroplan (-)"
+          :title="`${t.app.zoomOut} (-)`"
           :disabled="!canZoomOut"
           @click="zoomOut"
         >
@@ -575,18 +658,18 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
         </button>
         <button
           class="btn btn-ghost btn-sm join-item zoom-level"
-          aria-label="Reset the Macroplan zoom"
+          :aria-label="t.app.zoomReset"
           aria-keyshortcuts="0"
-          title="Reset the Macroplan zoom (0)"
+          :title="`${t.app.zoomReset} (0)`"
           @click="resetZoom"
         >
           {{ Math.round(zoom * 100) }}%
         </button>
         <button
           class="btn btn-ghost btn-sm btn-square join-item"
-          aria-label="Zoom in the Macroplan"
+          :aria-label="t.app.zoomIn"
           aria-keyshortcuts="+ ="
-          title="Zoom in the Macroplan (+)"
+          :title="`${t.app.zoomIn} (+)`"
           :disabled="!canZoomIn"
           @click="zoomIn"
         >
@@ -595,9 +678,9 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
       </div>
       <button
         class="btn btn-ghost btn-sm btn-square"
-        :aria-label="`Switch to the ${otherTheme} theme`"
+        :aria-label="t.app.switchTheme(otherTheme)"
         aria-keyshortcuts="T"
-        :title="`Switch to the ${otherTheme} theme`"
+        :title="t.app.switchTheme(otherTheme)"
         @click="toggleTheme"
       >
         <!-- The icon shows where the button goes: a moon on light, a sun on dark. -->
@@ -616,7 +699,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
       <button
         class="btn btn-ghost btn-sm palette-trigger max-sm:btn-square"
         :aria-keyshortcuts="`${paletteAria} ?`"
-        title="Run any command from the keyboard"
+        :title="t.app.commandsTitle"
         @click="paletteOpen = true"
       >
         <svg class="icon sm:hidden" viewBox="0 0 24 24" aria-hidden="true">
@@ -624,10 +707,26 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
             d="M7 9a2 2 0 1 1 2 -2v10a2 2 0 1 1 -2 -2h10a2 2 0 1 1 -2 2v-10a2 2 0 1 1 2 2h-10"
           />
         </svg>
-        <span class="max-sm:sr-only">Commands</span>
+        <span class="max-sm:sr-only">{{ t.app.commands }}</span>
         <span class="keys inline-flex max-sm:hidden" aria-hidden="true">
           <kbd v-for="k in paletteKeys" :key="k">{{ k }}</kbd>
         </span>
+      </button>
+      <button
+        v-if="myFace"
+        type="button"
+        class="me"
+        :class="{ 'has-face': myFace.picture, current: showPrefs }"
+        :style="{ backgroundColor: myFace.color, color: myFace.ink }"
+        :aria-label="t.prefs.openFor(myFace.name)"
+        :aria-current="showPrefs ? 'page' : undefined"
+        aria-keyshortcuts=","
+        :title="t.prefs.openFor(myFace.name)"
+        @click="showPrefs ? closePrefs() : openPrefs()"
+      >
+        <PersonFace :picture="myFace.picture" class="me-face">
+          <span aria-hidden="true">{{ initials(myFace.name) }}</span>
+        </PersonFace>
       </button>
     </header>
 
@@ -639,7 +738,15 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
       @toast="flash"
     />
 
-    <main ref="mainEl" class="flex min-h-0 flex-1 flex-col md:flex-row">
+    <PreferencesPage
+      v-if="showPrefs && shared"
+      :shared="shared"
+      :theme-choice="themeChoice"
+      @theme="chooseTheme"
+      @close="closePrefs"
+    />
+
+    <main v-else ref="mainEl" class="flex min-h-0 flex-1 flex-col md:flex-row">
       <section
         v-if="showSource"
         id="source-pane"
@@ -649,9 +756,9 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
         :style="showMacroplan ? split.style.value : undefined"
       >
         <div class="pane-bar">
-          <span class="pane-label">Source (TOML)</span>
+          <span class="pane-label">{{ t.app.sourceLabel }}</span>
           <span class="flex-1"></span>
-          <span class="line-count">{{ lineCount }} {{ lineCount === 1 ? "line" : "lines" }}</span>
+          <span class="line-count">{{ t.app.lines(lineCount) }}</span>
         </div>
         <PlanEditor
           ref="editor"
@@ -676,11 +783,11 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
         tabindex="0"
         aria-orientation="vertical"
         aria-controls="source-pane"
-        aria-label="Resize the source pane"
+        :aria-label="t.app.resizeSource"
         :aria-valuenow="split.percent.value"
         aria-valuemin="0"
         aria-valuemax="100"
-        title="Drag to resize · double-click to reset"
+        :title="t.app.resizeTitle"
         @pointerdown="split.startDrag"
         @dblclick="split.reset"
         @keydown="split.onKey"
@@ -688,9 +795,9 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
 
       <section v-if="showMacroplan" class="flex min-h-0 min-w-0 flex-1 flex-col">
         <div class="pane-bar">
-          <span class="pane-label">Macroplan</span>
+          <span class="pane-label">{{ t.app.macroplan }}</span>
           <span v-if="plan && error" class="stale" role="status">
-            <span aria-hidden="true">⚠</span> Last valid version
+            <span aria-hidden="true">⚠</span> {{ t.app.stale }}
           </span>
           <span class="flex-1"></span>
           <template v-if="plan">
@@ -709,13 +816,15 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
                 <path d="M7 15l5 5l5 -5" />
                 <path d="M7 9l5 -5l5 5" />
               </svg>
-              <span class="max-sm:sr-only">{{ allUnfolded ? "Fold all" : "Unfold all" }}</span>
+              <span class="max-sm:sr-only">{{
+                allUnfolded ? t.app.foldAll : t.app.unfoldAll
+              }}</span>
             </button>
             <button
               v-if="canShare"
               class="btn btn-ghost btn-sm"
               :disabled="busy"
-              title="Share the rendered plan as a PNG"
+              :title="t.app.shareTitle"
               @click="sharePlanPng"
             >
               <span v-if="busy" class="loading loading-spinner loading-xs"></span>
@@ -726,13 +835,13 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
                 <path d="M12 14v-11" />
                 <path d="M9 6l3 -3l3 3" />
               </svg>
-              Share
+              {{ t.app.share }}
             </button>
             <button
               v-else
               class="btn btn-ghost btn-sm"
               :disabled="busy"
-              title="Copy the rendered plan to the clipboard as a PNG"
+              :title="t.app.copyTitle"
               @click="copyPng(exportRoot)"
             >
               <span v-if="busy" class="loading loading-spinner loading-xs"></span>
@@ -744,12 +853,12 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
                   d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"
                 />
               </svg>
-              Copy PNG
+              {{ t.app.copyPng }}
             </button>
             <button
               class="btn btn-ghost btn-sm"
               :disabled="busy"
-              title="Download the rendered plan as a PNG"
+              :title="t.app.downloadTitle"
               @click="downloadPng(exportRoot, exportFilename(plan?.title ?? ''))"
             >
               <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true">
@@ -757,7 +866,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
                 <path d="M7 11l5 5l5 -5" />
                 <path d="M12 4l0 12" />
               </svg>
-              <span class="max-sm:sr-only">Download</span>
+              <span class="max-sm:sr-only">{{ t.app.download }}</span>
             </button>
           </template>
         </div>
@@ -778,13 +887,11 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
             />
           </div>
           <div v-else class="empty" role="status">
-            <p class="text-base font-semibold">Nothing to draw yet</p>
-            <p class="text-sm text-ink-muted">
-              The source has an error. Fix it and the Macroplan redraws as you type.
-            </p>
+            <p class="text-base font-semibold">{{ t.app.emptyTitle }}</p>
+            <p class="text-sm text-ink-muted">{{ t.app.emptyBody }}</p>
             <pre v-if="!showSource && error" class="empty-error">{{ error }}</pre>
             <button v-if="!showSource" class="btn btn-sm btn-primary" @click="mode = editMode()">
-              Show the source
+              {{ t.app.showSource }}
             </button>
           </div>
         </div>
@@ -829,12 +936,12 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           @focusout="releaseUndo"
         >
           <div class="min-w-0 flex-1">
-            <p class="truncate">Archived “{{ undoToast.name }}”</p>
+            <p class="truncate">{{ t.app.archived(undoToast.name) }}</p>
             <p v-if="undoToast.evicted" class="truncate text-xs text-ink-muted">
-              “{{ undoToast.evicted }}” left the Archive for good.
+              {{ t.app.evicted(undoToast.evicted) }}
             </p>
           </div>
-          <button class="btn btn-sm btn-primary" @click="restoreArchived">Undo</button>
+          <button class="btn btn-sm btn-primary" @click="restoreArchived">{{ t.app.undo }}</button>
         </div>
       </Transition>
     </div>
@@ -842,6 +949,52 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
 </template>
 
 <style scoped>
+/* The signed-in Colleague, last in the navbar: opens their Preferences. A photo
+   sits in a ring of their colour, as in the presence stack. */
+.me {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+.me.has-face {
+  padding: 2px;
+}
+.me-face {
+  width: 100%;
+  height: 100%;
+}
+.me:hover,
+.me.current {
+  box-shadow:
+    0 0 0 2px var(--color-base-100),
+    0 0 0 4px var(--color-base-300);
+}
+.me:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.me:active {
+  scale: 0.96;
+}
+/* A 44px target on touch, without growing the face. */
+@media (pointer: coarse) {
+  .me {
+    position: relative;
+  }
+  .me::after {
+    content: "";
+    position: absolute;
+    inset: -0.375rem;
+  }
+}
 /* Fixed width so the header does not shift as the level goes 85% → 150%. */
 .zoom-level {
   min-width: 3.25rem;
