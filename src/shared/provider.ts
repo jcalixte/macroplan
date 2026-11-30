@@ -28,7 +28,7 @@ export interface ConnectOptions {
   WebSocketImpl?: typeof WebSocket
   pingMs?: number
   backoff?: (attempt: number) => number
-  /** The build this tab runs; the server closes 4426 when it is older than its own. */
+  /** The build this tab runs; the server closes 4426 when it differs from its own. */
   build?: string
 }
 
