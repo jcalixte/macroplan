@@ -89,8 +89,12 @@ A person signed in with an email address from an allowed domain. Only a shared *
 _Avoid_: user, member, collaborator, account
 
 **Creator**:
-The **Colleague** who created a Macroplan in a shared **Library**, and the only one who may delete it. Creating grants nothing else: every Colleague edits it alike. A Macroplan whose Creator has left stays in the Library, editable by all, until it is deleted outside the app.
+The **Colleague** who created a Macroplan in a shared **Library**, and the only one who may move it to the **Archive** or restore it. Creating grants nothing else: every Colleague edits it alike. A Macroplan whose Creator has left stays in the Library, editable by all, until it is removed outside the app.
 _Avoid_: owner, author, publisher
+
+**Archive**:
+Where a Macroplan goes when it leaves the **Library**, still restorable. A private Library's Archive holds the last Macroplan archived, and archiving another removes that one for good. A shared Library's Archive holds each **Creator**'s Macroplans for 30 days, after which they are gone; only their Creator may archive or restore them.
+_Avoid_: delete, trash, bin, remove
 
 **Format version**:
 Which revision of the portable Macroplan `.toml` format a file targets, declared by an optional top-level `macroplan_version` (currently `4`, the first to write **Steps** as their own blocks; a file declaring `2` or `3` is still read under its old rules, its nested Features read as Steps). Absent means the current version; a newer version is rejected rather than silently mis-rendered. The format — its fields and render semantics — is defined in [docs/format.md](docs/format.md) so a Macroplan can be produced or consumed outside this app.
