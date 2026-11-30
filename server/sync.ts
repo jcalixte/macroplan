@@ -16,11 +16,14 @@ const MESSAGE_AWARENESS = 1
 const MESSAGE_PING = 9
 const PATH = /^\/ws\/([^/?#]+)$/
 export const IDLE_MS = 30_000
+export const STALE_GRACE_MS = 5_000
 
 interface Room {
   doc: Y.Doc
   awareness: awarenessProtocol.Awareness
   conns: Map<WebSocket, Set<number>>
+  /** Tabs on a different build: their edits are applied, nothing is sent back. */
+  stale: Set<WebSocket>
 }
 
 interface AwarenessChange {
@@ -71,18 +74,22 @@ export function attachSync(
     now?: () => Date
     compact?: typeof compact
     idleMs?: number
-    /** The build being served; a tab announcing another one is told to reload. */
+    /** The build being served; a tab announcing a different one is flushed, then told to reload. */
     build?: string | null
+    /** How long a tab on a different build may take to send its pending edits. */
+    staleGraceMs?: number
   } = {},
 ): { close(): void; closePlan(id: string): void } {
   const now = opts.now ?? (() => new Date())
   const compactPlan = opts.compact ?? compact
   const idleMs = opts.idleMs ?? IDLE_MS
   const build = opts.build ?? null
+  const staleGraceMs = opts.staleGraceMs ?? STALE_GRACE_MS
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_BODY_BYTES })
   const rooms = new Map<string, Room>()
   const timers = new Map<WebSocket, NodeJS.Timeout>()
   const idle = new Map<WebSocket, NodeJS.Timeout>()
+  const grace = new Map<WebSocket, NodeJS.Timeout>()
 
   function tryCompact(id: string, doc: Y.Doc): void {
     try {
@@ -97,6 +104,8 @@ export function attachSync(
     timers.delete(conn)
     clearTimeout(idle.get(conn))
     idle.delete(conn)
+    clearTimeout(grace.get(conn))
+    grace.delete(conn)
   }
 
   function keepAlive(conn: WebSocket): void {
@@ -110,7 +119,7 @@ export function attachSync(
   function openRoom(id: string, doc: Y.Doc): Room {
     const awareness = new awarenessProtocol.Awareness(doc)
     awareness.setLocalState(null)
-    const room: Room = { doc, awareness, conns: new Map() }
+    const room: Room = { doc, awareness, conns: new Map(), stale: new Set() }
     doc.on("update", (update: Uint8Array, origin: unknown) => {
       if (appendUpdate(db, id, update) >= COMPACT_AT) tryCompact(id, doc)
       const relay = message(MESSAGE_SYNC, (encoder) => syncProtocol.writeUpdate(encoder, update))
@@ -144,11 +153,13 @@ export function attachSync(
 
   function leave(id: string, room: Room, conn: WebSocket): void {
     forget(conn)
+    if (rooms.get(id) !== room) return
     const controlled = room.conns.get(conn)
-    if (!controlled || rooms.get(id) !== room) return
-    room.conns.delete(conn)
-    awarenessProtocol.removeAwarenessStates(room.awareness, [...controlled], null)
-    if (room.conns.size === 0) closeRoom(id, room)
+    if (controlled) {
+      room.conns.delete(conn)
+      awarenessProtocol.removeAwarenessStates(room.awareness, [...controlled], null)
+    } else if (!room.stale.delete(conn)) return
+    if (room.conns.size === 0 && room.stale.size === 0) closeRoom(id, room)
   }
 
   function receive(room: Room, conn: WebSocket, data: Uint8Array): void {
@@ -170,6 +181,15 @@ export function attachSync(
     }
   }
 
+  /** A tab on a different build: apply what it sends, send it nothing, close it once flushed. */
+  function receiveStale(room: Room, conn: WebSocket, data: Uint8Array): void {
+    const decoder = decoding.createDecoder(data)
+    if (decoding.readVarUint(decoder) !== MESSAGE_SYNC) return
+    const ignored = encoding.createEncoder()
+    const kind = syncProtocol.readSyncMessage(decoder, ignored, room.doc, conn)
+    if (kind === syncProtocol.messageYjsSyncStep2) conn.close(4426, "outdated")
+  }
+
   function connect(
     conn: WebSocket,
     id: string,
@@ -178,7 +198,7 @@ export function attachSync(
   ): void {
     const session = readSession(db, readCookie(request.headers.cookie, SESSION_COOKIE), now())
     if (!session) return conn.close(4401, "Session missing or expired")
-    if (build !== null && tabBuild !== build) return conn.close(4426, "outdated")
+    const stale = build !== null && tabBuild !== build
     let room = rooms.get(id)
     if (!room) {
       const doc = loadDoc(db, id)
@@ -186,18 +206,26 @@ export function attachSync(
       room = openRoom(id, doc)
     }
     const joined = room
-    joined.conns.set(conn, new Set())
+    if (stale) joined.stale.add(conn)
+    else joined.conns.set(conn, new Set())
     const remaining = new Date(session.expiresAt).getTime() - now().getTime()
     timers.set(
       conn,
       setTimeout(() => conn.close(4401, "Session expired"), Math.max(0, remaining)),
     )
     keepAlive(conn)
+    if (stale) {
+      grace.set(
+        conn,
+        setTimeout(() => conn.close(4426, "outdated"), staleGraceMs),
+      )
+    }
     conn.on("message", (data: Buffer) => {
-      if (!joined.conns.has(conn)) return
+      if (!joined.conns.has(conn) && !joined.stale.has(conn)) return
       keepAlive(conn)
       try {
-        receive(joined, conn, new Uint8Array(data))
+        if (stale) receiveStale(joined, conn, new Uint8Array(data))
+        else receive(joined, conn, new Uint8Array(data))
       } catch {
         conn.close(1003, "Unreadable message")
       }
@@ -209,7 +237,7 @@ export function attachSync(
       message(MESSAGE_SYNC, (encoder) => syncProtocol.writeSyncStep1(encoder, joined.doc)),
     )
     const states = [...joined.awareness.getStates().keys()]
-    if (states.length > 0) {
+    if (!stale && states.length > 0) {
       send(
         conn,
         message(MESSAGE_AWARENESS, (encoder) =>
@@ -243,8 +271,9 @@ export function attachSync(
   server.on("upgrade", onUpgrade)
 
   function evict(id: string, room: Room, drop: (conn: WebSocket) => void): void {
-    const conns = [...room.conns.keys()]
+    const conns = [...room.conns.keys(), ...room.stale]
     room.conns.clear()
+    room.stale.clear()
     closeRoom(id, room)
     for (const conn of conns) {
       forget(conn)
@@ -260,9 +289,12 @@ export function attachSync(
     close() {
       server.off("upgrade", onUpgrade)
       for (const [id, room] of [...rooms]) evict(id, room, (conn) => conn.terminate())
-      for (const timer of [...timers.values(), ...idle.values()]) clearTimeout(timer)
+      for (const timer of [...timers.values(), ...idle.values(), ...grace.values()]) {
+        clearTimeout(timer)
+      }
       timers.clear()
       idle.clear()
+      grace.clear()
       wss.close()
     },
   }

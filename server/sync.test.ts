@@ -66,12 +66,12 @@ function connect(
   path: string,
   cookie?: string,
   origin: string | null = `http://127.0.0.1:${port}`,
+  doc = new Y.Doc(),
 ): Client {
   const headers: Record<string, string> = {}
   if (cookie) headers.cookie = cookie
   if (origin !== null) headers.origin = origin
   const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, { headers })
-  const doc = new Y.Doc()
   const awareness = new awarenessProtocol.Awareness(doc)
   awareness.setLocalState(null)
   let synced = false
@@ -178,7 +178,7 @@ describe("sync loop", () => {
     expect(await connect(port, `/ws/${plan.id}`, cookieFor(db)).closed).toBe(4404)
   })
 
-  it("closes 4426 when the tab's build is older than the server's", async () => {
+  it("closes 4426 when the tab's build differs from the server's", async () => {
     const db = openDatabase(":memory:")
     const plan = createPlan(db, ADA, 'title = "Q3"\n')
     const { port } = await startSync(db, { build: "new" })
@@ -186,6 +186,60 @@ describe("sync loop", () => {
     expect(await stale.closed).toBe(4426)
     expect(stale.synced()).toBe(false)
     expect(await connect(port, `/ws/${plan.id}`, cookieFor(db)).closed).toBe(4426)
+  })
+
+  it("flushes a stale tab's pending edit before asking it to reload", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db, { build: "new" })
+    const grace = connect(port, `/ws/${plan.id}?v=new`, cookieFor(db, GRACE))
+    await until(grace.synced)
+
+    const offline = loadDoc(db, plan.id) as Y.Doc
+    offline.getText("source").insert(0, "# typed before the deploy\n")
+    const stale = connect(port, `/ws/${plan.id}?v=old`, cookieFor(db), undefined, offline)
+    expect(await stale.closed).toBe(4426)
+    await until(() => grace.text() === '# typed before the deploy\ntitle = "Q3"\n')
+    expect(updateCount(db, plan.id)).toBeGreaterThan(0)
+  })
+
+  it("sends a stale tab no plan text", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db, { build: "new" })
+    const grace = connect(port, `/ws/${plan.id}?v=new`, cookieFor(db, GRACE))
+    await until(grace.synced)
+    grace.awareness.setLocalState({ name: "Grace" })
+    grace.doc.getText("source").insert(0, "# secret\n")
+    await until(() => updateCount(db, plan.id) > 0)
+
+    const stale = connect(port, `/ws/${plan.id}?v=old`, cookieFor(db))
+    const received: Uint8Array[] = []
+    stale.ws.on("message", (data: Buffer) => received.push(new Uint8Array(data)))
+    stale.ws.on("open", () => stale.awareness.setLocalState({ name: "Ada" }))
+    expect(await stale.closed).toBe(4426)
+    expect(received).toHaveLength(1)
+    const decoder = decoding.createDecoder(received[0])
+    expect(decoding.readVarUint(decoder)).toBe(0)
+    expect(decoding.readVarUint(decoder)).toBe(syncProtocol.messageYjsSyncStep1)
+    expect(stale.text()).toBe("")
+    expect([...stale.awareness.getStates().keys()]).toEqual([stale.awareness.clientID])
+    grace.ws.send(new Uint8Array([9]))
+    await until(() => grace.pongs === 1)
+    expect([...grace.awareness.getStates().values()]).toEqual([{ name: "Grace" }])
+  })
+
+  it("closes a silent stale tab after the grace", async () => {
+    const db = openDatabase(":memory:")
+    const plan = createPlan(db, ADA, 'title = "Q3"\n')
+    const { port } = await startSync(db, { build: "new", staleGraceMs: 100 })
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/${plan.id}?v=old`, {
+      headers: { cookie: cookieFor(db), origin: `http://127.0.0.1:${port}` },
+    })
+    cleanups.push(() => ws.terminate())
+    const start = Date.now()
+    expect(await new Promise((resolve) => ws.on("close", resolve))).toBe(4426)
+    expect(Date.now() - start).toBeLessThan(1000)
   })
 
   it("accepts any build when the server has no version", async () => {

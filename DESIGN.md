@@ -561,6 +561,7 @@ Basement rows (top→bottom): **target · difficulty (1–5) · absolute weight 
       - **Component**: C8, C7
   - **F16** Freeze editing while disconnected and resume on reconnect _Dir→ read-only ≤2 s; 0 offline keystrokes_
     - **How**: a closed socket makes the editor `readonly` under an _Offline — read-only_ banner; reconnect with backoff (1 s doubling to 30 s), the sync step resending what was typed before the drop. Close code 4401 means the session expired: the sign-in screen replaces the backoff. A heartbeat (ping every 2 s, one missed pong = offline) catches silent drops a WebSocket would only notice at a TCP timeout.
+      A tab whose build differs from the server's is flushed, then closed with 4426 and asked to reload.
       - **Component**: C7
   - **F17** Open a shared Macroplan from its address _Dir→ `/<id>` opens it_
     - **How**: in a shared Library only, switching plans `replaceState`s `/<id>` (keeping `?view=`); on load the path picks the plan; an unknown or archived id opens the last plan with a toast saying so.
