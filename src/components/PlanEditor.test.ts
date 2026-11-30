@@ -253,3 +253,45 @@ describe("PlanEditor in French", () => {
     }
   })
 })
+
+describe("PlanEditor line numbers", () => {
+  const numbers = (wrapper: ReturnType<typeof mountEditor>) =>
+    wrapper.findAll(".gutter-line").map((el) => el.text())
+
+  it("numbers every line, the empty one after a final newline too, hidden from readers", () => {
+    const wrapper = mountEditor('title = "Q1"\n\n[[feature]]\n')
+    expect(numbers(wrapper)).toEqual(["1", "2", "3", "4"])
+    expect(wrapper.find(".gutter").attributes("aria-hidden")).toBe("true")
+  })
+
+  it("follows edits", async () => {
+    const wrapper = mountEditor("a = 1")
+    await type(wrapper, "a = 1\nb = 2\nc = 3")
+    expect(numbers(wrapper)).toEqual(["1", "2", "3"])
+  })
+
+  it("marks the caret's line as current", async () => {
+    const wrapper = mountEditor("a = 1\nb = 2\nc = 3")
+    const ta = wrapper.find("textarea")
+    const el = ta.element as HTMLTextAreaElement
+    el.selectionStart = el.selectionEnd = 8 // inside "b = 2"
+    await ta.trigger("keyup", { key: "ArrowDown" })
+    expect(wrapper.find(".gutter-line.current").text()).toBe("2")
+  })
+
+  it("scrolls with the source", async () => {
+    const wrapper = mountEditor("a\n".repeat(200))
+    const ta = wrapper.find("textarea")
+    ;(ta.element as HTMLTextAreaElement).scrollTop = 120
+    await ta.trigger("scroll")
+    const style = wrapper.find(".gutter-lines").attributes("style")
+    expect(style).toContain("translateY(-120px)")
+  })
+
+  it("widens for the digits the last line needs, never narrower than two", () => {
+    expect(mountEditor("a").find(".gutter").attributes("style")).toContain("--digits: 2")
+    expect(mountEditor("a\n".repeat(150)).find(".gutter").attributes("style")).toContain(
+      "--digits: 3",
+    )
+  })
+})

@@ -29,7 +29,8 @@ export function lineStarts(source: string): number[] {
   return starts
 }
 
-function lineOf(starts: number[], index: number): number {
+/** 0-based line holding `index`, by binary search over `lineStarts`. */
+export function lineOf(starts: number[], index: number): number {
   let lo = 0
   let hi = starts.length - 1
   while (lo < hi) {

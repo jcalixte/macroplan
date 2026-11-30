@@ -3,7 +3,7 @@ import { ref, shallowRef, computed, onMounted, onBeforeUnmount, nextTick, watch 
 import type { HighlighterCore } from "shiki/core"
 import { getCompletions, type CompletionContext } from "./completion"
 import { fitPopup } from "./popupFit"
-import { caretBox, lineStarts, type EditorMetrics } from "./caretGeometry"
+import { caretBox, lineOf, lineStarts, type EditorMetrics } from "./caretGeometry"
 import { firstName, textOn, type RemoteCaret } from "../library/presenceView"
 import PersonFace from "./PersonFace.vue"
 import type { LongTextHint, VersionHint } from "../model/hints"
@@ -116,7 +116,7 @@ function keepInView(caretLeft: number, caretTop: number) {
   const el = textarea.value
   const list = popupEl.value
   if (!el || !list) return
-  // popup left/top are relative to `.code`, which the textarea fills exactly, so
+  // popup left/top are relative to `.surface`, which the textarea fills exactly, so
   // the textarea rect bridges those local coordinates to the window.
   const ta = el.getBoundingClientRect()
   const box = list.getBoundingClientRect()
@@ -140,6 +140,7 @@ function accept(i: number) {
   nextTick(() => {
     el.setSelectionRange(caret, caret)
     el.focus()
+    trackCaret()
     // Chain only after completing a key (insert ends `= `), so its values pop
     // up next. A value or header is terminal — re-running would re-offer it.
     if (item.insert.endsWith("= ")) refresh()
@@ -259,6 +260,7 @@ function escapeHtml(s: string): string {
 
 function onInput(e: Event) {
   emit("update:modelValue", (e.target as HTMLTextAreaElement).value)
+  trackCaret()
   // Deleting text (backspace, forward-delete, cut) shouldn't summon the popup —
   // the author is removing, not asking for suggestions. Close it and stop.
   if ((e as InputEvent).inputType?.startsWith("delete")) {
@@ -276,9 +278,28 @@ function syncScroll() {
   if (completion.value) position()
 }
 
-// ── Remote carets ────────────────────────────────────────────────────────────
+// ── Line numbers ─────────────────────────────────────────────────────────────
 const scroll = ref({ left: 0, top: 0 })
 const starts = computed(() => lineStarts(props.modelValue))
+// Every line the caret can reach, the empty one after a final newline included.
+const lineTotal = computed(() => starts.value.length)
+const digits = computed(() => Math.max(2, String(lineTotal.value).length))
+// 0-based index of the line holding the caret's moving end.
+const caretLine = ref(0)
+
+function trackCaret() {
+  const el = textarea.value
+  if (!el) return
+  const head = el.selectionDirection === "backward" ? el.selectionStart : el.selectionEnd
+  caretLine.value = lineOf(starts.value, head)
+}
+// A Colleague's edit above the caret moves its line without a local event.
+watch(
+  () => props.modelValue,
+  () => nextTick(trackCaret),
+)
+
+// ── Remote carets ────────────────────────────────────────────────────────────
 // The name flag shows for a while after a caret moves, then folds to a tab.
 const NAME_SHOWN_MS = 2000
 // Flags this close to the top edge drop below their line instead, unclipped.
@@ -327,77 +348,95 @@ const remote = computed(() =>
 <template>
   <div class="editor">
     <div class="code">
-      <div ref="backdrop" class="backdrop" aria-hidden="true" v-html="highlighted" />
-      <div v-if="remote.length" class="remote" aria-hidden="true">
-        <div
-          class="remote-content"
-          :style="{ transform: `translate(${-scroll.left}px, ${-scroll.top}px)` }"
-        >
-          <template v-for="c in remote" :key="c.clientId">
-            <div
-              v-for="(r, i) in c.selection"
-              :key="i"
-              class="remote-selection"
-              :style="{
-                '--who': c.color,
-                left: r.x + 'px',
-                top: r.y + 'px',
-                width: r.w + 'px',
-                height: metrics.lineHeight + 'px',
-              }"
-            />
-            <div
-              class="remote-caret"
-              :class="{ named: c.named, below: c.below }"
-              :style="{
-                '--who': c.color,
-                '--who-ink': c.ink,
-                left: c.x + 'px',
-                top: c.y + 'px',
-                height: metrics.lineHeight + 'px',
-              }"
-            >
-              <span class="remote-flag"
-                ><PersonFace v-if="c.picture" :picture="c.picture" class="flag-face" />{{
-                  c.label
-                }}</span
-              >
-            </div>
-          </template>
+      <div class="gutter" aria-hidden="true" :style="{ '--digits': digits }">
+        <div class="gutter-lines" :style="{ transform: `translateY(${-scroll.top}px)` }">
+          <div
+            v-for="n in lineTotal"
+            :key="n"
+            class="gutter-line"
+            :class="{ current: n - 1 === caretLine }"
+          >
+            {{ n }}
+          </div>
         </div>
       </div>
-      <textarea
-        ref="textarea"
-        class="input"
-        :value="modelValue"
-        :readonly="readonly"
-        spellcheck="false"
-        autocapitalize="off"
-        autocorrect="off"
-        autocomplete="off"
-        :aria-label="t.editor.sourceLabel"
-        @beforeinput="onBeforeinput"
-        @input="onInput"
-        @scroll="syncScroll"
-        @keydown="onKeydown"
-        @blur="completion = null"
-      ></textarea>
-      <ul
-        v-if="completion"
-        ref="popupEl"
-        class="completion"
-        :style="{ left: popup.left + 'px', top: popup.top + 'px' }"
-      >
-        <li
-          v-for="(item, i) in completion.items"
-          :key="item.label"
-          :class="{ active: i === selected }"
-          @mousedown.prevent="accept(i)"
+      <div class="surface">
+        <div ref="backdrop" class="backdrop" aria-hidden="true" v-html="highlighted" />
+        <div v-if="remote.length" class="remote" aria-hidden="true">
+          <div
+            class="remote-content"
+            :style="{ transform: `translate(${-scroll.left}px, ${-scroll.top}px)` }"
+          >
+            <template v-for="c in remote" :key="c.clientId">
+              <div
+                v-for="(r, i) in c.selection"
+                :key="i"
+                class="remote-selection"
+                :style="{
+                  '--who': c.color,
+                  left: r.x + 'px',
+                  top: r.y + 'px',
+                  width: r.w + 'px',
+                  height: metrics.lineHeight + 'px',
+                }"
+              />
+              <div
+                class="remote-caret"
+                :class="{ named: c.named, below: c.below }"
+                :style="{
+                  '--who': c.color,
+                  '--who-ink': c.ink,
+                  left: c.x + 'px',
+                  top: c.y + 'px',
+                  height: metrics.lineHeight + 'px',
+                }"
+              >
+                <span class="remote-flag"
+                  ><PersonFace v-if="c.picture" :picture="c.picture" class="flag-face" />{{
+                    c.label
+                  }}</span
+                >
+              </div>
+            </template>
+          </div>
+        </div>
+        <textarea
+          ref="textarea"
+          class="input"
+          :value="modelValue"
+          :readonly="readonly"
+          spellcheck="false"
+          autocapitalize="off"
+          autocorrect="off"
+          autocomplete="off"
+          :aria-label="t.editor.sourceLabel"
+          @beforeinput="onBeforeinput"
+          @input="onInput"
+          @scroll="syncScroll"
+          @keydown="onKeydown"
+          @keyup="trackCaret"
+          @mouseup="trackCaret"
+          @select="trackCaret"
+          @focus="trackCaret"
+          @blur="completion = null"
+        ></textarea>
+        <ul
+          v-if="completion"
+          ref="popupEl"
+          class="completion"
+          :style="{ left: popup.left + 'px', top: popup.top + 'px' }"
         >
-          <span class="label">{{ item.label }}</span>
-          <span v-if="item.detail" class="detail">{{ item.detail }}</span>
-        </li>
-      </ul>
+          <li
+            v-for="(item, i) in completion.items"
+            :key="item.label"
+            :class="{ active: i === selected }"
+            @mousedown.prevent="accept(i)"
+          >
+            <span class="label">{{ item.label }}</span>
+            <span v-if="item.detail" class="detail">{{ item.detail }}</span>
+          </li>
+        </ul>
+      </div>
     </div>
     <div v-if="error" class="editor-error" role="alert">
       <span class="font-semibold">{{ t.editor.cantParse }}</span> {{ error }}
@@ -423,9 +462,46 @@ const remote = computed(() =>
   min-height: 0;
 }
 .code {
-  position: relative;
+  /* The source's type metrics, shared by the gutter, the backdrop and the input
+     so a line number, a coloured line and its caret all sit on one baseline. */
+  --code-size: 0.8rem;
+  /* Integer px, NOT a unitless ratio: a fractional line box (0.8rem × 1.6 =
+     20.48px) is rounded differently by a <textarea> than by the <pre> backdrop,
+     so the caret drifts further from its glyph the more lines precede it —
+     visible at the bottom of a tall file. An integer height rounds identically. */
+  --code-line: 20px;
+  --code-pad-block: 0.9rem;
   flex: 1;
   min-height: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  font-size: var(--code-size);
+}
+/* Line numbers: outside the textarea, so they never scroll sideways and copy
+   never picks them up. Muted until the caret's line, which reads at full ink. */
+.gutter {
+  position: relative;
+  overflow: hidden;
+  width: calc(var(--digits) * 1ch + 1.25rem);
+  padding: var(--code-pad-block) 0.5rem 0 0.75rem;
+  background: var(--color-base-100);
+  border-right: 1px solid var(--color-base-200);
+  color: var(--color-ink-muted);
+  line-height: var(--code-line);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  pointer-events: none;
+}
+.gutter-line {
+  height: var(--code-line);
+}
+.code:focus-within .gutter-line.current {
+  color: var(--color-base-content);
+}
+.surface {
+  position: relative;
+  min-width: 0;
 }
 /* Backdrop (highlighted) and textarea (input) share identical box metrics so the
    transparent input text sits exactly over its colored Shiki copy. */
@@ -435,14 +511,10 @@ const remote = computed(() =>
   inset: 0;
   margin: 0;
   border: 0;
-  padding: 0.9rem 1rem;
+  padding: var(--code-pad-block) 1rem;
   font-family: inherit; /* Fira Code, from the global theme */
-  font-size: 0.8rem;
-  /* Integer px, NOT a unitless ratio: a fractional line box (0.8rem × 1.6 =
-     20.48px) is rounded differently by a <textarea> than by the <pre> backdrop,
-     so the caret drifts further from its glyph the more lines precede it —
-     visible at the bottom of a tall file. An integer height rounds identically. */
-  line-height: 20px;
+  font-size: var(--code-size);
+  line-height: var(--code-line);
   tab-size: 2;
   white-space: pre;
 }
