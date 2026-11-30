@@ -115,6 +115,9 @@ interface Cell {
   glyph: string
   glyphCls: string
   slipForecast: boolean // a Forecast after the latest estimate: a dashed △, not ◌
+  // a dotted leader from the bar's end to the Status column: "full" in the
+  // empty Weeks after the bar, "right" from the last glyph out
+  lead: "none" | "right" | "full"
 }
 
 // rows × weeks render matrix, computed once.
@@ -141,6 +144,7 @@ const matrix = computed<Cell[][]>(() =>
         glyph: m ? GLYPH[m] : "",
         glyphCls: m ? MARKER_CLASS[m] : "",
         slipForecast: m === "forecast" && w === row.forecastWeek,
+        lead: w > row.barEndWeek ? "full" : w === row.barEndWeek ? "right" : "none",
       }
     }),
   ),
@@ -403,6 +407,11 @@ const bandStyle = computed(() => ({
             class="bar"
             :class="[cell.line, TONE_TEXT[tone(row)], { dashed: cell.dashed }]"
           ></i>
+          <i
+            v-if="cell.lead !== 'none'"
+            class="lead"
+            :class="[cell.lead, TONE_TEXT[tone(row)]]"
+          ></i>
           <i v-if="cell.isStart" class="riser" :class="TONE_TEXT[tone(row)]"></i>
           <span v-if="cell.slipForecast" class="glyph" :class="cell.glyphCls"
             ><svg class="tri-dash" viewBox="0 0 12 12" role="img" :aria-label="t.grid.forecastSlip">
@@ -631,7 +640,12 @@ const bandStyle = computed(() => ({
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding-block: 0.5rem;
+  /* Size containment keeps the label from stretching its rows: a one-Feature
+     Area's row would grow to the label's full length. The min-height is the
+     label's own floor; it wraps onto a second line within it. */
+  contain: size;
+  min-height: 4rem;
+  padding-block: 0.25rem;
   background: var(--color-base-200);
   border-right: 1px solid var(--color-base-300);
 }
@@ -651,7 +665,7 @@ const bandStyle = computed(() => ({
   border-top: var(--frontier);
 }
 /* Reads bottom-to-top, like a chart's Y-axis label — the one dimension a band
-   has room in. Truncates (with a title tooltip) for a single-Feature band. */
+   has room in. Wraps onto a second line, then truncates (with a title tooltip). */
 .arealabel {
   display: flex;
   align-items: center;
@@ -670,8 +684,9 @@ const bandStyle = computed(() => ({
   transform: rotate(180deg);
   max-height: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 .areacorner {
   left: 0;
@@ -891,6 +906,23 @@ const bandStyle = computed(() => ({
 .bar.dashed {
   background: repeating-linear-gradient(to right, currentColor 0 4px, transparent 4px 7px);
 }
+/* Carries the eye across empty Weeks to the row's Status; fainter than any bar. */
+.lead {
+  position: absolute;
+  top: 50%;
+  height: 1px;
+  transform: translateY(-50%);
+  background: repeating-linear-gradient(to right, currentColor 0 1px, transparent 1px 5px);
+  opacity: 0.5;
+}
+.lead.full {
+  left: 0;
+  right: 0;
+}
+.lead.right {
+  left: 50%;
+  right: 0;
+}
 /* Fixed height, not a share of the cell: a tall Area stretches its rows, and
    the tick must stay in scale with the line and glyphs beside it. */
 .riser {
@@ -914,14 +946,13 @@ const bandStyle = computed(() => ({
   border-radius: 0.3rem;
 }
 
-/* Chip in its own column, text beside it. Baseline alignment pins the chip to
-   the first line of a two-line Problem → Countermeasure; align-content keeps
-   one-line cells vertically centred. */
+/* Chip in its own column, text beside it, both centred on the row's axis so
+   the chip lines up with the bar rather than riding on the first line. */
 .learncell {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-content: center;
-  align-items: baseline;
+  align-items: center;
   column-gap: 0.5rem;
   min-height: 2rem;
   padding: 0.125rem 0.6rem;
@@ -970,33 +1001,26 @@ const bandStyle = computed(() => ({
   overflow-wrap: anywhere;
 }
 /* Problem → Countermeasure, one per line so a long Problem never truncates the
-   action. The Problem is what a reviewer must see first, so it leads in bold. The arrow hangs in
-   the gutter under the chip, so both lines start flush. */
+   action. The Problem is what a reviewer must see first, so it leads in bold. */
 .learncell .celltext {
-  line-height: 1.25;
+  line-height: 1.3;
+}
+.problem + .cm-line {
+  margin-top: 0.2rem;
 }
 .trouble .problem {
   font-weight: 700;
 }
+/* The arrow leads its line: a hanging arrow would collide with the centred chip. */
 .cm-line {
-  position: relative;
-  display: block;
-}
-.problem + .cm-line .arrow {
-  position: absolute;
-  right: 100%;
-  padding-right: 0.5rem; /* = the learncell column-gap: ends at the chip's edge */
-}
-/* No Problem stated: the Countermeasure is the first line, arrow inline. */
-.cm-line:first-child {
   display: flex;
   gap: 0.3em;
 }
-.cm-line:first-child .countermeasure {
+.cm-line .countermeasure {
   min-width: 0;
 }
 .arrow {
-  color: var(--color-ink-muted);
+  font-weight: 700;
 }
 
 /* Full text of a cell. Without anchor positioning it falls back to the UA's
