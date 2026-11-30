@@ -3,10 +3,11 @@
 # Reference Macroplan — a conformance sample exercising every field and state.
 # The authoritative definition of this format is docs/format.md.
 
-# Format version. Optional; the current version is 3. Omitting it means "3".
-# Version 3 replaces `note` with `problem` and `countermeasure` (ADR-0005);
-# version 2 added nested Features (`parent`, `weeks`, `reestimate_weeks`).
-macroplan_version = 3
+# Format version. Optional; the current version is 4. Omitting it means "4".
+# Version 4 writes nested items as Steps, `[[step]]` blocks (ADR-0006);
+# version 3 replaced `note` with `problem` and `countermeasure` (ADR-0005);
+# version 2 added nesting (`parent`, `weeks`, `reestimate_weeks`).
+macroplan_version = 4
 
 title = "Q3 — Checkout revamp"
 
@@ -75,12 +76,14 @@ start = 2026-06-22
 original = 2026-07-06
 status = "on-track"
 
-# Nested Features (v2): a parent carries no dates — they are derived from its
-# children, which chain in file order. Children plan in `weeks`; the first leaf
-# of the chain sets `start`, the anchor. Planned: Vendor contract 06-01…06-08
-# (◯ 06-08), Integration 06-15…06-29 (◯ 06-29). Vendor contract landed a week
-# late, so Integration can't start before 06-22: its Forecast is 07-06, a
-# dashed △ after its unmoved ◯.
+# Steps (v4): a Feature is broken down into `[[step]]` blocks, each naming its
+# Feature with `feature`. A Feature with Steps carries no dates: they are derived
+# from its Steps, which chain in file order. Steps plan in `weeks`; the first
+# leaf Step of the chain sets `start`, the anchor. Planned: Vendor contract
+# 06-01…06-08 (◯ 06-08), Integration 06-15…06-29 (◯ 06-29). Vendor contract
+# landed a week late, so Integration can't start before 06-22: its Forecast is
+# 07-06, a dashed △ after its unmoved ◯. The Feature still carries its own
+# Status, Problem and Countermeasure: those are judgements.
 [[feature]]
 name = "Checkout flow"
 area = "Product"
@@ -88,36 +91,49 @@ status = "at-risk"
 problem = "Vendor slip is eating the buffer."
 countermeasure = "Cut Rollout to the two largest markets."
 
-[[feature]]
+[[step]]
+feature = "Checkout flow"
 name = "Vendor contract"
-parent = "Checkout flow"
 start = 2026-06-01
 weeks = 2
 delivered = 2026-06-15
 
-[[feature]]
+[[step]]
+feature = "Checkout flow"
 name = "Integration"
-parent = "Checkout flow"
 weeks = 3
 
-# A later leaf with its own `start` is unlinked from its predecessor: it starts
-# 06-29 whatever Integration does — overlapping it here — so Integration's slip
-# never reaches it, and the chain carries on from it.
-[[feature]]
+# A later leaf Step with its own `start` is unlinked from its predecessor: it
+# starts 06-29 whatever Integration does — overlapping it here — so
+# Integration's slip never reaches it, and the chain carries on from it.
+[[step]]
+feature = "Checkout flow"
 name = "Load testing"
-parent = "Checkout flow"
 start = 2026-06-29
 weeks = 2
 
-# A re-estimate on a child revises its Duration: Rollout is planned 07-13…07-20
-# after Load testing (◯ 07-20); its `△` lands at its real start plus 3 weeks
-# (07-27), and moves with the chain. Checkout flow's Original Estimate and
-# Forecast are the latest of its children's: ◯ 07-20, Forecast 07-27.
-[[feature]]
+# A Step can itself be broken down: `parent` names another Step of the same
+# Feature. Rollout then has no `weeks` of its own: it is the sum of its Steps.
+[[step]]
+feature = "Checkout flow"
 name = "Rollout"
-parent = "Checkout flow"
+
+# A re-estimate on a Step revises its Duration: Pilot is planned 07-13…07-20
+# after Load testing (◯ 07-20); its `△` lands at its real start plus 3 weeks
+# (07-27), and moves with the chain. General availability follows it. Checkout
+# flow's Original Estimate and Forecast are the latest of its Steps'.
+[[step]]
+feature = "Checkout flow"
+name = "Pilot"
+parent = "Rollout"
 weeks = 2
 reestimate_weeks = [3]
+
+[[step]]
+feature = "Checkout flow"
+name = "General availability"
+parent = "Rollout"
+weeks = 1
 
 # Weeks the whole team is off. Drawn as hatched columns; they move no date.
 # `to` is optional (absent → the single week of `from`).
@@ -126,7 +142,8 @@ name = "Summer offsite"
 from = 2026-07-27
 to = 2026-07-31
 
-# Milestones tie a due week to the features that must ship by then.
+# Milestones tie a due week to the Features that must ship by then. They name
+# Features only, never Steps.
 [[milestone]]
 name = "Code freeze"
 week = 2026-06-29
@@ -137,8 +154,8 @@ name = "MVP go-live"
 week = 2026-07-06
 requires = ["Auth", "Payments", "Dashboard"]
 
-# A milestone may require a Feature at any depth — requiring a parent is met
-# once every one of its children has been delivered.
+# Requiring a Feature that has Steps is met once every one of its Steps has been
+# delivered.
 [[milestone]]
 name = "Beta launch"
 week = 2026-07-13

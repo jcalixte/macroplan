@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest"
+import exampleToml from "../../docs/macroplan.example.toml?raw"
 import { tutorialPlans } from "./tutorial"
 import { parseMacroplan } from "../model/parse"
 import { buildPlan } from "../model/plan"
@@ -13,6 +14,18 @@ describe("tutorial lessons", () => {
     expect(lessons).toHaveLength(6)
     const titles = lessons.map((src) => build(src).title)
     expect(new Set(titles).size).toBe(6)
+  })
+
+  it("write nested plans with [[step]], never a [[feature]] with a parent", () => {
+    for (const src of lessons) {
+      expect(() => parseMacroplan(src)).not.toThrow()
+      expect(src).not.toMatch(/\[\[feature\]\][^[]*\nparent = /)
+    }
+    expect(lessons[3]).toContain("[[step]]")
+  })
+
+  it("the reference example parses and declares format 4", () => {
+    expect(parseMacroplan(exampleToml).version).toBe(4)
   })
 
   it("lesson 1 has one Feature still before its Original Estimate", () => {

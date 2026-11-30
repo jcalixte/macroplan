@@ -1,4 +1,4 @@
-# Macroplan TOML Format — v3
+# Macroplan TOML Format — v4
 
 The portable, tool-independent definition of a **Macroplan**: a week-by-week
 delivery plan that records what a team promised, every time an estimate slipped,
@@ -25,13 +25,16 @@ A file MAY declare the format version at the top level:
 macroplan_version = 1
 ```
 
-- **Optional.** An absent marker means the current version (`3`).
-- **Integer**, monotonically increasing. This document defines version **3**.
-  Version **2** is the same format with a single free `note` in place of
-  `problem` and `countermeasure`, and none of the Status rules that go with them
+- **Optional.** An absent marker means the current version (`4`).
+- **Integer**, monotonically increasing. This document defines version **4**,
+  which writes nested items as **Steps**, `[[step]]` blocks
+  ([ADR-0006](adr/0006-steps-are-not-features.md)). Version **3** is the same
+  format with nesting written as `[[feature]]` blocks carrying a `parent`
+  ([ADR-0004](adr/0004-nesting-by-parent-name.md), superseded by ADR-0006).
+  Version **2** is version 3 with a single free `note` in place of `problem` and
+  `countermeasure`, and none of the Status rules that go with them
   ([ADR-0005](adr/0005-problem-and-countermeasure-replace-note.md)). Version
-  **1** is version 2 without nested Features (`parent`, `weeks`,
-  `reestimate_weeks`).
+  **1** is version 2 without nesting (`parent`, `weeks`, `reestimate_weeks`).
 - A consumer that understands version _N_ **MUST reject** a file declaring a
   version **greater than** _N_ (rather than silently mis-rendering it), and
   SHOULD accept any version ≤ _N_ it still supports.
@@ -39,50 +42,64 @@ macroplan_version = 1
   semantics below — a new optional field does not require a bump.
 
 Producers SHOULD emit `macroplan_version` so a file self-describes its target,
-and SHOULD emit the lowest version that describes the plan: `3` only when it
-uses `problem` or `countermeasure`, `2` only when it uses `parent`, so older
-tools keep reading every plan they can. A file that **declares** `1` and uses
-`parent` MUST be rejected, and so must a file that declares `1` or `2` and uses
-`problem` or `countermeasure`.
+and SHOULD emit the lowest version that describes the plan: `4` only when it
+uses `[[step]]`, `3` when it uses `problem` or `countermeasure`, `2` when it
+nests with `parent`, so older tools keep reading every plan they can. A file
+that **declares** `1` and uses `parent` MUST be rejected, and so must a file
+that declares `1` or `2` and uses `problem` or `countermeasure`, or that
+declares `3` or less and uses `[[step]]`.
 
-**Reading an older file.** A v1 or v2 `note` is read as the Feature's
-`problem`, whatever its Status, so no authored text is lost. The Status rules
-(see _Status_) apply to v3 files only: a v2 at-risk Feature without a
-Countermeasure is still valid. Because an absent marker means v3, an unmarked
-file that uses `note` is rejected; declaring `macroplan_version = 2` makes it
-valid again.
+**Reading an older file.**
+
+- A v1 or v2 `note` is read as the Feature's `problem`, whatever its Status, so
+  no authored text is lost. The Status rules (see _Status_) apply to v3 and v4
+  files only: a v2 at-risk Feature without a Countermeasure is still valid.
+  Because an absent marker means v4, an unmarked file that uses `note` is
+  rejected; declaring `macroplan_version = 2` makes it valid again.
+- A v2 or v3 file is read under its own rules, and each nested `[[feature]]`
+  (one with a `parent`) becomes a Step of the top-level Feature at the root of
+  its chain. Its `parent` is resolved by name, as it was written, and its
+  Milestones may still require any of them.
+- A v4 file (declared, or unmarked) that writes a `[[feature]]` with `parent`,
+  `weeks` or `reestimate_weeks` is rejected with a pointer: write the block as
+  `[[step]]` with `feature = "<top-level Feature>"`, or declare
+  `macroplan_version = 3`. Migrating a file means exactly that, plus raising
+  the version.
 
 ## Top-level fields
 
 | Key                 | Required | Type              | Default                | Meaning                                                                               |
 | ------------------- | -------- | ----------------- | ---------------------- | ------------------------------------------------------------------------------------- |
-| `macroplan_version` | no       | integer (`1`–`3`) | `3`                    | Format version (see above).                                                           |
+| `macroplan_version` | no       | integer (`1`–`4`) | `4`                    | Format version (see above).                                                           |
 | `title`             | no       | string            | `"Untitled Macroplan"` | Display name of the plan.                                                             |
 | `start`             | no       | date              | auto-fit               | Left edge of the plan's week span. **Only extends** the span; never clips a feature.  |
 | `end`               | no       | date              | auto-fit               | Right edge of the plan's week span. **Only extends** the span; never clips a feature. |
 
-Zero or more `[[feature]]`, `[[milestone]]` and `[[break]]` blocks follow.
+Zero or more `[[feature]]`, `[[step]]`, `[[milestone]]` and `[[break]]` blocks
+follow.
 
 ## `[[feature]]`
 
-A unit of work, read left-to-right as a story: where it started, what was first
-promised, every slip, and when it shipped.
+A main deliverable, read left-to-right as a story: where it started, what was
+first promised, every slip, and when it shipped. A Feature is dated, never sized
+in weeks, and never nests: a Feature broken down has [Steps](#steps).
 
-| Key                | Required              | Type                                         | Default | Meaning                                                                                                                                    |
-| ------------------ | --------------------- | -------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`             | **yes**               | non-empty string                             | —       | Identifies the feature; the **join key** for a milestone's `requires`.                                                                     |
-| `start`            | see _Nested Features_ | date                                         | —       | The week work began. In a chain, required on its first leaf; on a later leaf it unlinks it from its predecessor.                           |
-| `original`         | see _Nested Features_ | date                                         | —       | The **Original Estimate** — the immovable baseline all lateness is judged against ([ADR-0001](adr/0001-original-estimate-as-baseline.md)). |
-| `reestimates`      | no                    | array of dates                               | `[]`    | Each later week the estimate slipped to (a slip, `△`). Order-independent.                                                                  |
-| `parent`           | no                    | non-empty string                             | —       | The `name` of the parent Feature; makes this Feature a child (v2). Absent → top-level.                                                     |
-| `weeks`            | see _Nested Features_ | integer ≥ 1                                  | —       | A child's planned **Duration**, in weeks (v2).                                                                                             |
-| `reestimate_weeks` | no                    | array of integers ≥ 1                        | `[]`    | A child's re-estimated Durations, each longer than the one before (v2).                                                                    |
-| `delivered`        | no                    | date                                         | —       | The week the feature actually shipped. Absent → still in flight.                                                                           |
-| `learning`         | no                    | string                                       | —       | A post-delivery takeaway.                                                                                                                  |
-| `status`           | no                    | `"on-track"` \| `"at-risk"` \| `"off-track"` | —       | In-flight confidence. Meaningful only while undelivered.                                                                                   |
-| `problem`          | see _Status_          | non-empty string                             | —       | Why the feature is in trouble, stated as fact. At-risk or off-track only (v3).                                                             |
-| `countermeasure`   | see _Status_          | non-empty string                             | —       | The action that answers the Problem. Required when at-risk; forbidden otherwise (v3).                                                      |
-| `area`             | no                    | non-empty string                             | —       | The **Area** this feature belongs to — a named group of features sharing a discipline or owner. Absent → ungrouped.                        |
+| Key              | Required     | Type                                         | Default | Meaning                                                                                                                                    |
+| ---------------- | ------------ | -------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`           | **yes**      | non-empty string                             | —       | Identifies the feature; the **join key** for a milestone's `requires`.                                                                     |
+| `start`          | see _Steps_  | date                                         | —       | The week work began. Required on a Feature without Steps.                                                                                  |
+| `original`       | see _Steps_  | date                                         | —       | The **Original Estimate** — the immovable baseline all lateness is judged against ([ADR-0001](adr/0001-original-estimate-as-baseline.md)). |
+| `reestimates`    | no           | array of dates                               | `[]`    | Each later week the estimate slipped to (a slip, `△`). Order-independent.                                                                  |
+| `delivered`      | no           | date                                         | —       | The week the feature actually shipped. Absent → still in flight.                                                                           |
+| `learning`       | no           | string                                       | —       | A post-delivery takeaway.                                                                                                                  |
+| `status`         | no           | `"on-track"` \| `"at-risk"` \| `"off-track"` | —       | In-flight confidence. Meaningful only while undelivered.                                                                                   |
+| `problem`        | see _Status_ | non-empty string                             | —       | Why the feature is in trouble, stated as fact. At-risk or off-track only (v3+).                                                            |
+| `countermeasure` | see _Status_ | non-empty string                             | —       | The action that answers the Problem. Required when at-risk; forbidden otherwise (v3+).                                                     |
+| `area`           | no           | non-empty string                             | —       | The **Area** this feature belongs to — a named group of features sharing a discipline or owner. Absent → ungrouped. Its Steps sit in it.   |
+
+**A Feature with Steps** carries no `start`, `original`, `reestimates` or
+`delivered`: they are derived from its Steps. It keeps `status`, `problem`,
+`countermeasure`, `learning` and `area`, because those are judgements.
 
 **Constraint — unique names:** feature `name` values MUST be unique within a
 plan. Because milestone `requires` resolves by name, a duplicate would make a
@@ -100,8 +117,9 @@ A dated checkpoint that depends on a set of features being delivered by then.
 | `week`     | **yes**  | date             | —       | When the milestone falls due.                                       |
 | `requires` | no       | array of strings | `[]`    | Feature `name`s that must be delivered on/before `week` to meet it. |
 
-A `requires` entry that names no existing feature counts as **unmet** (it can
-never be satisfied) — useful for catching typos.
+In v4 a `requires` entry that names no Feature is **rejected**: that catches
+typos, and a Step's name too, since a Milestone never names a Step. In a v2 or
+v3 file such an entry counts as **unmet** (it can never be satisfied).
 
 ## `[[break]]`
 
@@ -167,63 +185,99 @@ area = "Communication"
   with the first one that appears in the file — a renderer never invents a
   capitalization the author didn't type.
 
-### Nested Features
+### Steps
 
-A Feature can be broken into child Features, which can have children of their
-own. A child names its parent with `parent`; nesting is never written with
-TOML's nested tables ([ADR-0004](adr/0004-nesting-by-parent-name.md)).
+A Feature is broken down into **Steps**, each its own `[[step]]` block. A Step is
+a piece of a Feature sized by a Duration rather than dated, in a chain where
+each waits for the one before. A Step may itself be broken down into Steps, to
+any depth. Steps are never written with TOML's nested tables, and never at the
+top of the plan: every Step names its Feature
+([ADR-0006](adr/0006-steps-are-not-features.md), which supersedes
+[ADR-0004](adr/0004-nesting-by-parent-name.md)).
 
 ```toml
 [[feature]]
 name = "Payments"
 area = "Platform"
 
-[[feature]]
+[[step]]
+feature = "Payments"
 name = "Vendor contract"
-parent = "Payments"
-start = 2026-06-01   # the first leaf anchors the chain
+start = 2026-06-01   # the first leaf Step anchors the chain
 weeks = 2
 delivered = 2026-06-15
 
-[[feature]]
+[[step]]
+feature = "Payments"
 name = "Integration"
-parent = "Payments"
 weeks = 3
 reestimate_weeks = [4]
 ```
 
-**Siblings form a chain, in file order**: each one starts the week after the
-one before it ends. Which keys a Feature may carry depends on where it sits:
+A Step carries:
 
-| Position                                 | Carries                                                                | Must not carry                                                                             |
-| ---------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Top-level, no children                   | `start`, `original` (required), `reestimates`, `delivered`             | `weeks`, `reestimate_weeks`                                                                |
-| Parent (has children), at any depth      | `status`, `problem`, `countermeasure`, `learning`; `area` if top-level | `start`, `original`, `reestimates`, `delivered`, `weeks`, `reestimate_weeks` — all derived |
-| Child without children                   | `weeks` (required), `reestimate_weeks`, `delivered`; `start` to unlink | `original`, `reestimates`, `area`                                                          |
-| First leaf of a top-level parent's chain | as a child, plus `start` (required) — the anchor of the chain          | —                                                                                          |
+| Key                | Required                | Type                                         | Default | Meaning                                                                                                                     |
+| ------------------ | ----------------------- | -------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `name`             | **yes**                 | non-empty string                             | —       | Identifies the Step; unique within its Feature.                                                                             |
+| `feature`          | **yes**                 | non-empty string                             | —       | The `name` of the Feature the Step belongs to. Names no Feature → rejected.                                                 |
+| `parent`           | no                      | non-empty string                             | —       | The `name` of another Step of the **same Feature** this Step is part of. Absent → the Step belongs to the Feature directly. |
+| `weeks`            | on a Step without Steps | integer ≥ 1                                  | —       | The planned **Duration**, in weeks.                                                                                         |
+| `reestimate_weeks` | no                      | array of integers ≥ 1                        | `[]`    | Re-estimated Durations, each longer than the one before.                                                                    |
+| `start`            | on the anchor           | date                                         | —       | The week work began. Required on the first leaf Step; on a later leaf Step it unlinks it from its predecessor.              |
+| `delivered`        | no                      | date                                         | —       | The week the Step shipped. Absent → still in flight.                                                                        |
+| `learning`         | no                      | string                                       | —       | A post-delivery takeaway.                                                                                                   |
+| `status`           | no                      | `"on-track"` \| `"at-risk"` \| `"off-track"` | —       | In-flight confidence (see _Status_).                                                                                        |
+| `problem`          | see _Status_            | non-empty string                             | —       | Why the Step is in trouble, stated as fact.                                                                                 |
+| `countermeasure`   | see _Status_            | non-empty string                             | —       | The action that answers the Problem.                                                                                        |
 
-- **`start` anchors a tree on its first leaf** in reading order. Every other
-  date in the tree follows from the Durations.
-- **A later leaf may set its own `start` to unlink it** from its predecessor:
-  it starts that week whatever its predecessor does, even overlapping it or
-  after a gap, and the chain carries on from it. Its predecessor's slips no
-  longer reach it, and delivering before its predecessor is not out of order.
-  Only a leaf carries `start`: to unlink a nested parent, set it on that
-  parent's first leaf.
+**Which keys a block may carry depends on where it sits:**
+
+| Position                                       | Carries                                                                   | Must not carry                                                  |
+| ---------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Feature without Steps                          | `start`, `original` (both required), `reestimates`, `delivered`           | `weeks`, `reestimate_weeks`, `parent`                           |
+| Feature with Steps                             | `status`, `problem`, `countermeasure`, `learning`, `area`                 | `start`, `original`, `reestimates`, `delivered` — all derived   |
+| Step without Steps                             | `weeks` (required), `reestimate_weeks`, `delivered`; `start` to unlink    | `original`, `reestimates`, `area`                               |
+| Step with Steps                                | `status`, `problem`, `countermeasure`, `learning`                         | `start`, `delivered`, `weeks`, `reestimate_weeks` — all derived |
+| First leaf Step of a Feature, in reading order | as a Step without Steps, plus `start` (required): the anchor of the chain | —                                                               |
+
+- **A Step's Feature and parent resolve by name.** `feature` names a
+  `[[feature]]`. `parent`, when present, names a Step of that same Feature; when
+  absent, the Step belongs to the Feature itself. A `parent` naming no Step of
+  that Feature, naming the Step itself, or forming a cycle is rejected.
+- **Name scopes.** Feature names are unique across the plan. Step names are
+  unique within their Feature, at any depth, and may repeat across Features:
+  both "Payments" and "Search" can have a Step named "Design". A Step is
+  identified by its Feature and its name, written `Payments › Design`
+  (U+203A) in messages and in the app.
+- **Siblings form a chain, in file order**: each starts the week after the one
+  before it ends. Reading order is the order of the `[[step]]` blocks in the
+  file.
+- **`start` anchors a Feature's Steps on the first leaf Step** in reading order.
+  Every other date follows from the Durations.
+- **A later leaf Step may set its own `start` to unlink it** from its
+  predecessor: it starts that week whatever its predecessor does, even
+  overlapping it or after a gap, and the chain carries on from it. Its
+  predecessor's slips no longer reach it, and delivering before its
+  predecessor is not out of order. Only a leaf Step carries `start`: to unlink
+  a Step that has Steps, set it on its first leaf Step.
 - **`reestimate_weeks` only grows.** Each value is longer than `weeks` and the
-  value before it — a Re-estimate is always a slip.
-- **`parent` resolves by name**, like `requires`; names stay unique at every
-  depth. A `parent` naming no feature, naming itself, or forming a cycle is
-  rejected.
-- **`area` belongs to the top-level Feature only.** Children sit in their
-  parent's Area.
+  value before it: a Re-estimate is always a slip.
+- **`area` belongs to the Feature.** A Step sits in its Feature's Area and
+  never names one; `original` and `reestimates` are a Feature's keys, and a
+  Step that writes them is rejected with a pointer to `weeks` and
+  `reestimate_weeks`.
+- **A Milestone requires Features only.** In v4, a `requires` entry that names
+  no Feature, including a Step's name, is rejected. What is promised outside
+  the team is a Feature: a part of a Feature that a Milestone needs is its
+  own Feature. Requiring a Feature with Steps means requiring its derived
+  Delivery.
 
 ### Status
 
 The enum `on-track` \| `at-risk` \| `off-track`. No other value is valid. Lateness
 is **derived, never authored** — there is deliberately no "late" status.
 
-In a v3 file, an undelivered Feature's texts must agree with its Status:
+In a v3 or v4 file, an undelivered Feature's or Step's texts must agree with its Status:
 
 | Status      | `problem` | `countermeasure` |
 | ----------- | --------- | ---------------- |
@@ -234,7 +288,7 @@ In a v3 file, an undelivered Feature's texts must agree with its Status:
 
 An at-risk feature without a Countermeasure is off-track by definition, and an
 off-track one with a Countermeasure is at-risk, so both are rejected. A
-**delivered** feature (a parent: every child delivered) is exempt: its Status,
+**delivered** Feature or Step (one with Steps: every Step delivered) is exempt: its Status,
 Problem and Countermeasure are ignored, so recording a delivery never forces a
 cleanup.
 
@@ -269,8 +323,8 @@ a part of the format as the fields:
    **dashed** from the latest estimate to the dashed `△`.
 4. **Area banding.** Features are grouped into contiguous bands, one per Area.
    Bands appear in order of **first appearance** of the Area in the file;
-   within a band, features keep their authored order. A top-level feature's
-   subtree moves with it, each parent directly followed by its children. Features with **no**
+   within a band, features keep their authored order. A Feature's
+   Steps move with it, each Step directly followed by the Steps it contains. Features with **no**
    `area` form a single unlabelled band rendered **first**. Grouping therefore
    reorders rows relative to the file — a plan with no Areas is the degenerate
    case where every feature sits in that leading band and nothing moves.
@@ -288,33 +342,34 @@ a part of the format as the fields:
    pad a plan out to a holiday that falls after its last marker.
 8. **"Now".** The current week (Monday of today) drives overdue extension, the
    floor of every undelivered forecast, and the "now" line. It is contextual, not stored in the file.
-9. **Chains (v2).** Within a top-level tree, two chains are derived from the
-   anchor `start`, walking the leaves in reading order:
-   - **Planned** — each leaf runs for `weeks` from the week after its
+9. **Chains.** Within a Feature, two chains are derived from the anchor
+   `start`, walking its leaf Steps in reading order:
+   - **Planned** — each leaf Step runs for `weeks` from the week after its
      predecessor's Original Estimate (or from its own `start`); the last week
      is its **Original Estimate**. Computed from the file alone, it never
      moves.
-   - **Real** — a leaf with its own `start` starts that week, and the leaves
-     before it no longer count for the rest of the chain. Every other leaf
-     starts the week after the **latest** week any earlier leaf occupies: its delivery, or its forecast while undelivered. Its
+   - **Real** — a leaf Step with its own `start` starts that week, and the leaf
+     Steps before it no longer count for the rest of the chain. Every other
+     leaf Step starts the week after the **latest** week any earlier leaf Step
+     occupies: its delivery, or its forecast while undelivered. Its
      **forecast** is that start plus its latest Duration (the last
      `reestimate_weeks` value, else `weeks`), minus one week, and never
-     earlier than the current week while undelivered: an overdue leaf pushes
-     the rest of the chain from "now", before it is delivered. Each
-     `reestimate_weeks` value draws a `△` at the real start plus that Duration.
-     An early delivery pulls later leaves earlier, just as a late one pushes
-     them back.
-   - A leaf delivered while an earlier leaf in its chain (since the last
+     earlier than the current week while undelivered: an overdue leaf Step
+     pushes the rest of the chain from "now", before it is delivered. Each
+     `reestimate_weeks` value draws a `△` at the real start plus that
+     Duration. An early delivery pulls later Steps earlier, just as a late one
+     pushes them back.
+   - A leaf Step delivered while an earlier one in its chain (since the last
      `start`) is undelivered, or delivered later, is **out of order**: drawn
      as recorded, and flagged.
-10. **Parents (v2).** A parent's start is its earliest child's start, its
-    Original Estimate is the latest of its children's, and its forecast is the latest of its
-    children's. It is delivered once **every** child is, in the week the last of
-    them was delivered, and is judged on-time/late against its own derived
-    Original Estimate (rule 1). A parent never draws `△`. A milestone may require
-    a feature at any depth; requiring a parent means requiring its derived
-    delivery.
-11. **Folding.** A renderer may fold a parent's subtree. Fold state is a view
+10. **Features and Steps with Steps.** Its start is its earliest Step's start,
+    its Original Estimate is the latest of its Steps', and its forecast is the
+    latest of its Steps'. It is delivered once **every** Step is, in the week
+    the last of them was delivered, and is judged on-time/late against its own
+    derived Original Estimate (rule 1). It never draws `△`. A Milestone
+    requires Features only; requiring a Feature with Steps means requiring its
+    derived delivery.
+11. **Folding.** A renderer may fold a Feature's Steps. Fold state is a view
     preference and is never stored in the file; folding never changes the week
     span.
 12. **Status / Problem / Countermeasure / Learning.** Every row says what kind of text it shows. A
@@ -348,14 +403,17 @@ a part of the format as the fields:
 
 - [CONTEXT.md](../CONTEXT.md) — the ubiquitous language (Feature, Original
   Estimate, Re-estimate, Delivery, Milestone, Area, Week, Status, Problem,
-  Countermeasure, Learning, Duration, Forecast).
+  Countermeasure, Learning, Step, Duration, Forecast).
 - [ADR-0001](adr/0001-original-estimate-as-baseline.md) — why lateness is judged
   against the Original Estimate.
 - [ADR-0002](adr/0002-local-first-no-backend.md) — why the `.toml` file is the
   portable source of truth.
 - [ADR-0003](adr/0003-area-is-a-container-not-a-tag.md) — why a feature belongs
   to at most one Area.
-- [ADR-0004](adr/0004-nesting-by-parent-name.md) — why a child names its parent
-  with a flat key rather than nested tables.
+- [ADR-0004](adr/0004-nesting-by-parent-name.md) — why nesting names its
+  parent with a flat key rather than nested tables. Superseded by ADR-0006,
+  but its `parent` key lives on in `[[step]]` and in v2/v3 files.
+- [ADR-0006](adr/0006-steps-are-not-features.md) — why nested items are Steps,
+  written as `[[step]]` blocks, behind version 4.
 - [ADR-0005](adr/0005-problem-and-countermeasure-replace-note.md) — why `note`
   became a Problem and a Countermeasure, behind version 3.

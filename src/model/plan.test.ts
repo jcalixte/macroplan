@@ -224,7 +224,7 @@ describe("reference example (docs/macroplan.example.toml)", () => {
   it("conforms to the format the parser implements", () => {
     const raw = parseMacroplan(exampleToml)
     expect(raw.title).toBe("Q3 — Checkout revamp")
-    expect(raw.features).toHaveLength(10)
+    expect(raw.features).toHaveLength(12)
     expect(raw.milestones).toHaveLength(3)
   })
 
@@ -236,16 +236,18 @@ describe("reference example (docs/macroplan.example.toml)", () => {
       "Payments", // Platform
       "Dashboard",
       "Search", // Product — "product" in the file, merged case-insensitively
-      "Checkout flow", // Product, followed by its subtree
+      "Checkout flow", // Product, followed by its Steps
       "Vendor contract",
       "Integration",
       "Load testing",
       "Rollout",
+      "Pilot",
+      "General availability",
     ])
     expect(plan.bands).toEqual([
       { area: undefined, start: 0, span: 1 },
       { area: "Platform", start: 1, span: 2 },
-      { area: "Product", start: 3, span: 7 },
+      { area: "Product", start: 3, span: 9 },
     ])
   })
 
@@ -259,9 +261,12 @@ describe("reference example (docs/macroplan.example.toml)", () => {
     expect(at("Integration")).toEqual(["forecast@2026-07-06", "original@2026-06-29"])
     // Load testing: unlinked by its own start, so Integration's slip doesn't reach it.
     expect(at("Load testing")).toEqual(["original@2026-07-06"])
-    // Rollout: planned 07-13…07-20 after Load testing; re-estimated to 3 weeks.
-    expect(at("Rollout")).toEqual(["original@2026-07-20", "reestimate@2026-07-27"])
-    expect(at("Checkout flow")).toEqual(["forecast@2026-07-27", "original@2026-07-20"])
+    // Pilot: planned 07-13…07-20 after Load testing; re-estimated to 3 weeks.
+    expect(at("Pilot")).toEqual(["original@2026-07-20", "reestimate@2026-07-27"])
+    // Rollout and Checkout flow take the latest of their Steps': General availability.
+    expect(at("General availability")).toEqual(["forecast@2026-08-03", "original@2026-07-27"])
+    expect(at("Rollout")).toEqual(["forecast@2026-08-03", "original@2026-07-27"])
+    expect(at("Checkout flow")).toEqual(["forecast@2026-08-03", "original@2026-07-27"])
   })
 })
 

@@ -55,21 +55,21 @@ status = "on-track"`
   const nested = `[[feature]]
 name = "Checkout flow"
 
-[[feature]]
+[[step]]
+feature = "Checkout flow"
 name = "Vendor contract"
-parent = "Checkout flow"
 start = ${w(-4)}
 weeks = 2
 delivered = ${w(-2)}
 
-[[feature]]
+[[step]]
+feature = "Checkout flow"
 name = "Integration"
-parent = "Checkout flow"
 weeks = 3
 
-[[feature]]
+[[step]]
+feature = "Checkout flow"
 name = "Rollout"
-parent = "Checkout flow"
 weeks = 2`
 
   return [
@@ -83,7 +83,7 @@ weeks = 2`
 # Try: copy the [[feature]] block, rename the copy "Payments" and give it a
 # later start. A second row appears.
 ${NEXT}
-macroplan_version = 3
+macroplan_version = 4
 title = "Tutorial 1 · One feature"
 
 ${auth1}
@@ -99,7 +99,7 @@ ${auth1}
 #
 # Try: set Auth's \`delivered\` one week later and watch its ◉ become ▲.
 ${NEXT}
-macroplan_version = 3
+macroplan_version = 4
 title = "Tutorial 2 · It slipped"
 
 ${delivered}
@@ -117,7 +117,7 @@ ${delivered}
 # Try: set Search's status to "off-track". The editor tells you why that
 # fails. Delete its \`countermeasure\` line to fix it.
 ${NEXT}
-macroplan_version = 3
+macroplan_version = 4
 title = "Tutorial 3 · In trouble"
 
 ${delivered}
@@ -127,19 +127,20 @@ ${inFlight}
 
     `# Tutorial 4 of 6 · Break it down
 #
-# A child names its parent with \`parent\`. A parent has no dates of its own:
-# they come from its children. Children plan in \`weeks\` and chain in file
-# order: each starts the week after the one before it. Only the first child
-# needs a \`start\`. Click the ▸ beside Checkout flow to unfold it.
+# A Feature breaks down into Steps, each a [[step]] block that names its
+# Feature with \`feature\`. A Feature with Steps has no dates of its own: they
+# come from its Steps. Steps plan in \`weeks\` and chain in file order: each
+# starts the week after the one before it. Only the first Step needs a
+# \`start\`. Click the ▸ beside Checkout flow to unfold it.
 # Vendor contract landed a week late, so Integration's Forecast (dashed △)
 # moved a week right, and Rollout's with it.
 #
 # Try: set Vendor contract's \`delivered\` one more week later and watch
 # both Forecasts slide. Then give Rollout its own \`start\`: that cuts its
 # link to Integration, so the slip no longer reaches it.
-# A child re-estimates in weeks: \`reestimate_weeks = [3]\`.
+# A Step re-estimates in weeks: \`reestimate_weeks = [3]\`.
 ${NEXT}
-macroplan_version = 3
+macroplan_version = 4
 title = "Tutorial 4 · Break it down"
 
 ${delivered}
@@ -149,15 +150,15 @@ ${nested}
 
     `# Tutorial 5 of 6 · Areas & milestones
 #
-# \`area\` groups Features into labelled bands. Children belong to their
-# parent's Area. A [[milestone]] is a dated line that lists the Features
+# \`area\` groups Features into labelled bands. Steps sit in their
+# Feature's Area. A [[milestone]] is a dated line that lists the Features
 # that must be delivered by then in \`requires\`.
 # The plan's own \`start\` and \`end\` add empty weeks before and after.
 #
 # Try: add "Notifications" to Beta launch's \`requires\`. Then move
 # Notifications to the "Product" area.
 ${NEXT}
-macroplan_version = 3
+macroplan_version = 4
 title = "Tutorial 5 · Areas & milestones"
 start = ${w(-8)}
 end = ${w(6)}
@@ -183,13 +184,13 @@ requires = ["Search", "Checkout flow"]
 #
 # Now write your own. A checklist:
 #   1. A [[feature]] for each thing you promised: name, start, original.
-#   2. Break big ones down: children with \`parent\` and \`weeks\`.
+#   2. Break big ones down: [[step]] blocks with \`feature\` and \`weeks\`.
 #   3. Each review: add \`reestimates\` for slips, \`delivered\` when shipped,
 #      a \`status\` while in flight, a \`learning\` once done.
 #   4. Group with \`area\`, mark dates that matter with [[milestone]].
 # Start typing a key to get completions. ⌘K / Ctrl+K lists every command (⌥K / Alt+K if your browser takes ⌘K).
 # The full format: https://git.apoena.dev/julien/macroplan/src/branch/main/docs/format.md
-macroplan_version = 3
+macroplan_version = 4
 title = "My plan"
 `,
   ]
