@@ -28,6 +28,14 @@ _Avoid_: reschedule, new deadline
 The week a Feature is now expected to land, computed rather than recorded. It is the child's real start (its own start week if it authors one, else the Week after its predecessor's Delivery, or after its predecessor's latest expected week while the predecessor is still open) plus its **Duration**, and never earlier than the current Week: an open Feature past its latest estimate is forecast to land this Week, so an overdue slip shows (and carries down the chain) before the Delivery, not only once it lands. A top-level Feature has no chain, so its Forecast is its latest estimate, or this Week once overdue. It works in both directions: an early Delivery pulls later children earlier just as a late one pushes them back. It carries a predecessor's slip down the chain to every later child and up to the parent. A Forecast is arithmetic, never a decision: it is drawn apart from a **Re-estimate**, and on-time vs. late is still judged against the **Original Estimate**.
 _Avoid_: projection, auto re-estimate, knock-on, prediction
 
+**Slipping**:
+What a Feature with no **Status** reads when its **Forecast** lands after its latest estimate: a slip nobody has judged yet, shown with how many Weeks it amounts to. It is a fact read off the Forecast, never a Status: it is not trouble, and it is cleared by recording a **Re-estimate** or authoring a Status. A Feature with no Status and no slip reads _in flight_ once its start week has come, _planned_ before.
+_Avoid_: late (that word is a **Delivery**'s), at-risk, delayed
+
+**Cause**:
+The Feature a slip comes from: the nearest Feature up the chain that moved off plan by itself — overdue, delivered late, or re-estimated. A slipping Feature the chain pushed names its Cause; one that is overdue is its own Cause. A parent's slip names the Cause of its latest-landing child. Many slips usually share few Causes, and the Causes are what a review has to decide on.
+_Avoid_: root cause, blocker, culprit, origin
+
 **Delivery**:
 The week a Feature was actually completed. On-time (delivered on/before the Original Estimate) renders `◉`; late renders `▲`.
 _Avoid_: completion, done date, release
@@ -89,6 +97,7 @@ _Avoid_: schema version, file version, app version
 - `▨` a **Break** week (hatched column)
 - `┄` the stretch of a bar from the latest estimate to the Forecast
 - `→` reads Problem → Countermeasure; hidden when there is no Countermeasure
+- dashed amber chip: **Slipping**, followed by its **Cause** ("pushed by …", or "overdue")
 
 ## Relationships
 

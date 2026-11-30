@@ -320,7 +320,11 @@ a part of the format as the fields:
 12. **Status / Problem / Countermeasure / Learning.** Every row says what kind of text it shows. A
     delivered feature shows its `learning` behind a _learned_ label, or just
     "delivered on time" / "delivered late". An undelivered feature always
-    shows its Status word ("in flight" when absent). An at-risk or off-track
+    shows its Status word. With no Status it reads from the Forecast instead:
+    "slipping +Nw" when the Forecast lands N weeks after the latest estimate,
+    followed by its cause ("pushed by <feature>" when an earlier link of the
+    chain pushed it, "overdue" when it is the cause itself); otherwise "in
+    flight" once its start week has come, "planned" before. An at-risk or off-track
     feature then reads `problem → countermeasure`; with no Countermeasure
     (always the case off-track) it shows the problem alone, without the arrow.
     Each text gets at most two lines in a column of bounded width, so one long
