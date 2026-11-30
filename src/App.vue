@@ -29,6 +29,7 @@ import { areaPlan } from "./model/areaPlan"
 import type { Plan } from "./model/types"
 import { useMedia, NARROW, TOUCH } from "./composables/useMedia"
 import { useTheme } from "./composables/useTheme"
+import { useZoom } from "./composables/useZoom"
 import { useSplitPane } from "./composables/useSplitPane"
 import { matches, isTypingTarget, chordKeys, ariaChord, type Chord } from "./composables/shortcuts"
 
@@ -231,6 +232,7 @@ function toggleFoldAll() {
 
 const { theme, choice: themeChoice, choose: chooseTheme, toggle: toggleTheme } = useTheme()
 const otherTheme = computed(() => (theme.value === "dark" ? "light" : "dark"))
+const { zoom, zoomIn, zoomOut, resetZoom, canZoomIn, canZoomOut } = useZoom()
 
 const commands = computed<Command[]>(() => {
   const list: Command[] = (
@@ -285,6 +287,11 @@ const commands = computed<Command[]>(() => {
     chord: { key: "t" },
     run: toggleTheme,
   })
+  list.push(
+    { id: "zoom-in", group: "View", label: "Zoom in the Macroplan", run: zoomIn },
+    { id: "zoom-out", group: "View", label: "Zoom out the Macroplan", run: zoomOut },
+    { id: "zoom-reset", group: "View", label: "Reset the Macroplan zoom", run: resetZoom },
+  )
   if (themeChoice.value) {
     list.push({
       id: "theme-system",
@@ -484,6 +491,34 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           Macroplan
         </button>
       </div>
+      <div class="join" role="group" aria-label="Macroplan zoom">
+        <button
+          class="btn btn-ghost btn-sm btn-square join-item"
+          aria-label="Zoom out the Macroplan"
+          title="Zoom out the Macroplan"
+          :disabled="!canZoomOut"
+          @click="zoomOut"
+        >
+          −
+        </button>
+        <button
+          class="btn btn-ghost btn-sm join-item zoom-level"
+          aria-label="Reset the Macroplan zoom"
+          title="Reset the Macroplan zoom"
+          @click="resetZoom"
+        >
+          {{ Math.round(zoom * 100) }}%
+        </button>
+        <button
+          class="btn btn-ghost btn-sm btn-square join-item"
+          aria-label="Zoom in the Macroplan"
+          title="Zoom in the Macroplan"
+          :disabled="!canZoomIn"
+          @click="zoomIn"
+        >
+          +
+        </button>
+      </div>
       <button
         class="btn btn-ghost btn-sm btn-square"
         :aria-label="`Switch to the ${otherTheme} theme`"
@@ -648,6 +683,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
               :plan="plan"
               :expanded="expanded"
               :compact="narrow"
+              :zoom="zoom"
               @toggle="toggleExpanded"
               @inspect="inspecting = $event"
               @export-area="onAreaLabel"
@@ -718,6 +754,12 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
 </template>
 
 <style scoped>
+/* Fixed width so the header does not shift as the level goes 85% → 150%. */
+.zoom-level {
+  min-width: 3.25rem;
+  padding-inline: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
 /* Split view: wide enough for a commented TOML line (~88 columns of the
    0.8rem editor monospace) at desktop sizes, never crowding out the Macroplan.
    A width dragged on the splitter overrides the default through --source-w;

@@ -365,4 +365,62 @@ describe("App — Area export", () => {
     expect(w.find(".area-host").exists()).toBe(false)
     expect(w.find(".alert-error").exists()).toBe(true)
   })
+
+  it("never zooms the Area export, whatever the live zoom", async () => {
+    localStorage.setItem("macroplan:zoom", "1.5")
+    const w = mountSource(feat("Deck", "Training"))
+    let zoomAttr: string | null | undefined
+    vi.mocked(toBlob).mockImplementationOnce(async () => {
+      zoomAttr = document.querySelector(".area-host macroplan-grid-stub")?.getAttribute("zoom")
+      return new Blob(["png"])
+    })
+    await run(w, "download-area-png:Training")
+    expect(zoomAttr).toBe("1")
+  })
+})
+
+describe("grid zoom", () => {
+  const grid = (w: ReturnType<typeof mountApp>) => w.findComponent({ name: "MacroplanGrid" })
+  const commands = (w: ReturnType<typeof mountApp>) =>
+    w.findComponent({ name: "CommandPalette" }).props("commands") as Command[]
+
+  it("zooms the grid in from the header and remembers it", async () => {
+    const w = mountApp()
+    expect(grid(w).props("zoom")).toBe(1)
+    await w.find('[aria-label="Zoom in the Macroplan"]').trigger("click")
+    expect(grid(w).props("zoom")).toBe(1.15)
+    expect(localStorage.getItem("macroplan:zoom")).toBe("1.15")
+  })
+
+  it("shows the level and resets it on click", async () => {
+    const w = mountApp()
+    await w.find('[aria-label="Zoom in the Macroplan"]').trigger("click")
+    const reset = w.find('[aria-label="Reset the Macroplan zoom"]')
+    expect(reset.text()).toBe("115%")
+    await reset.trigger("click")
+    expect(grid(w).props("zoom")).toBe(1)
+  })
+
+  it("disables zooming in at the largest level", () => {
+    localStorage.setItem("macroplan:zoom", "1.5")
+    const w = mountApp()
+    expect(w.find('[aria-label="Zoom in the Macroplan"]').attributes("disabled")).toBeDefined()
+  })
+
+  it("offers zoom commands in the palette", async () => {
+    const w = mountApp()
+    const zoom = commands(w)
+      .filter((c) => c.id.startsWith("zoom-"))
+      .map((c) => [c.id, c.group, c.label, c.chord ?? null])
+    expect(zoom).toEqual([
+      ["zoom-in", "View", "Zoom in the Macroplan", null],
+      ["zoom-out", "View", "Zoom out the Macroplan", null],
+      ["zoom-reset", "View", "Reset the Macroplan zoom", null],
+    ])
+    commands(w)
+      .find((c) => c.id === "zoom-in")!
+      .run()
+    await nextTick()
+    expect(grid(w).props("zoom")).toBe(1.15)
+  })
 })
