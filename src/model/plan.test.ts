@@ -387,7 +387,10 @@ describe("tallyPlan — the at-a-glance readout above the grid", () => {
       onTrack: 1,
       atRisk: 1,
       offTrack: 1,
+      planned: 0,
       inFlight: 0,
+      slipping: 0,
+      slipCauses: 0,
       milestones: 3,
       unmetMilestones: 3,
     })
@@ -411,7 +414,38 @@ countermeasure = "Pair on the vendor API"
 `
     const t = tallyPlan(buildPlan(parseMacroplan(src), TODAY))
     expect(t.features).toBe(2)
-    expect(t.inFlight).toBe(1)
+    expect(t.slipping).toBe(1) // Cart, due 06-08, is overdue
     expect(t.atRisk).toBe(1)
+  })
+
+  it("splits Features with no Status into planned, in flight and slipping, and counts the causes", () => {
+    const src = `
+[[feature]]
+name = "Checkout"
+[[feature]]
+name = "Cart"
+parent = "Checkout"
+start = 2026-06-01
+weeks = 1
+[[feature]]
+name = "Pay"
+parent = "Checkout"
+weeks = 1
+[[feature]]
+name = "Receipt"
+parent = "Checkout"
+weeks = 1
+[[feature]]
+name = "Search"
+start = 2026-06-15
+original = 2026-06-22
+[[feature]]
+name = "Later"
+start = 2026-07-06
+original = 2026-07-13
+`
+    // Now is 06-15: Cart (due 06-01) is overdue and pushes Pay and Receipt.
+    const t = tallyPlan(buildPlan(parseMacroplan(src), TODAY))
+    expect(t).toMatchObject({ planned: 1, inFlight: 1, slipping: 3, slipCauses: 1 })
   })
 })

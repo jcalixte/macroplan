@@ -87,6 +87,17 @@ export interface FeatureRow {
   forecastWeek?: WeekId
   committedEndWeek?: WeekId // the latest estimate — `◯`, or the last `△`
   outOfOrder: boolean // delivered while an earlier Feature in its chain was not
+  started: boolean // its start week is on or before the current Week
+  /** Set while open and the Forecast lands after the latest estimate. */
+  slip?: Slip
+}
+
+/** A slip nobody has recorded yet: the Forecast past the latest estimate. */
+export interface Slip {
+  weeks: number // Forecast minus the latest estimate
+  /** The Feature this slip comes from, when the chain pushed it here. Absent →
+   *  the slip is this Feature's own: it is overdue, and is itself a cause. */
+  pushedBy?: string
 }
 
 /** A contiguous run of rows sharing an Area — one labelled band in the grid.

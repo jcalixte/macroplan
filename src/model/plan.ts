@@ -1,4 +1,4 @@
-import { addWeeks, mondayOf, weekRange, type WeekId } from "./week"
+import { addWeeks, mondayOf, weekRange, weeksBetween, type WeekId } from "./week"
 import type {
   RawPlan,
   RawFeature,
@@ -160,10 +160,12 @@ function buildTree(
   let chainEnd: WeekId | undefined // the latest week any earlier leaf occupies
   let earlierOpen = false // an earlier leaf is still undelivered
   let earlierDelivered: WeekId | undefined // the latest Delivery among earlier leaves
+  let chainCause: string | undefined // the cause carried by the leaf that sets `chainEnd`
 
   interface Built {
     rows: FeatureRow[]
     end: WeekId // Delivery, or Forecast while open
+    cause?: string // the Feature that moved `end` off plan, if anything did
   }
   const walk = (f: RawFeature, depth: number): Built => {
     const kids = kidsOf(f)
@@ -175,6 +177,7 @@ function buildTree(
         chainEnd = undefined
         earlierOpen = false
         earlierDelivered = undefined
+        chainCause = undefined
       }
       const startWeek =
         f.start != null ? mondayOf(f.start) : chainEnd == null ? anchor : addWeeks(chainEnd, 1)
@@ -183,6 +186,24 @@ function buildTree(
       // An open leaf can't land in the past: once overdue, it lands this week at the earliest.
       const planned = addWeeks(startWeek, duration - 1)
       const forecast = deliveredWeek == null ? latest(planned, nowWeek) : planned
+      const originalWeek = plannedEnd.get(f.name)!
+      const reestimates = f.reestimateWeeks.map((w) => addWeeks(startWeek, w - 1))
+      const latestEstimate = [originalWeek, ...reestimates].reduce(latest)
+      // Pushed: its start alone already lands it past its latest estimate. Otherwise
+      // any slip is its own — it is overdue.
+      const pushedBy = planned > latestEstimate ? chainCause : undefined
+      const pushed = startWeek > addWeeks(originalWeek, -(f.weeks! - 1))
+      const ownSlip = deliveredWeek == null && forecast > latestEstimate && pushedBy == null
+      const end = deliveredWeek ?? forecast
+      // What a later Feature this one pushes names as its cause: the nearest
+      // Feature that moved off plan by itself.
+      const cause = ownSlip
+        ? f.name
+        : pushed && chainCause != null
+          ? chainCause
+          : end > originalWeek
+            ? f.name
+            : undefined
       const outOfOrder =
         deliveredWeek != null &&
         (earlierOpen || (earlierDelivered != null && earlierDelivered > deliveredWeek))
@@ -190,22 +211,25 @@ function buildTree(
         f,
         {
           startWeek,
-          originalWeek: plannedEnd.get(f.name)!,
-          reestimates: f.reestimateWeeks.map((w) => addWeeks(startWeek, w - 1)),
+          originalWeek,
+          reestimates,
           deliveredWeek,
           forecast,
           outOfOrder,
+          pushedBy,
         },
         place,
         nowWeek,
       )
-      const end = deliveredWeek ?? forecast
-      chainEnd = chainEnd == null ? end : latest(chainEnd, end)
+      if (chainEnd == null || end >= chainEnd) {
+        chainEnd = end
+        chainCause = cause
+      }
       if (deliveredWeek == null) earlierOpen = true
       else
         earlierDelivered =
           earlierDelivered == null ? deliveredWeek : latest(earlierDelivered, deliveredWeek)
-      return { rows: [row], end }
+      return { rows: [row], end, cause }
     }
 
     const built = kids.map((k) => walk(k, depth + 1))
@@ -214,7 +238,8 @@ function buildTree(
     const deliveredWeek = allDelivered
       ? kidRows.map((r) => deliveryOf(r)!).reduce(latest)
       : undefined
-    const end = built.map((b) => b.end).reduce(latest)
+    const last = built.reduce((a, b) => (b.end >= a.end ? b : a))
+    const end = last.end
     const row = finishRow(
       f,
       {
@@ -224,11 +249,12 @@ function buildTree(
         deliveredWeek,
         forecast: end,
         outOfOrder: false,
+        pushedBy: last.cause, // a parent's slip is always its children's
       },
       place,
       nowWeek,
     )
-    return { rows: [row, ...built.flatMap((b) => b.rows)], end }
+    return { rows: [row, ...built.flatMap((b) => b.rows)], end, cause: last.cause }
   }
 
   return walk(root, 0).rows
@@ -246,6 +272,7 @@ interface Timing {
   deliveredWeek?: WeekId
   forecast?: WeekId // undefined once delivered
   outOfOrder: boolean
+  pushedBy?: string // the cause of a slip the chain carried here
 }
 
 function finishRow(f: RawFeature, t: Timing, place: Place, nowWeek: WeekId): FeatureRow {
@@ -304,6 +331,14 @@ function finishRow(f: RawFeature, t: Timing, place: Place, nowWeek: WeekId): Fea
     forecastWeek,
     committedEndWeek,
     outOfOrder: t.outOfOrder,
+    started: startWeek <= nowWeek,
+    slip:
+      forecastWeek && committedEndWeek
+        ? {
+            weeks: weeksBetween(committedEndWeek, forecastWeek),
+            ...(t.pushedBy != null && { pushedBy: t.pushedBy }),
+          }
+        : undefined,
   }
 }
 
@@ -416,7 +451,10 @@ export interface PlanTally {
   onTrack: number
   atRisk: number
   offTrack: number
-  inFlight: number // undelivered, no Status authored
+  planned: number // no Status, not started, Forecast on its estimate
+  inFlight: number // no Status, started, Forecast on its estimate
+  slipping: number // no Status, Forecast past its latest estimate
+  slipCauses: number // distinct Features the slipping ones come from
   milestones: number
   unmetMilestones: number
 }
@@ -431,10 +469,14 @@ export function tallyPlan(plan: Pick<Plan, "rows" | "milestones">): PlanTally {
     onTrack: 0,
     atRisk: 0,
     offTrack: 0,
+    planned: 0,
     inFlight: 0,
+    slipping: 0,
+    slipCauses: 0,
     milestones: plan.milestones.length,
     unmetMilestones: plan.milestones.filter((m) => m.unmet.length > 0).length,
   }
+  const causes = new Set<string>()
   for (const r of plan.rows) {
     if (r.childCount > 0) continue
     t.features++
@@ -443,7 +485,12 @@ export function tallyPlan(plan: Pick<Plan, "rows" | "milestones">): PlanTally {
     else if (r.status === "on-track") t.onTrack++
     else if (r.status === "at-risk") t.atRisk++
     else if (r.status === "off-track") t.offTrack++
-    else t.inFlight++
+    else if (r.slip) {
+      t.slipping++
+      causes.add(r.slip.pushedBy ?? r.name)
+    } else if (r.started) t.inFlight++
+    else t.planned++
   }
+  t.slipCauses = causes.size
   return t
 }

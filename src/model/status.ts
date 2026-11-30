@@ -18,8 +18,18 @@ export function trouble(row: FeatureRow): "at-risk" | "off-track" | null {
   return row.status === "at-risk" || row.status === "off-track" ? row.status : null
 }
 
+/** Where an unjudged slip comes from, in words: the cause it was pushed by, or
+ *  "overdue" when the Feature is the cause itself. Null when the chip is not
+ *  a slip — an authored Status speaks for itself. */
+export function slipCause(row: FeatureRow): string | null {
+  if (row.delivered || row.status || !row.slip) return null
+  return row.slip.pushedBy ? `pushed by ${row.slip.pushedBy}` : "overdue"
+}
+
 /** The Feature's state in words, as its chip reads. */
 export function stateWord(row: FeatureRow): string {
   if (row.delivered) return row.onTime ? "delivered on time" : "delivered late"
-  return row.status ? row.status.replace("-", " ") : "in flight"
+  if (row.status) return row.status.replace("-", " ")
+  if (row.slip) return `slipping +${row.slip.weeks}w`
+  return row.started ? "in flight" : "planned"
 }
