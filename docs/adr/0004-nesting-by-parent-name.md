@@ -1,3 +1,7 @@
+---
+status: superseded by ADR-0006
+---
+
 # Child Features name their parent; they are not nested tables
 
 A child Feature is an ordinary `[[feature]]` block with a `parent` key naming the Feature it belongs to. Siblings chain in the order they appear in the file. We don't use TOML's native nested tables (`[[feature.feature]]`), and a parent doesn't list its children (`children = [...]`).
