@@ -105,3 +105,42 @@ describe("PlanEditor version hint", () => {
     expect(w.find(".editor-version").exists()).toBe(false)
   })
 })
+
+describe("PlanEditor in a shared Library", () => {
+  it("is readonly when asked", async () => {
+    const w = mountEditor("title = 'x'")
+    expect(w.find("textarea").attributes("readonly")).toBeUndefined()
+    await w.setProps({ readonly: true })
+    expect((w.find("textarea").element as HTMLTextAreaElement).readOnly).toBe(true)
+  })
+
+  it("emits undo and redo in custom history", async () => {
+    const w = mountEditor("a")
+    const ta = w.find("textarea")
+    // Native history: the browser keeps its own undo, nothing is emitted.
+    await ta.trigger("keydown", { key: "z", ctrlKey: true })
+    expect(w.emitted("undo")).toBeUndefined()
+
+    await w.setProps({ history: "custom" })
+    const keys = [
+      { key: "z", ctrlKey: true },
+      { key: "z", metaKey: true },
+      { key: "Z", metaKey: true, shiftKey: true },
+      { key: "y", ctrlKey: true },
+    ]
+    const prevented: boolean[] = []
+    for (const k of keys) {
+      const e = new KeyboardEvent("keydown", { ...k, cancelable: true })
+      ta.element.dispatchEvent(e)
+      prevented.push(e.defaultPrevented)
+    }
+    expect(w.emitted("undo")).toHaveLength(2)
+    expect(w.emitted("redo")).toHaveLength(2)
+    expect(prevented).toEqual([true, true, true, true])
+
+    const menuUndo = new InputEvent("beforeinput", { inputType: "historyUndo", cancelable: true })
+    ta.element.dispatchEvent(menuUndo)
+    expect(menuUndo.defaultPrevented).toBe(true)
+    expect(w.emitted("undo")).toHaveLength(3)
+  })
+})

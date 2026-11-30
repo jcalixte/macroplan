@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import { mount, enableAutoUnmount } from "@vue/test-utils"
-import { nextTick } from "vue"
+import { mount, enableAutoUnmount, flushPromises } from "@vue/test-utils"
+import { computed, nextTick, ref } from "vue"
 
 // downloadSource performs a real DOM/Blob download; mock it so we can assert
 // the wiring without touching the filesystem. sourceFilename stays real.
@@ -14,10 +14,14 @@ vi.mock("./composables/useSourceExport", async (importOriginal) => {
 vi.mock("html-to-image", () => ({ toBlob: vi.fn(async () => new Blob(["png"])) }))
 
 import App from "./App.vue"
+import appSource from "./App.vue?raw"
 import { toBlob } from "html-to-image"
 import type { Command } from "./components/CommandPalette.vue"
 import { downloadSource } from "./composables/useSourceExport"
 import { SAMPLE_PLAN } from "./data/sample"
+import { useDerivedPlan } from "./library/derive"
+import { LIBRARY_KEY, type Library, type SharedState } from "./library/types"
+import type { Person } from "./library/presenceView"
 
 // The editor lazy-loads Shiki and the grid is heavy; neither is under test here.
 const stubs = { PlanEditor: true, MacroplanGrid: true }
@@ -452,5 +456,220 @@ describe("grid zoom", () => {
     await nextTick()
     expect(grid(w).props("zoom")).toBe(1)
     field.remove()
+  })
+})
+
+describe("App — the shared Library", () => {
+  type Status = "connecting" | "live" | "offline" | "signed-out" | "gone"
+
+  function stubLibrary(
+    opts: {
+      status?: Status
+      mine?: boolean
+      expiresAt?: string
+      signedIn?: boolean
+      people?: Person[]
+      clash?: Person
+      pending?: boolean
+    } = {},
+  ) {
+    const source = ref(SAMPLE_PLAN)
+    const derived = useDerivedPlan(source)
+    const status = ref<Status>(opts.status ?? "live")
+    const pending = ref(opts.pending ?? false)
+    const plans = [{ id: "a", name: "Alpha" }]
+    const shared: SharedState = {
+      status,
+      pending: computed(() => pending.value),
+      me: ref(
+        opts.signedIn === false
+          ? null
+          : {
+              email: "ada@sezane.com",
+              name: "Ada",
+              expiresAt: opts.expiresAt ?? new Date(Date.now() + 7 * 86_400_000).toISOString(),
+            },
+      ),
+      notice: ref<string | null>(null),
+      clientId: "cid",
+      domains: ["sezane.com"],
+      canArchive: () => opts.mine ?? true,
+      archiveList: computed(() => []),
+      restore: vi.fn(async () => {}),
+      signIn: vi.fn(async () => {}),
+      signOut: vi.fn(async () => {}),
+      undo: vi.fn(),
+      redo: vi.fn(),
+      attachEditor: vi.fn(),
+      presence: {
+        people: computed(() => opts.people ?? []),
+        byRow: computed(() => new Map()),
+        clash: computed(() => opts.clash ?? null),
+      },
+    }
+    const library: Library = {
+      source: computed({ get: () => source.value, set: (v) => (source.value = v) }),
+      plan: derived.plan,
+      error: derived.error,
+      hints: derived.hints,
+      versionHint: derived.versionHint,
+      expanded: computed(() => new Set<string>()),
+      toggleExpanded: vi.fn(),
+      setExpanded: vi.fn(),
+      plans: computed(() => plans),
+      activeId: computed(() => "a"),
+      selectPlan: vi.fn(),
+      newPlan: vi.fn(),
+      startTutorial: vi.fn(),
+      archivePlan: vi.fn(async () => null),
+      archived: computed(() => null),
+      restorePlan: vi.fn(),
+      shared,
+    }
+    return library
+  }
+
+  function mountShared(library: Library) {
+    return mount(App, { global: { stubs, provide: { [LIBRARY_KEY as symbol]: library } } })
+  }
+
+  it("shows header avatars and warns when another Colleague is in my block", async () => {
+    const bob: Person = {
+      clientId: 2,
+      name: "Bob Ray",
+      email: "bob@sezane.com",
+      color: "#1d4ed8",
+      block: "Payments",
+    }
+    const w = mountShared(stubLibrary({ people: [bob], clash: bob }))
+    expect(w.find(".avatar").attributes("title")).toBe("Bob Ray")
+    expect(w.text()).toContain("Bob Ray is also editing Payments")
+    const calm = mountShared(stubLibrary())
+    expect(calm.find(".avatar").exists()).toBe(false)
+    expect(calm.text()).not.toContain("is also editing")
+  })
+
+  const google = {
+    accounts: { id: { initialize: vi.fn(), renderButton: vi.fn(), disableAutoSelect: vi.fn() } },
+  }
+  beforeEach(() => {
+    ;(window as unknown as { google: unknown }).google = google
+  })
+  afterEach(() => {
+    delete (window as unknown as { google?: unknown }).google
+  })
+
+  it("shows the sign-in panel when signed out", async () => {
+    const w = mountShared(stubLibrary({ status: "signed-out", signedIn: false }))
+    // The panel is an async component: wait for its chunk, then for Google.
+    await vi.waitFor(() => expect(w.find(".sign-in-panel").exists()).toBe(true))
+    await vi.waitFor(() => expect(google.accounts.id.renderButton).toHaveBeenCalled())
+    expect(google.accounts.id.initialize).toHaveBeenLastCalledWith(
+      expect.objectContaining({ client_id: "cid", hd: "sezane.com" }),
+    )
+  })
+
+  it("shows Offline — read-only and makes the editor readonly", async () => {
+    const library = stubLibrary({ status: "live" })
+    const w = mountShared(library)
+    const editorProps = () => w.findComponent({ name: "PlanEditor" }).props()
+    expect(w.text()).not.toContain("Offline — read-only")
+    expect(editorProps().readonly).toBe(false)
+    expect(editorProps().history).toBe("custom")
+    library.shared!.status.value = "offline"
+    await nextTick()
+    expect(w.text()).toContain("Offline — read-only")
+    expect(editorProps().readonly).toBe(true)
+  })
+
+  it("shows no Offline banner before the plan was ever live, but stays readonly", () => {
+    const w = mountShared(stubLibrary({ status: "connecting" }))
+    expect(w.text()).not.toContain("Offline — read-only")
+    expect(w.findComponent({ name: "PlanEditor" }).props().readonly).toBe(true)
+  })
+
+  it("hides Archive when the Colleague is not the Creator", () => {
+    const w = mountShared(stubLibrary({ mine: false }))
+    const ids = (w.findComponent({ name: "CommandPalette" }).props("commands") as Command[]).map(
+      (c) => c.id,
+    )
+    expect(ids).not.toContain("archive")
+    expect(w.find(".dropdown-content button.archive").exists()).toBe(false)
+  })
+
+  it("shows the Creator message as a toast when archive is refused", async () => {
+    const library = stubLibrary()
+    vi.mocked(library.archivePlan).mockRejectedValueOnce(
+      new Error("Only its Creator can archive this Macroplan."),
+    )
+    const w = mountShared(library)
+    const archive = (
+      w.findComponent({ name: "CommandPalette" }).props("commands") as Command[]
+    ).find((c) => c.id === "archive")!
+    archive.run()
+    await flushPromises()
+    expect(w.find(".alert-error").text()).toBe("Only its Creator can archive this Macroplan.")
+    expect(w.find(".undo").exists()).toBe(false)
+  })
+
+  it("shows the notice as a toast", async () => {
+    const library = stubLibrary()
+    const w = mountShared(library)
+    library.shared!.notice.value = "That Macroplan was archived or never existed."
+    await nextTick()
+    expect(w.find(".alert-error").text()).toBe("That Macroplan was archived or never existed.")
+  })
+
+  it("warns an hour before the session ends", async () => {
+    const soon = mountShared(
+      stubLibrary({ expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() }),
+    )
+    expect(soon.text()).toContain("Your session ends soon — sign in again")
+    const later = mountShared(
+      stubLibrary({ expiresAt: new Date(Date.now() + 2 * 3_600_000).toISOString() }),
+    )
+    expect(later.text()).not.toContain("Your session ends soon — sign in again")
+  })
+
+  it("routes undo and redo to the shared history", async () => {
+    const library = stubLibrary()
+    const w = mountShared(library)
+    w.findComponent({ name: "PlanEditor" }).vm.$emit("undo")
+    w.findComponent({ name: "PlanEditor" }).vm.$emit("redo")
+    expect(library.shared!.undo).toHaveBeenCalled()
+    expect(library.shared!.redo).toHaveBeenCalled()
+  })
+
+  it("warns to keep the tab open while offline with unsynced edits", async () => {
+    const library = stubLibrary({ status: "live", pending: true })
+    const w = mountShared(library)
+    expect(w.text()).not.toContain("Unsynced edits")
+    library.shared!.status.value = "offline"
+    await nextTick()
+    expect(w.text()).toContain("Unsynced edits — keep this tab open until you're back online")
+    expect(w.text()).not.toContain("Offline — read-only")
+  })
+
+  it("passes the shared Archive label to the switcher", () => {
+    const w = mountShared(stubLibrary())
+    expect(w.findComponent({ name: "PlanSwitcher" }).props("shared")).toBe(true)
+    expect(mountApp().findComponent({ name: "PlanSwitcher" }).props("shared")).toBe(false)
+  })
+
+  it("keeps presence out of exported PNGs", () => {
+    const bob: Person = {
+      clientId: 2,
+      name: "Bob Ray",
+      email: "bob@sezane.com",
+      color: "#1d4ed8",
+      block: "Payments",
+    }
+    const w = mountShared(stubLibrary({ people: [bob] }))
+    const root = w.find(".export-root")
+    expect(root.find(".avatars").exists()).toBe(true)
+    expect(root.findComponent({ name: "MacroplanGrid" }).props("presence")).toBeDefined()
+    const rule =
+      /\.export-root\.exporting :deep\(\.avatars\),\s*\.export-root\.exporting :deep\(\.presence-chip\)\s*\{\s*display: none;/
+    expect(appSource).toMatch(rule)
   })
 })

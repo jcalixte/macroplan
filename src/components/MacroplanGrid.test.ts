@@ -412,3 +412,31 @@ describe("MacroplanGrid zoom", () => {
     expect(mountGrid().find(".macroplan").attributes("style")).not.toContain("zoom")
   })
 })
+
+describe("MacroplanGrid presence", () => {
+  const ada = {
+    clientId: 1,
+    name: "Ada Lovelace",
+    email: "ada@sezane.com",
+    color: "#b91c1c",
+    block: "Payments",
+  }
+
+  it("shows a name chip on the row a Colleague is editing", () => {
+    const w = mount(MacroplanGrid, {
+      props: { plan, presence: new Map([["Payments", [ada]]]) },
+    })
+    const chips = w.findAll(".presence-chip")
+    expect(chips).toHaveLength(1)
+    expect(chips[0].text()).toBe("Ada")
+    expect(chips[0].attributes("title")).toBe("Ada Lovelace is editing Payments")
+    expect(chips[0].attributes("style")).toContain("background-color: #b91c1c")
+    expect(chips[0].attributes("style")).toContain("color: #ffffff")
+    const row = w.findAll(".row").find((r) => r.find(".namebtn").text() === "Payments")!
+    expect(row.find(".presence-chip").exists()).toBe(true)
+  })
+
+  it("shows no chip without presence", () => {
+    expect(mountGrid().find(".presence-chip").exists()).toBe(false)
+  })
+})

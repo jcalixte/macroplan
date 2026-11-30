@@ -151,5 +151,5 @@ export function usePngExport() {
     }
   }
 
-  return { busy, toast, holdToast, releaseToast, copyPng, downloadPng, sharePng }
+  return { busy, toast, flash, holdToast, releaseToast, copyPng, downloadPng, sharePng }
 }

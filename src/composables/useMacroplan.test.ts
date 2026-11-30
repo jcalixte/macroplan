@@ -166,13 +166,13 @@ describe("useMacroplan — CRUD", () => {
     expect(again.plans.value.map((p) => p.id)).toContain(gone.id)
   })
 
-  it("holds one plan: archiving another deletes the first for good, and says which", () => {
+  it("holds one plan: archiving another deletes the first for good, and says which", async () => {
     const m = useMacroplan()
     m.newPlan()
     m.newPlan()
     const [, b, c] = m.plans.value
-    expect(m.archivePlan(b.id)).toBeNull()
-    expect(m.archivePlan(c.id)).toBe(b.name)
+    expect(await m.archivePlan(b.id)).toBeNull()
+    expect(await m.archivePlan(c.id)).toBe(b.name)
     expect(m.archived.value?.id).toBe(c.id)
     m.restorePlan()
     expect(m.plans.value.map((p) => p.id)).not.toContain(b.id)
