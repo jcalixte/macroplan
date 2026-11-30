@@ -599,7 +599,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           @focusin="holdUndo"
           @focusout="releaseUndo"
         >
-          <div class="w-full min-w-0">
+          <div class="min-w-0 flex-1">
             <p class="truncate">Archived “{{ undoToast.name }}”</p>
             <p v-if="undoToast.evicted" class="truncate text-xs text-ink-muted">
               “{{ undoToast.evicted }}” left the Archive for good.
@@ -738,13 +738,17 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
   pointer-events: auto;
   animation: none;
 }
-/* Archiving is not a success: the Undo toast stays neutral, its button the accent. */
+/* Archiving is not a success: the Undo toast stays neutral, its button the accent.
+   Flex at a fixed width, not the alert's grid, so a long name truncates before
+   the button instead of running under it. */
 .undo {
-  max-width: min(24rem, calc(100vw - 2rem));
-  grid-auto-flow: column;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  width: min(24rem, calc(100vw - 2rem));
   border-color: var(--color-base-300);
   background: var(--color-base-100);
+}
+.undo > .btn {
+  flex: none;
 }
 .toast-enter-active {
   transition:
