@@ -751,6 +751,7 @@ const bandStyle = computed(() => ({
   overflow: hidden;
   line-height: 1.15;
   text-wrap: balance;
+  text-align: center;
 }
 .areacorner {
   left: 0;
