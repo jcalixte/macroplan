@@ -387,6 +387,31 @@ a part of the format as the fields:
     sentence never widens the grid; the full text opens in a popover from the
     cell, by pointer, keyboard or touch.
 
+## Plan links
+
+A link can carry a whole plan, so it can be shared with no server:
+
+```
+https://<host>/#plan=1.<payload>
+```
+
+`<payload>` is the plan's source, byte for byte (comments included), encoded
+as UTF-8, compressed with raw DEFLATE (RFC 1951, no zlib or gzip header), then
+written in base64url (RFC 4648 §5) without `=` padding. `1` is the link
+format version. The plan sits in the fragment, so browsers never send it to the
+server. A reader MUST refuse a version it does not know.
+
+In a browser:
+
+```js
+const packed = new Blob([source]).stream().pipeThrough(new CompressionStream("deflate-raw"))
+const bytes = new Uint8Array(await new Response(packed).arrayBuffer())
+const link = `${base}#plan=1.${bytes.toBase64({ alphabet: "base64url", omitPadding: true })}`
+```
+
+The macroplan app's private Library opens such a link as a new plan, or
+switches to the plan with the same source if it already holds one.
+
 ## Notes for implementers
 
 - **Unknown keys.** The JSON Schema is strict (`additionalProperties: false`) so
