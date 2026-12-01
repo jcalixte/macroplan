@@ -27,12 +27,12 @@ Share a Macroplan with anyone without a sign-in, a database or a server: the lin
 
 Encodings, measured on `docs/macroplan.example.toml` with comments stripped (2,096 bytes):
 
-| Encoding                         | Characters | Dependency          |
-| -------------------------------- | ---------- | ------------------- |
-| `encodeURIComponent`             | 3,274      | none                |
-| lz-string                        | 1,531      | ~5 KB               |
-| **deflate-raw + base64url**      | **992**    | none (native)       |
-| brotli + base64url               | 823        | large WASM encoder  |
+| Encoding                    | Characters | Dependency         |
+| --------------------------- | ---------- | ------------------ |
+| `encodeURIComponent`        | 3,274      | none               |
+| lz-string                   | 1,531      | ~5 KB              |
+| **deflate-raw + base64url** | **992**    | none (native)      |
+| brotli + base64url          | 823        | large WASM encoder |
 
 Picked **deflate-raw + base64url**: native `CompressionStream("deflate-raw")`, ~17% behind brotli at no bundle cost. A preset dictionary of common TOML keys could save 20–30% more but needs `pako`; left for later.
 
