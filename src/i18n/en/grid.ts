@@ -33,7 +33,7 @@ export default {
     noCountermeasure: "no countermeasure",
     countermeasureSet: "countermeasure set",
     slipping: "slipping",
-    slippingNote: "no status yet, pushed by its cause",
+    slippingNote: "no status yet, forecast past its latest estimate",
     troubleInside: "trouble inside a folded Feature or Step",
     problem: "problem",
     countermeasure: "countermeasure",
