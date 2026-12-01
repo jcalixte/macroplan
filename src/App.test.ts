@@ -828,17 +828,43 @@ describe("App — plan links", () => {
     expect(w.text()).toContain("This link holds no Macroplan. It may be cut off.")
   })
 
-  it("copies a link that opens the same source", async () => {
-    const writeText = vi.fn(async (_: string) => {})
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+  it("copies a link that opens the same source, starting the write in the gesture's tick", async () => {
+    // Safari refuses a clipboard write started after an await: the link goes in
+    // as a pending ClipboardItem, like the PNG.
+    const write = vi.fn(async (_: ClipboardItem[]) => {})
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { write } })
+    vi.stubGlobal(
+      "ClipboardItem",
+      class {
+        items: Record<string, Promise<Blob>>
+        constructor(items: Record<string, Promise<Blob>>) {
+          this.items = items
+        }
+        getType(t: string) {
+          return this.items[t]
+        }
+      },
+    )
     const w = mountApp()
-    await run(w, "copy-link")
-    await flushPromises()
+    void run(w, "copy-link")
+    expect(write).toHaveBeenCalledTimes(1)
+    const blob = await write.mock.calls[0][0][0].getType("text/plain")
+    const link = await blob.text()
     // happy-dom's origin is "null", so take the fragment from the string.
-    const link = writeText.mock.calls[0][0]
     expect(link.startsWith(location.origin + location.pathname + "#plan=1.")).toBe(true)
     expect(await planFromHash(link.slice(link.indexOf("#")))).toBe(SAMPLE_PLAN)
+    await flushPromises()
     expect(w.text()).toContain("Link copied to clipboard")
+    vi.unstubAllGlobals()
+  })
+
+  it("opens a link pasted into a tab already open", async () => {
+    const w = mountApp()
+    history.replaceState(null, "", "/" + (await planLink('title = "Pasted"\n', "")))
+    window.dispatchEvent(new HashChangeEvent("hashchange"))
+    await vi.waitFor(() => expect(location.hash).toBe(""))
+    await flushPromises()
+    expect(w.text()).toContain("Pasted")
   })
 
   it("lists Copy link in the Export group", () => {

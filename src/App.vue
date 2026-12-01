@@ -209,11 +209,17 @@ async function openFromLink(open: (source: string) => void) {
   }
 }
 
+function openLinkNow() {
+  if (openSource) openFromLink(openSource)
+}
+
+// The clipboard write starts before any await, so it stays inside Safari's
+// user-gesture window: the link goes in as a pending ClipboardItem, like the PNG.
 async function copyLink() {
-  const url = await planLink(source.value, location.origin + location.pathname)
+  const link = planLink(source.value, location.origin + location.pathname)
   if (canShare) {
     try {
-      await navigator.share({ url, title: plan.value?.title ?? activeName.value })
+      await navigator.share({ url: await link, title: plan.value?.title ?? activeName.value })
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) {
         flash("err", t.value.app.toast.shareFailed)
@@ -222,7 +228,12 @@ async function copyLink() {
     return
   }
   try {
-    await navigator.clipboard.writeText(url)
+    if (typeof ClipboardItem === "function") {
+      const text = link.then((url) => new Blob([url], { type: "text/plain" }))
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })])
+    } else {
+      await navigator.clipboard.writeText(await link)
+    }
     flash("ok", t.value.app.toast.linkCopied)
   } catch {
     flash("err", t.value.app.toast.linkCopyFailed)
@@ -633,13 +644,18 @@ function onKeydown(e: KeyboardEvent) {
 onMounted(() => {
   window.addEventListener("keydown", onKeydown)
   window.addEventListener("popstate", syncPrefsFromHash)
-  if (!shared && openSource) openFromLink(openSource)
+  if (!shared) {
+    openLinkNow()
+    // A link pasted into this tab changes only the fragment: no reload.
+    window.addEventListener("hashchange", openLinkNow)
+  }
   if (!shared) return
   shared.attachEditor(() => editor.value?.textarea)
 })
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown)
   window.removeEventListener("popstate", syncPrefsFromHash)
+  window.removeEventListener("hashchange", openLinkNow)
 })
 
 const paletteKeys = chordKeys(PALETTE)
