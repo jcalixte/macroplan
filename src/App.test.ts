@@ -121,7 +121,7 @@ describe("App — plan library wiring", () => {
     await nextTick()
     await rows()[0].trigger("click")
     await nextTick()
-    expect(w.find(".undo").text()).toContain("“Q3 — Checkout revamp” left the Archive for good.")
+    expect(w.find(".undo").text()).toContain("“Q3 — Checkout revamp” was permanently removed from the Archive.")
   })
 
   it("wires the dropdown .toml download to downloadSource with the active source and a .toml name", async () => {

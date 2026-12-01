@@ -37,7 +37,7 @@ export default {
   emptyBody: "The source has an error. Fix it and the Macroplan redraws as you type.",
   showSource: "Show the source",
   archived: (name: string) => `Archived “${name}”`,
-  evicted: (name: string) => `“${name}” left the Archive for good.`,
+  evicted: (name: string) => `“${name}” was permanently removed from the Archive.`,
   undo: "Undo",
   cmd: {
     sourceOnly: "Show the source only",

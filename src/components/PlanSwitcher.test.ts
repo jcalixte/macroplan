@@ -56,11 +56,11 @@ describe("PlanSwitcher", () => {
     ])
   })
 
-  it("says the private Archive keeps the last one", () => {
+  it("says the private Archive keeps only the latest", () => {
     const w = mount(PlanSwitcher, {
       props: { plans, activeId: "a", archived: { id: "z", name: "Zulu" } },
     })
-    expect(w.find(".archive-title").text()).toBe("Archive · keeps the last one")
+    expect(w.find(".archive-title").text()).toBe("Archive · only the latest is kept")
   })
 
   it("says the shared Archive keeps 30 days", () => {

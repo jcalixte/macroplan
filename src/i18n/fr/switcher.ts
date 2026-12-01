@@ -6,7 +6,7 @@ export default {
   tutorial: "Tutoriel",
   archive: (name: string) => `Archiver « ${name} »`,
   archiveShared: "Archive · 30 jours",
-  archivePrivate: "Archive · garde le dernier",
+  archivePrivate: "Archive · seul le dernier est conservé",
   restoreTitle: (name: string) => `Restaurer « ${name} » dans vos plans`,
   restore: "Restaurer",
   newPlan: "＋ Nouveau plan",

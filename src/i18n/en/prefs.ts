@@ -7,7 +7,7 @@ export default {
   sessionEnds: (when: string) => `Session ends ${when}`,
   signOut: "Sign out",
   language: "Language",
-  languageHint: "Saved to your account: every device you sign in on speaks it.",
+  languageHint: "Saved to your account: it follows you to every device.",
   browser: "Browser language",
   browserIs: (name: string) => `Currently ${name}`,
   theme: "Theme",

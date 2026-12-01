@@ -6,7 +6,7 @@ const s = (n: number) => (n > 1 ? "s" : "")
 export default {
   noWeeks: "Aucune semaine pour l’instant",
   weeks: (n: number) => `${n} semaine${s(n)}`,
-  features: (n: number) => `${n} feature${s(n)}`,
+  features: (n: number) => `${n} Feature${s(n)}`,
   readout: "État du plan",
   onTime: "à l’heure",
   late: "en retard",

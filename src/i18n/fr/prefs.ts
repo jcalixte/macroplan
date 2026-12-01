@@ -10,7 +10,7 @@ export default {
   sessionEnds: (when: string) => `La session se termine le ${when}`,
   signOut: "Se déconnecter",
   language: "Langue",
-  languageHint: "Enregistrée sur votre compte : chaque appareil où vous vous connectez la parle.",
+  languageHint: "Enregistrée sur votre compte : elle vous suit sur chaque appareil.",
   browser: "Langue du navigateur",
   browserIs: (name: string) => `Actuellement ${name}`,
   theme: "Thème",

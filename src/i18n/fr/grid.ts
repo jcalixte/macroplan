@@ -29,7 +29,7 @@ export default {
     onTime: "à l’heure",
     late: "en retard",
     forecastSlip: "glissement prévu",
-    forecastEarlier: "prévision, plus tôt",
+    forecastEarlier: "prévision en avance",
     featureBar: "barre de Feature",
     milestone: "jalon",
     today: "aujourd’hui",
