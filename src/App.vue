@@ -328,7 +328,7 @@ const commands = computed<Command[]>(() => {
         id: "view-source",
         group: g.View,
         label: cmd.sourceOnly,
-        chord: { code: "Digit1", alt: true },
+        chord: { code: "Digit1" },
         current: mode.value === "source",
         run: () => (mode.value = "source"),
       },
@@ -336,7 +336,7 @@ const commands = computed<Command[]>(() => {
         id: "view-split",
         group: g.View,
         label: cmd.split,
-        chord: { code: "Digit2", alt: true },
+        chord: { code: "Digit2" },
         current: mode.value === "split",
         run: () => (mode.value = "split"),
       },
@@ -344,7 +344,7 @@ const commands = computed<Command[]>(() => {
         id: "view-macroplan",
         group: g.View,
         label: cmd.macroplanOnly,
-        chord: { code: "Digit3", alt: true },
+        chord: { code: "Digit3" },
         current: mode.value === "macroplan",
         run: () => (mode.value = "macroplan"),
       },
@@ -623,7 +623,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           class="btn btn-sm join-item"
           :class="{ 'btn-active': mode === 'source' }"
           :aria-pressed="mode === 'source'"
-          aria-keyshortcuts="Alt+1"
+          aria-keyshortcuts="1"
           :title="t.app.sourceOnlyTitle"
           @click="mode = 'source'"
         >
@@ -633,7 +633,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           class="btn btn-sm join-item max-md:hidden"
           :class="{ 'btn-active': mode === 'split' }"
           :aria-pressed="mode === 'split'"
-          aria-keyshortcuts="Alt+2"
+          aria-keyshortcuts="2"
           :title="t.app.splitTitle"
           @click="mode = 'split'"
         >
@@ -643,7 +643,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           class="btn btn-sm join-item"
           :class="{ 'btn-active': mode === 'macroplan' }"
           :aria-pressed="mode === 'macroplan'"
-          aria-keyshortcuts="Alt+3"
+          aria-keyshortcuts="3"
           :title="t.app.macroplanOnlyTitle"
           @click="mode = 'macroplan'"
         >

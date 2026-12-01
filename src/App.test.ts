@@ -144,15 +144,19 @@ describe("App — keyboard layer", () => {
   }
   const ctrl = /Mac/.test(navigator.platform) ? { metaKey: true } : { ctrlKey: true }
 
-  it("switches panes with Alt+1/2/3 by physical key", async () => {
+  it("switches panes with 1/2/3 by physical key, leaving Alt+digit to the browser", async () => {
     const w = mount(App, { global: { stubs }, attachTo: document.body })
-    press({ key: "¡", code: "Digit1", altKey: true })
+    press({ key: "&", code: "Digit1" }) // AZERTY: the 1 key types & unshifted
     await nextTick()
-    expect(w.find('[aria-keyshortcuts="Alt+1"]').attributes("aria-pressed")).toBe("true")
-    press({ key: "3", code: "Digit3", altKey: true })
+    expect(w.find('[aria-keyshortcuts="1"]').attributes("aria-pressed")).toBe("true")
+    const tabSwitch = press({ key: "3", code: "Digit3", altKey: true })
     await nextTick()
-    expect(w.find('[aria-keyshortcuts="Alt+3"]').attributes("aria-pressed")).toBe("true")
-    press({ key: "2", code: "Digit2", altKey: true }) // back to the default for later tests
+    expect(tabSwitch.defaultPrevented).toBe(false)
+    expect(w.find('[aria-keyshortcuts="1"]').attributes("aria-pressed")).toBe("true")
+    press({ key: "3", code: "Digit3" })
+    await nextTick()
+    expect(w.find('[aria-keyshortcuts="3"]').attributes("aria-pressed")).toBe("true")
+    press({ key: "2", code: "Digit2" }) // back to the default for later tests
   })
 
   it("creates a plan on N and cycles plans with ] and [", async () => {
@@ -649,13 +653,13 @@ describe("App — the shared Library", () => {
     const w = mountShared(stubLibrary({ people: [bob] }))
     const title = () => w.find("header .avatar").attributes("title")
     expect(title()).toBe("Bob Ray · editing Payments")
-    await w.find("button[aria-keyshortcuts='Alt+1']").trigger("click")
+    await w.find("button[aria-keyshortcuts='1']").trigger("click")
     expect(w.findComponent({ name: "MacroplanGrid" }).exists()).toBe(false)
     expect(title()).toBe("Bob Ray · editing Payments")
-    await w.find("button[aria-keyshortcuts='Alt+3']").trigger("click")
+    await w.find("button[aria-keyshortcuts='3']").trigger("click")
     expect(title()).toBe("Bob Ray · editing Payments")
     // The view rides in the URL: put back the default for the tests after this one.
-    await w.find("button[aria-keyshortcuts='Alt+2']").trigger("click")
+    await w.find("button[aria-keyshortcuts='2']").trigger("click")
     const calm = mountShared(stubLibrary())
     expect(calm.find(".avatar").exists()).toBe(false)
   })
