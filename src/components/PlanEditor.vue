@@ -3,7 +3,7 @@ import { ref, shallowRef, computed, onMounted, onBeforeUnmount, nextTick, watch 
 import type { HighlighterCore } from "shiki/core"
 import { getCompletions, type CompletionContext } from "./completion"
 import { fitPopup } from "./popupFit"
-import { deleteQuotePair, typeQuote, type Edit } from "./quotes"
+import { deleteQuotePair, midString, typeQuote, type Edit } from "./quotes"
 import { caretBox, lineOf, lineStarts, type EditorMetrics } from "./caretGeometry"
 import { firstName, textOn, type RemoteCaret } from "../library/presenceView"
 import PersonFace from "./PersonFace.vue"
@@ -84,13 +84,18 @@ function measure() {
 }
 
 /** Recompute suggestions from the live textarea value + caret. `invoked` when
- *  the author asked for them (Ctrl+Space or ⌥+Space), which also opens them on a bare line. */
+ *  the author asked for them (Ctrl+Space or ⌥+Space), which also opens them on a
+ *  bare line and inside a string. Unasked, the popup opens on an empty `"|"` and
+ *  keeps filtering as the value is typed, but never pops up mid-string: editing
+ *  a word inside an existing value is writing, not picking. */
 function refresh(invoked = false) {
   const el = textarea.value
   if (!el) return
-  completion.value = justEscaped
+  const caret = el.selectionStart
+  const quiet = justEscaped || (!invoked && !completion.value && midString(el.value, caret))
+  completion.value = quiet
     ? null
-    : getCompletions(el.value, el.selectionStart, undefined, t.value.editor.completion, invoked)
+    : getCompletions(el.value, caret, undefined, t.value.editor.completion, invoked)
   selected.value = 0
   if (completion.value) position()
 }

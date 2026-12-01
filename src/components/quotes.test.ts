@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { deleteQuotePair, typeQuote, type Edit } from "./quotes"
+import { deleteQuotePair, midString, typeQuote, type Edit } from "./quotes"
 
 /** Split a `|`-marked string into (source, caret offset). */
 function atCaret(marked: string): [string, number] {
@@ -68,5 +68,22 @@ describe("backspace inside an empty pair", () => {
   it("keeps a closing quote that ends a string", () => {
     expect(backspaced('name = "A"|"')).toBeNull()
     expect(backspaced('name = "A|"')).toBeNull()
+  })
+})
+
+describe("mid-string", () => {
+  const at = (marked: string) => midString(...atCaret(marked))
+
+  it("is editing a value with text before the caret", () => {
+    expect(at('status = "at-|"')).toBe(true)
+    expect(at('area = "Billing pla|tform"')).toBe(true)
+    expect(at('requires = ["A", "B|"]')).toBe(true)
+  })
+
+  it("is not an empty pair just opened, nor outside a string", () => {
+    expect(at('status = "|"')).toBe(false)
+    expect(at('requires = ["A", "|"]')).toBe(false)
+    expect(at("status = |")).toBe(false)
+    expect(at('status = "on-track"|')).toBe(false)
   })
 })

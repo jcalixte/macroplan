@@ -55,3 +55,11 @@ export function deleteQuotePair(source: string, start: number, end: number): Edi
   if (lineState(source, caret - 1) !== "code") return null
   return { from: caret - 1, to: caret + 1, insert: "", caret: caret - 1 }
 }
+
+/** Is `caret` inside a string with text before it on its line — editing a
+ *  value, as opposed to having just opened an empty `"|"`? */
+export function midString(source: string, caret: number): boolean {
+  const state = lineState(source, caret)
+  if (state !== "string" && state !== "escape") return false
+  return !(source[caret - 1] === '"' && lineState(source, caret - 1) === "code")
+}

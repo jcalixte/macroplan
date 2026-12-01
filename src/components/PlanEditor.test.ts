@@ -134,6 +134,30 @@ describe("PlanEditor quotes", () => {
     expect(caret(wrapper)).toBe('name = "Checkout"'.length)
   })
 
+  it("keeps filtering as a fresh value is typed into the pair", async () => {
+    const wrapper = mountEditor()
+    await type(wrapper, "[[feature]]\nstatus = ")
+    press(wrapper, '"')
+    await nextTick()
+    const el = wrapper.find("textarea").element as HTMLTextAreaElement
+    el.value = '[[feature]]\nstatus = "of"'
+    el.selectionStart = el.selectionEnd = el.value.length - 1
+    await wrapper.find("textarea").trigger("input")
+    expect(wrapper.findAll(".completion .label").map((el) => el.text())).toEqual(["off-track"])
+  })
+
+  it("stays closed while a word inside an existing value is edited, until asked", async () => {
+    const wrapper = mountEditor()
+    const ta = wrapper.find("textarea")
+    const el = ta.element as HTMLTextAreaElement
+    el.value = '[[feature]]\nstatus = "at-r"'
+    el.selectionStart = el.selectionEnd = el.value.length - 1
+    await ta.trigger("input")
+    expect(wrapper.find(".completion").exists()).toBe(false)
+    await ta.trigger("keydown", { key: " ", code: "Space", ctrlKey: true })
+    expect(wrapper.findAll(".completion .label").map((el) => el.text())).toEqual(["at-risk"])
+  })
+
   it("Backspace in an empty pair removes both quotes", async () => {
     const wrapper = mountEditor()
     await type(wrapper, "name = ")
