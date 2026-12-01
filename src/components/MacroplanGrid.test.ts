@@ -166,6 +166,18 @@ describe("F8 — Area gutter", () => {
     expect(grouped().find(".macroplan").attributes("style")).toContain("--area-w: 2rem")
   })
 
+  it("widens the gutter to a third line when a capped label cannot fit on two", () => {
+    const width = (area: string) =>
+      grid(feat("A", area) + feat("B", "Core"))
+        .find(".macroplan")
+        .attributes("style")
+    expect(width("Florian & Lorraine")).toContain("--area-w: 2rem")
+    expect(width("Sézanify Morgane & Kevin")).toContain("--area-w: 2.8rem")
+    expect(width("A very long Area name that no three lines could ever hold")).toContain(
+      "--area-w: 2.8rem",
+    )
+  })
+
   it("keeps a milestone flag on its own week once a gutter is present (F6 × F8)", () => {
     const ms = `[[milestone]]\nname = "Go-live"\nweek = 2026-06-15\n`
     const withArea = grid(feat("A", "Training") + ms)

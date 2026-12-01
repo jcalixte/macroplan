@@ -79,7 +79,6 @@ const TONE_BORDER: Record<Tone, string> = {
 // one column per Week — so a Week's 1-based column is its index + 3.
 const NAME_W = computed(() => (props.compact ? 9 : 16) * 16)
 const WK = computed(() => (props.compact ? 2.75 : 3.5) * 16)
-const AREA_W = 2 * 16
 const WEEK_COL_1 = 3 // grid column of the first Week
 const BAND_CHAR = 6.6 // ≈ Fira Code advance (px) at the band font size
 
@@ -89,10 +88,9 @@ const weeks = computed(() => props.plan.weeks)
 // plan spends no room on it. The column always exists, so column math is
 // unconditional — only its width changes.
 // The gutter's height floor, in characters: the longer line of the label's
-// best split between words onto two lines — the 2rem gutter holds two lines of
-// vertical text, and a third is clipped off its side. Capped so a one-word
-// essay cannot stretch a row too far; past it the label is clipped and its
-// title tooltip carries the rest.
+// best split between words onto two lines, which the 2rem gutter holds. Capped
+// so a one-word essay cannot stretch a row too far; a label still too long for
+// two lines then widens the gutter (see areaLines).
 const twoLineChars = (area: string) => {
   const words = area.trim().split(/\s+/)
   let best = area.trim().length
@@ -102,14 +100,36 @@ const twoLineChars = (area: string) => {
   }
   return Math.min(14, best)
 }
+// Lines a label wraps onto at its floor, filled word by word. Past MAX_AREA_LINES
+// the label is clipped and its title tooltip carries the rest.
+const MAX_AREA_LINES = 3
+const areaLines = (area: string) => {
+  const ch = twoLineChars(area)
+  let lines = 1
+  let used = 0
+  for (const word of area.trim().split(/\s+/)) {
+    if (used && used + 1 + word.length > ch) {
+      lines++
+      used = word.length
+    } else used += (used && 1) + word.length
+  }
+  return Math.min(MAX_AREA_LINES, lines)
+}
 const hasAreas = computed(() => props.plan.bands.some((b) => b.area != null))
+// 2rem holds two lines of the label (0.6875rem × 1.15 line-height each); every
+// further line adds 0.8rem.
+const areaRem = computed(() => {
+  if (!hasAreas.value) return 0
+  const lines = Math.max(2, ...props.plan.bands.map((b) => (b.area ? areaLines(b.area) : 0)))
+  return 2 + (lines - 2) * 0.8
+})
 // CSS zoom scales the whole grid at once, so BAND_CHAR's px flag packing and
 // the scroll-to-now math (in the root's own unzoomed px) stay right.
 const rootStyle = computed(() => ({
-  "--area-w": hasAreas.value ? "2rem" : "0rem",
+  "--area-w": `${areaRem.value}rem`,
   ...(props.zoom !== 1 && { zoom: String(props.zoom) }),
 }))
-const leadW = computed(() => (hasAreas.value ? AREA_W : 0) + NAME_W.value)
+const leadW = computed(() => areaRem.value * 16 + NAME_W.value)
 
 const gridStyle = computed(() => ({
   gridTemplateColumns: `var(--area-w) var(--name-w) repeat(${weeks.value.length}, var(--wk)) minmax(9rem, 1fr)`,
@@ -564,7 +584,7 @@ const bandStyle = computed(() => ({
 .macroplan {
   --name-w: 16rem;
   --wk: 3.5rem;
-  --area-w: 0rem; /* set inline: 2rem once any Feature has an Area */
+  --area-w: 0rem; /* set inline: 2rem or more once any Feature has an Area */
 }
 /* A phone: NAME_W / WK in the script follow these. 2.75rem keeps a Week a
    44px column; 9rem still fits a two-word name. */
