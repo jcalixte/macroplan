@@ -196,11 +196,18 @@ describe("F8 — Area gutter", () => {
     expect(grid(feat("A") + feat("B")).findAll(".band-start")).toHaveLength(0)
   })
 
-  it("floors a labelled band at its longest word, so a label never breaks mid-word", () => {
+  it("floors a labelled band so a label never breaks mid-word", () => {
     const cells = grid(feat("A", "Change management") + feat("B")).findAll(".areacell")
     const style = (text: string) => cells.find((c) => c.text() === text)!.attributes("style")
     expect(style("Change management")).toContain("--area-ch: 10")
     expect(style("")).not.toContain("--area-ch")
+  })
+
+  it("floors a labelled band at its best two-line split, the most the 2rem gutter holds", () => {
+    const style = (area: string) => grid(feat("A", area)).find(".areacell").attributes("style")
+    expect(style("Florian & Lorraine")).toContain("--area-ch: 9")
+    expect(style("John & Anne")).toContain("--area-ch: 6")
+    expect(style("Platform")).toContain("--area-ch: 8")
   })
 
   it("truncates a long label with a tooltip rather than overflowing a 1-row band", () => {

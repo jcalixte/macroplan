@@ -88,11 +88,20 @@ const weeks = computed(() => props.plan.weeks)
 // The gutter collapses to zero width when nothing is grouped, so an Area-less
 // plan spends no room on it. The column always exists, so column math is
 // unconditional — only its width changes.
-// The gutter's height floor, in characters: the label wraps between words but
-// never inside one. Capped so a one-word essay cannot stretch a row too far;
-// past it the label is clipped and its title tooltip carries the rest.
-const longestWord = (area: string) =>
-  Math.min(14, Math.max(...area.split(/\s+/).map((w) => w.length)))
+// The gutter's height floor, in characters: the longer line of the label's
+// best split between words onto two lines — the 2rem gutter holds two lines of
+// vertical text, and a third is clipped off its side. Capped so a one-word
+// essay cannot stretch a row too far; past it the label is clipped and its
+// title tooltip carries the rest.
+const twoLineChars = (area: string) => {
+  const words = area.trim().split(/\s+/)
+  let best = area.trim().length
+  for (let i = 1; i < words.length; i++) {
+    const longer = Math.max(words.slice(0, i).join(" ").length, words.slice(i).join(" ").length)
+    best = Math.min(best, longer)
+  }
+  return Math.min(14, best)
+}
 const hasAreas = computed(() => props.plan.bands.some((b) => b.area != null))
 // CSS zoom scales the whole grid at once, so BAND_CHAR's px flag packing and
 // the scroll-to-now math (in the root's own unzoomed px) stay right.
@@ -357,7 +366,7 @@ const bandStyle = computed(() => ({
         :class="{ 'band-start': bandStarts.has(b.start) }"
         :style="{
           gridRow: `${b.start + 2} / span ${b.span}`,
-          ...(b.area && { '--area-ch': longestWord(b.area) }),
+          ...(b.area && { '--area-ch': twoLineChars(b.area) }),
         }"
       >
         <span v-if="b.area" class="arealabel" :title="b.area">
@@ -672,9 +681,10 @@ const bandStyle = computed(() => ({
   justify-content: center;
   overflow: hidden;
   /* Size containment keeps the label from stretching its rows: a one-Feature
-     Area's row would grow to the label's full length. The floor is the label's
-     longest word (--area-ch, set inline; Fira Code is monospace, so 1ch per
-     letter plus its tracking), so it wraps between words, never inside one.
+     Area's row would grow to the label's full length. The floor is the longer
+     line of the label's best two-line split (--area-ch, set inline; Fira Code
+     is monospace, so 1ch per letter plus its tracking): the gutter's width
+     holds two lines, so the label never needs a third or a mid-word break.
      One spare character absorbs sub-pixel rounding and the bold weight's
      overhang, which otherwise clip the last letter. An unlabelled band has no
      floor and leaves its rows alone. */
