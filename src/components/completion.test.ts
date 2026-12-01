@@ -118,6 +118,24 @@ describe("completion context", () => {
     expect(getCompletions(...atCaret('[[feature]]\nstatus = "on-track"|'))).toBeNull()
   })
 
+  it("replaces through a closing quote already after the caret", () => {
+    const at = (marked: string) => {
+      const [source, caret] = atCaret(marked)
+      const ctx = getCompletions(source, caret)!
+      return source.slice(0, ctx.from) + ctx.items[0].insert + source.slice(ctx.to)
+    }
+    expect(at('[[feature]]\nstatus = "|"')).toBe('[[feature]]\nstatus = "on-track"')
+    expect(at('[[feature]]\nstatus = "at|-risk"\n')).toBe('[[feature]]\nstatus = "at-risk"\n')
+    const plan = '[[feature]]\nname = "Payments"\narea = "Core"\n\n'
+    expect(at(plan + '[[feature]]\narea = "C|"')).toBe(plan + '[[feature]]\narea = "Core"')
+    expect(at(plan + '[[milestone]]\nrequires = ["|"]')).toBe(
+      plan + '[[milestone]]\nrequires = ["Payments"]',
+    )
+    expect(at(plan + "[[milestone]]\nrequires = [|]")).toBe(
+      plan + '[[milestone]]\nrequires = ["Payments"]',
+    )
+  })
+
   it("suggests feature names inside a milestone requires array", () => {
     const source = '[[feature]]\nname = "Payments"\n\n[[milestone]]\nrequires = ["|'
     expect(labelsAt(source)).toEqual(["Payments"])

@@ -113,7 +113,7 @@ export function getCompletions(
       STATUSES.map((s) => ({ label: s, insert: `"${s}"` })),
       status[2],
     )
-    return result(lineStart + status[1].length, caret, items)
+    return result(lineStart + status[1].length, closeAt(source, caret, status[0]), items)
   }
 
   // ── value: a date field — start = <here>, week = <here>, … ────────────────
@@ -138,7 +138,8 @@ export function getCompletions(
       featureNames(source).map((n) => ({ label: n, insert: `"${n}"` })),
       token[2],
     )
-    return result(caret - token[1].length - token[2].length, caret, items)
+    const to = closeAt(source, caret, token[1], /^[^",[\]\n]*"/)
+    return result(caret - token[1].length - token[2].length, to, items)
   }
 
   // ── value: area = "<here>" — Areas are implicit, so the only guard against
@@ -150,7 +151,7 @@ export function getCompletions(
         areaNames(source).map((a) => ({ label: a, insert: `"${a}"` })),
         area[2],
       )
-      return result(lineStart + area[1].length, caret, items)
+      return result(lineStart + area[1].length, closeAt(source, caret, area[0]), items)
     }
   }
 
@@ -162,7 +163,7 @@ export function getCompletions(
         featureNames(source).map((n) => ({ label: n, insert: `"${n}"` })),
         feature[2],
       )
-      return result(lineStart + feature[1].length, caret, items)
+      return result(lineStart + feature[1].length, closeAt(source, caret, feature[0]), items)
     }
 
     // ── value: parent = "<here>" — a Step of the same Feature, not itself ──
@@ -177,7 +178,7 @@ export function getCompletions(
           .map((n) => ({ label: n, insert: `"${n}"` })),
         parent[2],
       )
-      return result(lineStart + parent[1].length, caret, items)
+      return result(lineStart + parent[1].length, closeAt(source, caret, parent[0]), items)
     }
   }
 
@@ -209,6 +210,17 @@ export function getCompletions(
   }
 
   return null
+}
+
+/** Where a quoted value's replacement ends: past the closing quote when the
+ *  author has opened the string and its closing quote already follows the caret
+ *  (auto-closed, or an existing value being retyped), so picking an item never
+ *  leaves a doubled `""`. Otherwise at the caret. `typed` is the matched text
+ *  before the caret; `rest` matches the value's remaining characters. */
+function closeAt(source: string, caret: number, typed: string, rest = /^[^"\n]*"/): number {
+  if (!typed.includes('"')) return caret
+  const m = rest.exec(source.slice(caret))
+  return m ? caret + m[0].length : caret
 }
 
 function result(from: number, to: number, items: Completion[]): CompletionContext | null {
