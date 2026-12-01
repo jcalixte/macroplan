@@ -50,7 +50,7 @@ const items = computed(() => {
         <span class="glyph" aria-hidden="true">◆</span>
         <template v-if="tally.unmetMilestones">
           <b>{{ tally.unmetMilestones }}</b
-          >{{ t.header.milestonesUnmet(tally.milestones) }}
+          >{{ t.header.milestonesUnmet(tally.unmetMilestones, tally.milestones) }}
         </template>
         <template v-else>{{ t.header.milestonesMet(tally.milestones) }}</template>
       </li>

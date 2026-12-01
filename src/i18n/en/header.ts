@@ -14,6 +14,6 @@ export default {
   inFlight: "in flight",
   planned: "planned",
   /** `<b>{unmet}</b>{rest}` */
-  milestonesUnmet: (total: number) => ` of ${total} milestone${s(total)} unmet`,
+  milestonesUnmet: (_unmet: number, total: number) => ` of ${total} milestone${s(total)} unmet`,
   milestonesMet: (total: number) => `all ${total} milestone${s(total)} met`,
 }

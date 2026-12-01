@@ -16,7 +16,8 @@ export default {
   slipping: (causes: number) => `en glissement, ${causes} cause${s(causes)}`,
   inFlight: "en cours",
   planned: "prévues",
-  milestonesUnmet: (total: number) => ` jalon${s(total)} non tenu${s(total)} sur ${total}`,
+  milestonesUnmet: (unmet: number, total: number) =>
+    ` jalon${s(unmet)} non tenu${s(unmet)} sur ${total}`,
   milestonesMet: (total: number) =>
     total === 1 ? "le jalon est tenu" : `les ${total} jalons sont tenus`,
 } satisfies Widen<typeof en>

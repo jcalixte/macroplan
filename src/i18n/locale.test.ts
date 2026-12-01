@@ -42,4 +42,10 @@ describe("locale", () => {
     chooseLocale("en")
     expect(t.value.app.undo).toBe("Undo")
   })
+
+  it("agrees the French unmet milestones with how many are unmet, not the total", () => {
+    chooseLocale("fr")
+    expect(t.value.header.milestonesUnmet(1, 3)).toBe(" jalon non tenu sur 3")
+    expect(t.value.header.milestonesUnmet(2, 3)).toBe(" jalons non tenus sur 3")
+  })
 })
