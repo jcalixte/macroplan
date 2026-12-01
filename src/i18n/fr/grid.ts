@@ -37,7 +37,7 @@ export default {
     noCountermeasure: "sans contre-mesure",
     countermeasureSet: "contre-mesure définie",
     slipping: "glisse",
-    slippingNote: "pas encore de statut, repoussée par sa cause",
+    slippingNote: "sans statut, prévue après sa dernière estimation",
     troubleInside: "difficulté dans une Feature ou une Étape repliée",
     problem: "problème",
     countermeasure: "contre-mesure",
