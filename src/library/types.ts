@@ -59,6 +59,9 @@ export interface Library {
   selectPlan(id: string): void
   newPlan(): void
   startTutorial(today?: Date | string): void
+  /** Open a Macroplan's source, from a plan link: switch to a plan with the
+   *  same source, else add it as a new one. Only a private Library has it. */
+  openSource?(source: string): void
   archivePlan(id: string): Promise<string | null>
   archived: ComputedRef<{ id: string; name: string } | null>
   restorePlan(): void

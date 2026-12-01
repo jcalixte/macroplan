@@ -254,3 +254,31 @@ describe("useMacroplan — tutorial", () => {
     expect(m.plans.value).toHaveLength(13)
   })
 })
+
+describe("useMacroplan — openSource", () => {
+  const SRC = 'title = "Linked"\n'
+
+  it("adds the source as a new plan and makes it active", () => {
+    const m = useMacroplan()
+    m.openSource!(SRC)
+    expect(m.plans.value).toHaveLength(2)
+    expect(m.source.value).toBe(SRC)
+    expect(m.plans.value.find((p) => p.id === m.activeId.value)!.name).toBe("Linked")
+  })
+
+  it("switches to an identical plan instead of copying it", () => {
+    const m = useMacroplan()
+    m.openSource!(SRC)
+    const id = m.activeId.value
+    m.newPlan()
+    m.openSource!(SRC)
+    expect(m.plans.value).toHaveLength(3) // sample, Linked, blank: no second Linked
+    expect(m.activeId.value).toBe(id)
+  })
+
+  it("persists the opened plan at once", async () => {
+    useMacroplan().openSource!(SRC)
+    await nextTick()
+    expect(localStorage.getItem(LIB_KEY)).toContain("Linked")
+  })
+})

@@ -176,6 +176,15 @@ export function useMacroplan(): Library {
       lib.value.plans.push(p)
       switchTo(p.id)
     },
+    /** Switch to the plan with this exact source, else add it as a new plan:
+     *  opening the same link twice never makes a second copy. */
+    openSource: (source: string) => {
+      const same = lib.value.plans.find((p) => p.source === source)
+      if (same) return switchTo(same.id)
+      const p = newStoredPlan(source)
+      lib.value.plans.push(p)
+      switchTo(p.id)
+    },
     /** Append a fresh set of lesson plans and open the first. Never touches
      *  existing plans, earlier tutorial copies included: they may be edited. */
     startTutorial: (today: Date | string = new Date()) => {
