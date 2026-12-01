@@ -105,18 +105,18 @@ describe("SharedChrome", () => {
     )
   })
 
-  it("shows Offline · read-only when a plan already live at mount drops", async () => {
+  it("shows Offline, read-only when a plan already live at mount drops", async () => {
     const shared = stubShared({ status: "live" })
     const w = mountChrome(shared)
-    expect(w.text()).not.toContain("Offline · read-only")
+    expect(w.text()).not.toContain("Offline, read-only")
     shared.status.value = "offline"
     await nextTick()
-    expect(w.text()).toContain("Offline · read-only")
+    expect(w.text()).toContain("Offline, read-only")
   })
 
   it("shows no Offline banner before the plan was ever live", () => {
     const w = mountChrome(stubShared({ status: "connecting" }))
-    expect(w.text()).not.toContain("Offline · read-only")
+    expect(w.text()).not.toContain("Offline, read-only")
   })
 
   it("emits the notice as an error toast and clears it", async () => {
@@ -146,6 +146,6 @@ describe("SharedChrome", () => {
     shared.status.value = "offline"
     await nextTick()
     expect(w.text()).toContain("Unsynced edits. Keep this tab open until you're back online.")
-    expect(w.text()).not.toContain("Offline · read-only")
+    expect(w.text()).not.toContain("Offline, read-only")
   })
 })

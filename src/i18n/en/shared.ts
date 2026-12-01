@@ -18,7 +18,7 @@ export default {
   newVersion: "A new version of Macroplan is out. Reload to keep editing.",
   reload: "Reload",
   unsynced: "Unsynced edits. Keep this tab open until you're back online.",
-  offlineReadOnly: "Offline · read-only",
+  offlineReadOnly: "Offline, read-only",
   sessionEndsSoon: "Your session ends soon. Sign in again.",
   clash: (name: string, block: string) => `${name} is also editing ${block}`,
   signInTitle: "Sign in to the shared Library",

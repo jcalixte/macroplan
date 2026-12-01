@@ -60,13 +60,13 @@ describe("PlanSwitcher", () => {
     const w = mount(PlanSwitcher, {
       props: { plans, activeId: "a", archived: { id: "z", name: "Zulu" } },
     })
-    expect(w.find(".archive-title").text()).toBe("Archive · only the latest is kept")
+    expect(w.find(".archive-title").text()).toBe("Archive, keeps only the latest plan")
   })
 
   it("says the shared Archive keeps 30 days", () => {
     const w = mount(PlanSwitcher, {
       props: { plans, activeId: "a", archived: { id: "z", name: "Zulu" }, shared: true },
     })
-    expect(w.find(".archive-title").text()).toBe("Archive · 30 days")
+    expect(w.find(".archive-title").text()).toBe("Archive, kept 30 days")
   })
 })

@@ -23,7 +23,7 @@ export default {
   reload: "Recharger",
   unsynced:
     "Modifications non synchronisées. Gardez cet onglet ouvert jusqu’au retour de la connexion.",
-  offlineReadOnly: "Hors ligne · lecture seule",
+  offlineReadOnly: "Hors ligne, lecture seule",
   sessionEndsSoon: "Votre session se termine bientôt. Reconnectez-vous.",
   clash: (name: string, block: string) => `${name} modifie aussi ${block}`,
   signInTitle: "Connectez-vous à la Bibliothèque partagée",

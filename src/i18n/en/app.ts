@@ -19,7 +19,7 @@ export default {
   sourceLabel: "Source (TOML)",
   lines: (n: number) => `${n} ${n === 1 ? "line" : "lines"}`,
   resizeSource: "Resize the source pane",
-  resizeTitle: "Drag to resize · double-click to reset",
+  resizeTitle: "Drag to resize, double-click to reset",
   stale: "Last valid version",
   foldAll: "Fold all",
   unfoldAll: "Unfold all",

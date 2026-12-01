@@ -23,7 +23,7 @@ export default {
   sourceLabel: "Source (TOML)",
   lines: (n: number) => `${n} ${n > 1 ? "lignes" : "ligne"}`,
   resizeSource: "Redimensionner le panneau source",
-  resizeTitle: "Glisser pour redimensionner · double-clic pour réinitialiser",
+  resizeTitle: "Glisser pour redimensionner, double-cliquer pour réinitialiser",
   stale: "Dernière version valide",
   foldAll: "Tout replier",
   unfoldAll: "Tout déplier",
