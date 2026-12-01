@@ -23,6 +23,7 @@ import { useDerivedPlan } from "./library/derive"
 import { LIBRARY_KEY, type Library, type SharedState } from "./library/types"
 import type { Person } from "./library/presenceView"
 import { chooseLocale, locale } from "./i18n"
+import { planLink, planFromHash } from "./library/planLink"
 
 // The editor lazy-loads Shiki and the grid is heavy; neither is under test here.
 const stubs = { PlanEditor: true, MacroplanGrid: true }
@@ -121,7 +122,9 @@ describe("App — plan library wiring", () => {
     await nextTick()
     await rows()[0].trigger("click")
     await nextTick()
-    expect(w.find(".undo").text()).toContain("“Q3 — Checkout revamp” was permanently removed from the Archive.")
+    expect(w.find(".undo").text()).toContain(
+      "“Q3 — Checkout revamp” was permanently removed from the Archive.",
+    )
   })
 
   it("wires the dropdown .toml download to downloadSource with the active source and a .toml name", async () => {
@@ -596,6 +599,19 @@ describe("App — the shared Library", () => {
     return mount(App, { global: { stubs, provide: { [LIBRARY_KEY as symbol]: library } } })
   }
 
+  it("a shared Library ignores a plan link", async () => {
+    history.replaceState(null, "", "/" + (await planLink('title = "Linked"\n', "")))
+    const w = mountShared(stubLibrary())
+    // Longer than a private Library takes to read and clear a link.
+    await new Promise((r) => setTimeout(r, 100))
+    expect(location.hash).toMatch(/^#plan=/)
+    const ids = (w.findComponent({ name: "CommandPalette" }).props("commands") as Command[]).map(
+      (c) => c.id,
+    )
+    expect(ids).not.toContain("copy-link")
+    history.replaceState(null, "", "/")
+  })
+
   it("opens Preferences from the Colleague's face and saves the language to their account", async () => {
     const library = stubLibrary()
     const setLocale = vi.fn(async (l: "en" | "fr" | null) => chooseLocale(l))
@@ -780,5 +796,53 @@ describe("App — language", () => {
     const w = mountApp()
     expect(commands(w).some((c) => c.id === "preferences")).toBe(false)
     expect(w.find("header .me").exists()).toBe(false)
+  })
+})
+
+describe("App — plan links", () => {
+  const commands = (w: ReturnType<typeof mountApp>) =>
+    w.findComponent({ name: "CommandPalette" }).props("commands") as Command[]
+  const run = (w: ReturnType<typeof mountApp>, id: string) =>
+    commands(w)
+      .find((c) => c.id === id)!
+      .run()
+
+  afterEach(() => history.replaceState(null, "", "/"))
+
+  it("opens a plan link into the Library and clears it from the address", async () => {
+    history.replaceState(null, "", "/?view=macroplan" + (await planLink('title = "Linked"\n', "")))
+    const w = mountApp()
+    // Decompressing a stream takes a few turns of the event loop.
+    await vi.waitFor(() => expect(location.hash).toBe(""))
+    await flushPromises()
+    expect(w.text()).toContain("Linked")
+    expect(location.search).toBe("?view=macroplan")
+  })
+
+  it("a broken link leaves the Library alone", async () => {
+    history.replaceState(null, "", "/#plan=1.AAAA")
+    const w = mountApp()
+    await vi.waitFor(() => expect(location.hash).toBe(""))
+    await flushPromises()
+    expect(JSON.parse(localStorage.getItem("macroplan:library")!).plans).toHaveLength(1)
+    expect(w.text()).toContain("This link holds no Macroplan. It may be cut off.")
+  })
+
+  it("copies a link that opens the same source", async () => {
+    const writeText = vi.fn(async (_: string) => {})
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+    const w = mountApp()
+    await run(w, "copy-link")
+    await flushPromises()
+    // happy-dom's origin is "null", so take the fragment from the string.
+    const link = writeText.mock.calls[0][0]
+    expect(link.startsWith(location.origin + location.pathname + "#plan=1.")).toBe(true)
+    expect(await planFromHash(link.slice(link.indexOf("#")))).toBe(SAMPLE_PLAN)
+    expect(w.text()).toContain("Link copied to clipboard")
+  })
+
+  it("lists Copy link in the Export group", () => {
+    const cmd = commands(mountApp()).find((c) => c.id === "copy-link")!
+    expect([cmd.group, cmd.label]).toEqual(["Export", "Copy a link to the Macroplan"])
   })
 })

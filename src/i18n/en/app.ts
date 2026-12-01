@@ -59,6 +59,8 @@ export default {
     copyArea: (area: string) => `Copy “${area}” as PNG`,
     downloadArea: (area: string) => `Download “${area}” as PNG`,
     downloadToml: "Download the source as .toml",
+    copyLink: "Copy a link to the Macroplan",
+    shareLink: "Share a link to the Macroplan",
     followBrowserLanguage: "Follow the browser language",
   },
   toast: {
@@ -67,5 +69,8 @@ export default {
     downloaded: "PNG downloaded",
     exportFailed: "Export failed. Try again.",
     shareFailed: "Couldn’t share. Use Download instead.",
+    linkCopied: "Link copied to clipboard",
+    linkCopyFailed: "Couldn’t copy the link.",
+    linkBroken: "This link holds no Macroplan. It may be cut off.",
   },
 }

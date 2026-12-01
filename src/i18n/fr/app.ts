@@ -38,7 +38,8 @@ export default {
   download: "Télécharger",
   downloadTitle: "Télécharger le plan en PNG",
   emptyTitle: "Rien à dessiner pour l’instant",
-  emptyBody: "La source contient une erreur. Corrigez-la et le Macroplan se redessine à mesure que vous tapez.",
+  emptyBody:
+    "La source contient une erreur. Corrigez-la et le Macroplan se redessine à mesure que vous tapez.",
   showSource: "Afficher la source",
   archived: (name: string) => `« ${name} » archivé`,
   evicted: (name: string) => `« ${name} » a été supprimé définitivement de l’Archive.`,
@@ -63,6 +64,8 @@ export default {
     copyArea: (area: string) => `Copier « ${area} » en PNG`,
     downloadArea: (area: string) => `Télécharger « ${area} » en PNG`,
     downloadToml: "Télécharger la source en .toml",
+    copyLink: "Copier un lien vers le Macroplan",
+    shareLink: "Partager un lien vers le Macroplan",
     followBrowserLanguage: "Suivre la langue du navigateur",
   },
   toast: {
@@ -71,5 +74,8 @@ export default {
     downloaded: "PNG téléchargé",
     exportFailed: "Échec de l’export. Réessayez.",
     shareFailed: "Partage impossible. Utilisez Télécharger.",
+    linkCopied: "Lien copié dans le presse-papiers",
+    linkCopyFailed: "Copie du lien impossible.",
+    linkBroken: "Ce lien ne contient aucun Macroplan. Il est peut-être tronqué.",
   },
 } satisfies Widen<typeof en>

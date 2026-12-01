@@ -21,6 +21,7 @@ import {
   type ExportTarget,
 } from "./composables/usePngExport"
 import { sourceFilename, downloadSource } from "./composables/useSourceExport"
+import { planLink, planFromHash } from "./library/planLink"
 import PlanEditor from "./components/PlanEditor.vue"
 import MacroplanGrid from "./components/MacroplanGrid.vue"
 import PlanSwitcher from "./components/PlanSwitcher.vue"
@@ -57,6 +58,7 @@ const {
   activeId,
   selectPlan,
   newPlan,
+  openSource,
   startTutorial,
   archivePlan,
   archived,
@@ -190,6 +192,42 @@ watch(mode, (m) => {
 const activeName = computed(
   () => plans.value.find((p) => p.id === activeId.value)?.name ?? t.value.app.untitled,
 )
+
+// A plan link opens once, then leaves the address: nothing in it goes stale
+// while the plan is edited. A broken link touches nothing in the Library.
+async function openFromLink(open: (source: string) => void) {
+  let source: string | null
+  try {
+    source = await planFromHash(location.hash)
+  } catch {
+    source = null
+    flash("err", t.value.app.toast.linkBroken)
+  }
+  if (source !== null) open(source)
+  if (location.hash.startsWith("#plan=")) {
+    history.replaceState(history.state, "", location.pathname + location.search)
+  }
+}
+
+async function copyLink() {
+  const url = await planLink(source.value, location.origin + location.pathname)
+  if (canShare) {
+    try {
+      await navigator.share({ url, title: plan.value?.title ?? activeName.value })
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) {
+        flash("err", t.value.app.toast.shareFailed)
+      }
+    }
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(url)
+    flash("ok", t.value.app.toast.linkCopied)
+  } catch {
+    flash("err", t.value.app.toast.linkCopyFailed)
+  }
+}
 
 function downloadToml() {
   downloadSource(source.value, sourceFilename(plan.value?.title ?? activeName.value))
@@ -537,6 +575,14 @@ const commands = computed<Command[]>(() => {
     chord: { key: "s" },
     run: downloadToml,
   })
+  if (!shared) {
+    list.push({
+      id: "copy-link",
+      group: g.Export,
+      label: canShare ? cmd.shareLink : cmd.copyLink,
+      run: copyLink,
+    })
+  }
 
   for (const p of plans.value) {
     list.push({
@@ -587,6 +633,7 @@ function onKeydown(e: KeyboardEvent) {
 onMounted(() => {
   window.addEventListener("keydown", onKeydown)
   window.addEventListener("popstate", syncPrefsFromHash)
+  if (!shared && openSource) openFromLink(openSource)
   if (!shared) return
   shared.attachEditor(() => editor.value?.textarea)
 })
