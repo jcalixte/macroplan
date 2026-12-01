@@ -111,6 +111,22 @@ describe("render target", () => {
     expect(live.querySelector<HTMLElement>(".macroplan")!.style.zoom).toBe("1.5")
   })
 
+  it("draws unfolded rows at once, not at the start of their fade-in", async () => {
+    const live = document.createElement("div")
+    live.innerHTML = '<div class="row unfolding">Vendor contract</div>'
+    let html = ""
+    vi.doMock("html-to-image", () => ({
+      toBlob: async (node: HTMLElement) => {
+        html = node.innerHTML
+        return new Blob(["png"], { type: "image/png" })
+      },
+    }))
+    vi.stubGlobal("navigator", { ...navigator, canShare: () => true, share: vi.fn(async () => {}) })
+    await usePngExport().sharePng(live, "a.png", "A")
+    expect(html).toBe('<div class="row">Vendor contract</div>')
+    expect(live.querySelector(".row.unfolding")).not.toBeNull()
+  })
+
   it("leaves live presence and its photos out of the image", async () => {
     const live = document.createElement("div")
     live.innerHTML =

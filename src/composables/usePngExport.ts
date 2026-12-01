@@ -76,6 +76,9 @@ export function usePngExport() {
     // Live presence is not part of the Macroplan, and its photos are
     // cross-origin images the renderer cannot embed: drop it, not just hide it.
     for (const live of clone.querySelectorAll(".presence-chip")) live.remove()
+    // Rows a fold toggle revealed fade in on insertion (@starting-style), and
+    // mounting the clone is an insertion: they would be captured at opacity 0.
+    for (const row of clone.querySelectorAll(".unfolding")) row.classList.remove("unfolding")
     // The reader's grid zoom is theirs alone: a shared image is always 100%.
     for (const z of clone.querySelectorAll<HTMLElement>("[style*='zoom']")) {
       z.style.removeProperty("zoom")
