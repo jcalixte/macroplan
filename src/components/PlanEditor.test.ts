@@ -99,6 +99,57 @@ describe("PlanEditor completion keys", () => {
   })
 })
 
+describe("PlanEditor quotes", () => {
+  /** Press `key` at the caret; true when the editor handled it itself. */
+  function press(wrapper: ReturnType<typeof mountEditor>, key: string): boolean {
+    const e = new KeyboardEvent("keydown", { key, cancelable: true })
+    wrapper.find("textarea").element.dispatchEvent(e)
+    return e.defaultPrevented
+  }
+  const caret = (wrapper: ReturnType<typeof mountEditor>) =>
+    (wrapper.find("textarea").element as HTMLTextAreaElement).selectionStart
+
+  it("closes the quote it opens, then completes inside the pair", async () => {
+    const wrapper = mountEditor()
+    await type(wrapper, "[[feature]]\nstatus = ")
+    expect(press(wrapper, '"')).toBe(true)
+    expect(lastEmit(wrapper)).toBe('[[feature]]\nstatus = ""')
+    expect(caret(wrapper)).toBe('[[feature]]\nstatus = "'.length)
+    await nextTick()
+    expect(wrapper.findAll(".completion .label").map((el) => el.text())).toContain("on-track")
+    await wrapper.find("textarea").trigger("keydown", { key: "Enter" })
+    expect(lastEmit(wrapper)).toBe('[[feature]]\nstatus = "on-track"')
+  })
+
+  it("types over the closing quote, and adds none while a string is still open", async () => {
+    const wrapper = mountEditor()
+    await type(wrapper, 'name = "Checkout')
+    expect(press(wrapper, '"')).toBe(false)
+
+    await type(wrapper, 'name = "Checkout"')
+    const el = wrapper.find("textarea").element as HTMLTextAreaElement
+    el.selectionStart = el.selectionEnd = 'name = "Checkout'.length
+    expect(press(wrapper, '"')).toBe(true)
+    expect(el.value).toBe('name = "Checkout"')
+    expect(caret(wrapper)).toBe('name = "Checkout"'.length)
+  })
+
+  it("Backspace in an empty pair removes both quotes", async () => {
+    const wrapper = mountEditor()
+    await type(wrapper, "name = ")
+    press(wrapper, '"')
+    expect(press(wrapper, "Backspace")).toBe(true)
+    expect(lastEmit(wrapper)).toBe("name = ")
+  })
+
+  it("leaves a readonly source alone", async () => {
+    const wrapper = mountEditor()
+    await type(wrapper, "name = ")
+    await wrapper.setProps({ readonly: true })
+    expect(press(wrapper, '"')).toBe(false)
+  })
+})
+
 describe("PlanEditor length hints", () => {
   const hint: LongTextHint = { id: "Search", field: "problem", length: 92, limit: 80 }
 

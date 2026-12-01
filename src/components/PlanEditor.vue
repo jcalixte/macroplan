@@ -3,6 +3,7 @@ import { ref, shallowRef, computed, onMounted, onBeforeUnmount, nextTick, watch 
 import type { HighlighterCore } from "shiki/core"
 import { getCompletions, type CompletionContext } from "./completion"
 import { fitPopup } from "./popupFit"
+import { deleteQuotePair, typeQuote, type Edit } from "./quotes"
 import { caretBox, lineOf, lineStarts, type EditorMetrics } from "./caretGeometry"
 import { firstName, textOn, type RemoteCaret } from "../library/presenceView"
 import PersonFace from "./PersonFace.vue"
@@ -155,6 +156,7 @@ function onKeydown(e: KeyboardEvent) {
     if (!props.readonly) refresh(true)
     return
   }
+  if (quoteKey(e)) return
   const ctx = completion.value
   if (!ctx) return
   const move = (delta: number) => {
@@ -193,6 +195,45 @@ function onKeydown(e: KeyboardEvent) {
       completion.value = null
       break
   }
+}
+
+/** `"` opens and closes a pair; Backspace in an empty pair removes both. True
+ *  when the key was handled here instead of by the browser. */
+function quoteKey(e: KeyboardEvent): boolean {
+  const el = textarea.value
+  if (!el || props.readonly || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return false
+  const { value, selectionStart: start, selectionEnd: end } = el
+  const edit =
+    e.key === '"'
+      ? typeQuote(value, start, end)
+      : e.key === "Backspace"
+        ? deleteQuotePair(value, start, end)
+        : null
+  if (!edit) return false
+  e.preventDefault()
+  applyEdit(el, edit)
+  return true
+}
+
+/** Apply `edit` through the browser's own editing, so its undo still steps over
+ *  it, or by hand where that's unavailable. Either way v-model hears of it. */
+function applyEdit(el: HTMLTextAreaElement, edit: Edit) {
+  if (edit.from !== edit.to || edit.insert) {
+    el.setSelectionRange(edit.from, edit.to)
+    const command = edit.insert ? "insertText" : "delete"
+    // execCommand fires `input`, and onInput emits the new value.
+    const native =
+      typeof document.execCommand === "function" &&
+      document.execCommand(command, false, edit.insert)
+    if (!native) {
+      el.value = el.value.slice(0, edit.from) + edit.insert + el.value.slice(edit.to)
+      emit("update:modelValue", el.value)
+    }
+  }
+  el.setSelectionRange(edit.caret, edit.caret)
+  trackCaret()
+  if (edit.insert) refresh()
+  else completion.value = null
 }
 
 /** Ctrl+Space, or ⌥/Alt+Space for Macs where Ctrl+Space switches the input
