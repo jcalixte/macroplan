@@ -67,9 +67,9 @@ export default {
   },
   toast: {
     copied: "PNG copié dans le presse-papiers",
-    copyFailed: "Copie impossible — utilisez Télécharger",
+    copyFailed: "Copie impossible. Utilisez Télécharger.",
     downloaded: "PNG téléchargé",
-    exportFailed: "Échec de l’export — réessayez",
-    shareFailed: "Partage impossible — utilisez Télécharger",
+    exportFailed: "Échec de l’export. Réessayez.",
+    shareFailed: "Partage impossible. Utilisez Télécharger.",
   },
 } satisfies Widen<typeof en>

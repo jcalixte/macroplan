@@ -63,9 +63,9 @@ export default {
   },
   toast: {
     copied: "PNG copied to clipboard",
-    copyFailed: "Couldn’t copy — use Download instead",
+    copyFailed: "Couldn’t copy. Use Download instead.",
     downloaded: "PNG downloaded",
-    exportFailed: "Export failed — please retry",
-    shareFailed: "Couldn’t share — use Download instead",
+    exportFailed: "Export failed. Try again.",
+    shareFailed: "Couldn’t share. Use Download instead.",
   },
 }

@@ -89,7 +89,7 @@ describe("SharedChrome", () => {
     const reload = vi.fn()
     vi.stubGlobal("location", { ...location, reload })
     const w = mountChrome(stubShared({ status: "outdated" }))
-    expect(w.text()).toContain("A new version of Macroplan is out — reload to keep editing.")
+    expect(w.text()).toContain("A new version of Macroplan is out. Reload to keep editing.")
     await w.get("button").trigger("click")
     expect(reload).toHaveBeenCalled()
     vi.unstubAllGlobals()
@@ -105,18 +105,18 @@ describe("SharedChrome", () => {
     )
   })
 
-  it("shows Offline — read-only when a plan already live at mount drops", async () => {
+  it("shows Offline · read-only when a plan already live at mount drops", async () => {
     const shared = stubShared({ status: "live" })
     const w = mountChrome(shared)
-    expect(w.text()).not.toContain("Offline — read-only")
+    expect(w.text()).not.toContain("Offline · read-only")
     shared.status.value = "offline"
     await nextTick()
-    expect(w.text()).toContain("Offline — read-only")
+    expect(w.text()).toContain("Offline · read-only")
   })
 
   it("shows no Offline banner before the plan was ever live", () => {
     const w = mountChrome(stubShared({ status: "connecting" }))
-    expect(w.text()).not.toContain("Offline — read-only")
+    expect(w.text()).not.toContain("Offline · read-only")
   })
 
   it("emits the notice as an error toast and clears it", async () => {
@@ -132,11 +132,11 @@ describe("SharedChrome", () => {
     const soon = mountChrome(
       stubShared({ expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() }),
     )
-    expect(soon.text()).toContain("Your session ends soon — sign in again")
+    expect(soon.text()).toContain("Your session ends soon. Sign in again.")
     const later = mountChrome(
       stubShared({ expiresAt: new Date(Date.now() + 2 * 3_600_000).toISOString() }),
     )
-    expect(later.text()).not.toContain("Your session ends soon — sign in again")
+    expect(later.text()).not.toContain("Your session ends soon. Sign in again.")
   })
 
   it("warns to keep the tab open while offline with unsynced edits", async () => {
@@ -145,7 +145,7 @@ describe("SharedChrome", () => {
     expect(w.text()).not.toContain("Unsynced edits")
     shared.status.value = "offline"
     await nextTick()
-    expect(w.text()).toContain("Unsynced edits — keep this tab open until you're back online")
-    expect(w.text()).not.toContain("Offline — read-only")
+    expect(w.text()).toContain("Unsynced edits. Keep this tab open until you're back online.")
+    expect(w.text()).not.toContain("Offline · read-only")
   })
 })

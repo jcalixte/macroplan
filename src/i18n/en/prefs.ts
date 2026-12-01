@@ -17,5 +17,5 @@ export default {
   dark: "Dark",
   saving: "Saving…",
   saved: "Saved",
-  saveFailed: "Couldn’t save your language — check your connection and retry.",
+  saveFailed: "Couldn’t save your language. Check your connection and try again.",
 }

@@ -20,5 +20,5 @@ export default {
   dark: "Sombre",
   saving: "Enregistrement…",
   saved: "Enregistré",
-  saveFailed: "Impossible d’enregistrer votre langue — vérifiez votre connexion et réessayez.",
+  saveFailed: "Impossible d’enregistrer votre langue. Vérifiez votre connexion et réessayez.",
 } satisfies Widen<typeof en>
