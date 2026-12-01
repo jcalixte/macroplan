@@ -1208,14 +1208,20 @@ const bandStyle = computed(() => ({
   border-left: 2px dashed color-mix(in oklab, var(--color-base-content) 30%, var(--color-base-100));
 }
 
-/* Break weeks: hatched, so they still read when they are also "now". */
+/* Break weeks: hatched, so they still read when they are also "now".
+   A tiled square holding two stripes, not a repeating-linear-gradient: Firefox
+   drops most of a diagonal repeating gradient's stripes in the PNG export. */
 .cell.col-off,
 .hcell.col-off {
-  background-image: repeating-linear-gradient(
+  --hatch: color-mix(in oklab, var(--color-base-content) 9%, transparent);
+  background-image: linear-gradient(
     135deg,
-    color-mix(in oklab, var(--color-base-content) 9%, transparent) 0 2px,
-    transparent 2px 6px
+    var(--hatch) 0 17%,
+    transparent 17% 50%,
+    var(--hatch) 50% 67%,
+    transparent 67%
   );
+  background-size: 8px 8px;
 }
 .off-flag {
   color: color-mix(in oklab, var(--color-base-content) 65%, var(--color-base-100));
@@ -1264,10 +1270,14 @@ const bandStyle = computed(() => ({
   vertical-align: -0.1rem;
   border-radius: 0.15rem;
   border: 1px solid color-mix(in oklab, var(--color-base-content) 22%, var(--color-base-100));
-  background-image: repeating-linear-gradient(
+  --hatch: color-mix(in oklab, var(--color-base-content) 18%, transparent);
+  background-image: linear-gradient(
     135deg,
-    color-mix(in oklab, var(--color-base-content) 18%, transparent) 0 2px,
-    transparent 2px 5px
+    var(--hatch) 0 20%,
+    transparent 20% 50%,
+    var(--hatch) 50% 70%,
+    transparent 70%
   );
+  background-size: 7px 7px;
 }
 </style>
