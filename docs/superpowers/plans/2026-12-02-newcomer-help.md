@@ -33,10 +33,12 @@
 ### Task 1: `starterPlan()` and its strings
 
 **Files:**
+
 - Create: `src/data/starter.ts`, `src/data/starter.test.ts`, `src/i18n/en/starter.ts`, `src/i18n/fr/starter.ts`
 - Modify: `src/i18n/en/index.ts`, `src/i18n/fr/index.ts` (register `starter`)
 
 **Interfaces:**
+
 - Produces:
   - `en/starter.ts` default export `{ completeHint: (keys: string) => string, paletteHint: (keys: string) => string, featureName: string }`
   - `starterPlan(today: Date | string, strings: Messages["starter"], keys: { complete: string; palette: string }): string` in `src/data/starter.ts`
@@ -44,6 +46,7 @@
 Copy (en): `completeHint` → `` `# ${keys} lists the keys you can write here.` ``; `paletteHint` → `` `# ${keys} → "Format reference" for every block, "Start the tutorial" to learn.` ``; `featureName` → `First feature`. French equivalents written by the implementer (palette command names must match Task 4's fr labels and the existing fr `cmd.tutorial` wording).
 
 Output shape:
+
 ```
 <completeHint>
 <paletteHint>
@@ -53,6 +56,7 @@ name = "<featureName>"
 start = <mondayOf(today)>
 original = <addWeeks(monday, 3)>
 ```
+
 ending with a newline.
 
 - [ ] **Step 1: Write the failing tests** in `src/data/starter.test.ts` (TODAY = `"2026-12-02"`, a Wednesday):
@@ -67,10 +71,12 @@ ending with a newline.
 ### Task 2: New plans open the starter
 
 **Files:**
+
 - Modify: `src/library/types.ts:60`, `src/composables/useMacroplan.ts:170`, `src/shared/sharedLibrary.ts:576`, `src/App.vue` (palette "new" command at ~478, PlanSwitcher `@new` at ~674)
 - Test: `src/composables/useMacroplan.test.ts`, `src/App.test.ts`
 
 **Interfaces:**
+
 - Consumes: `starterPlan` (Task 1), `chordKeys`, `isApple` from `src/composables/shortcuts.ts`, `PALETTE` in App.
 - Produces: `Library.newPlan(source?: string): void` — default `""`. Shared posts `{ source }` to `/api/plans`.
 
@@ -85,10 +91,12 @@ ending with a newline.
 ### Task 3: Export the per-block key lists
 
 **Files:**
+
 - Modify: `src/components/completion.ts` (`type Block`, `keysOf`)
 - Test: `src/components/completion.test.ts`
 
 **Interfaces:**
+
 - Produces: `export type Block = "plan" | "feature" | "step" | "milestone" | "break"`; `export function blockKeys(d: CompletionDetails = enEditor.completion): Record<Block, Completion[]>` (rename of `keysOf`; internal callers updated).
 
 - [ ] **Step 1: Write the failing test** `"exports each block's keys, the ones the popup offers"`: `blockKeys().feature.map(k => k.label)` equals `["name","start","original","reestimates","delivered","status","learning","problem","countermeasure","area"]`, and `blockKeys().break` labels equal `["name","from","to"]`.
@@ -100,10 +108,12 @@ ending with a newline.
 ### Task 4: Format reference dialog and palette command
 
 **Files:**
+
 - Create: `src/components/FormatReference.vue`, `src/components/FormatReference.test.ts`, `src/i18n/en/reference.ts`, `src/i18n/fr/reference.ts`
 - Modify: `src/i18n/en/index.ts`, `src/i18n/fr/index.ts`, `src/i18n/en/app.ts` + `fr/app.ts` (`cmd.reference`), `src/App.vue`, `src/App.test.ts`
 
 **Interfaces:**
+
 - Consumes: `blockKeys`, `Block` (Task 3); `t.value.editor.completion` for hints.
 - Produces:
   - `en/reference.ts`: `{ title: string, close: string, fullSpec: string, blocks: Record<Block, { header: string; description: string; rule: string; example: string }> }`. `header` is the literal block header (`[[feature]]`, …; for `plan`: the localized "Top of the file"). `example` is TOML text with fixed 2027 dates.
@@ -111,6 +121,7 @@ ending with a newline.
   - `cmd.reference` = `"Format reference: every block and its keys"` (en).
 
 Section order: `feature`, `step`, `milestone`, `break`, `plan`. Each section: header (monospace), description, a two-column table (key in monospace, hint), the rule line, the example in a `<pre>`. Footer: link with `target="_blank" rel="noopener"` to the format.md URL from Global Constraints. Rule lines (en):
+
 - feature: "A Feature with Steps has no `start`, `reestimates` or `delivered`: its Steps give them. Write `problem` when at-risk or off-track; `countermeasure` is required when at-risk."
 - step: "A Step names its `feature` and is sized in `weeks`, not dated. Each Step starts when the one before it ends."
 - milestone: "`requires` names Features, never Steps."
