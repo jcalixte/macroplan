@@ -8,5 +8,18 @@ import sheet from "./sheet"
 import status from "./status"
 import editor from "./editor"
 import palette from "./palette"
+import starter from "./starter"
 
-export default { app, switcher, header, shared, prefs, grid, sheet, status, editor, palette }
+export default {
+  app,
+  switcher,
+  header,
+  shared,
+  prefs,
+  grid,
+  sheet,
+  status,
+  editor,
+  palette,
+  starter,
+}
