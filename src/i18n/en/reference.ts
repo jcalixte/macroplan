@@ -17,7 +17,7 @@ export default {
       header: "[[feature]]",
       description:
         "A main deliverable, from the week work started to the week it was first promised.",
-      rule: "A Feature with Steps has no start, reestimates or delivered: its Steps give them. Write problem and countermeasure only when the status is at-risk or off-track: at-risk needs a countermeasure, off-track must not have one.",
+      rule: "If a Feature is split into Steps, leave out its `start`, `reestimates` and `delivered`: they are worked out from its Steps. Write `problem` and `countermeasure` only when the `status` is `at-risk` or `off-track`. With `at-risk`, a `countermeasure` is required; with `off-track`, it is not allowed.",
       example: `[[feature]]
 name = "Payments"
 start = 2027-01-04
@@ -29,8 +29,8 @@ countermeasure = "Build against their mock server."`,
     },
     step: {
       header: "[[step]]",
-      description: "A piece of a Feature, sized in weeks rather than dated.",
-      rule: "A Step names its feature. The first Step needs a start; each later Step starts the week after the previous one ends. To run a Step alongside an earlier one, put the earlier Step's name in with. A Step takes status, problem and countermeasure the same way a Feature does.",
+      description: "A part of a Feature, whose length is counted in weeks rather than dates.",
+      rule: "A Step gives the Feature it belongs to in `feature`. The first Step needs a `start`; each later Step starts the week after the one before it ends. To run a Step at the same time as an earlier one, write the earlier Step's name in `with`. A Step also takes `status`, `problem` and `countermeasure`, with the same rules as a Feature.",
       example: `[[feature]]
 name = "Checkout"
 
@@ -53,8 +53,8 @@ weeks = 1`,
     },
     milestone: {
       header: "[[milestone]]",
-      description: "A dated checkpoint that needs some Features delivered by then.",
-      rule: "The requires list names Features, never Steps.",
+      description: "A dated checkpoint by which some Features must be delivered.",
+      rule: "The `requires` list holds Feature names, never Step names.",
       example: `[[milestone]]
 name = "Public beta"
 week = 2027-03-01
@@ -63,7 +63,7 @@ requires = ["Payments"]`,
     break: {
       header: "[[break]]",
       description: "Weeks the whole team is off, such as a holiday.",
-      rule: "If to is left out, the break lasts one week.",
+      rule: "Without `to`, the break lasts a single week.",
       example: `[[break]]
 name = "Christmas break"
 from = 2027-12-20
@@ -71,8 +71,8 @@ to = 2027-12-31`,
     },
     plan: {
       header: "Top of the file",
-      description: "Keys written before the first block, about the whole plan.",
-      rule: "Every key here is optional. Setting start or end can only widen the plan.",
+      description: "Keys written before the first block, which apply to the whole plan.",
+      rule: "Every key here is optional. `start` and `end` can widen the plan, never shrink it.",
       example: `title = "Q1 roadmap"
 start = 2027-01-04`,
     },

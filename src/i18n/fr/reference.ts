@@ -18,8 +18,8 @@ export default {
     feature: {
       header: "[[feature]]",
       description:
-        "Un livrable principal, de la semaine où le travail a commencé à la semaine promise au départ.",
-      rule: "Une Feature avec des Étapes n’a ni start, ni reestimates, ni delivered : ses Étapes les donnent. N’écrivez problem et countermeasure que si le status est at-risk ou off-track : at-risk exige une countermeasure, off-track n’en accepte pas.",
+        "Un livrable principal, de la semaine où le travail a commencé jusqu’à la semaine promise au départ.",
+      rule: "Si une Feature est découpée en Étapes, n’écrivez pas son `start`, ses `reestimates` ni son `delivered` : ils sont calculés à partir de ses Étapes. N’écrivez `problem` et `countermeasure` que si le `status` vaut `at-risk` ou `off-track`. Avec `at-risk`, la `countermeasure` est obligatoire ; avec `off-track`, elle est interdite.",
       example: `[[feature]]
 name = "Paiements"
 start = 2027-01-04
@@ -27,12 +27,13 @@ original = 2027-02-01
 reestimates = [2027-02-15]
 status = "at-risk"
 problem = "Les clés sandbox du fournisseur sont en retard."
-countermeasure = "Développer contre leur serveur de démo."`,
+countermeasure = "Développer avec leur serveur de simulation."`,
     },
     step: {
       header: "[[step]]",
-      description: "Une partie d’une Feature, dimensionnée en semaines plutôt que datée.",
-      rule: "Une Étape nomme sa feature. La première Étape a besoin d’un start ; chaque Étape suivante commence la semaine après la fin de la précédente. Pour mener une Étape en parallèle d’une Étape antérieure, écrivez le nom de l’Étape antérieure dans with. Une Étape prend status, problem et countermeasure comme une Feature.",
+      description:
+        "Une partie d’une Feature, dont la durée se compte en semaines plutôt qu’en dates.",
+      rule: "Une Étape indique dans `feature` la Feature à laquelle elle appartient. La première Étape a besoin d’un `start` ; chacune des suivantes commence la semaine qui suit la fin de la précédente. Pour qu’une Étape se déroule en même temps qu’une Étape antérieure, écrivez le nom de cette Étape antérieure dans `with`. Une Étape accepte aussi `status`, `problem` et `countermeasure`, avec les mêmes règles qu’une Feature.",
       example: `[[feature]]
 name = "Commande"
 
@@ -55,8 +56,8 @@ weeks = 1`,
     },
     milestone: {
       header: "[[milestone]]",
-      description: "Un jalon daté qui attend certaines Features livrées à temps.",
-      rule: "La liste requires nomme des Features, jamais des Étapes.",
+      description: "Un jalon daté, pour lequel certaines Features doivent être livrées.",
+      rule: "La liste `requires` contient des noms de Features, jamais d’Étapes.",
       example: `[[milestone]]
 name = "Bêta publique"
 week = 2027-03-01
@@ -65,7 +66,7 @@ requires = ["Paiements"]`,
     break: {
       header: "[[break]]",
       description: "Des semaines où toute l’équipe est absente, comme des congés.",
-      rule: "Si to est omis, la pause dure une semaine.",
+      rule: "Sans `to`, la pause dure une seule semaine.",
       example: `[[break]]
 name = "Vacances de Noël"
 from = 2027-12-20
@@ -73,8 +74,8 @@ to = 2027-12-31`,
     },
     plan: {
       header: "Haut du fichier",
-      description: "Les clés écrites avant le premier bloc, pour tout le plan.",
-      rule: "Toutes ces clés sont facultatives. start et end ne peuvent qu’élargir le plan.",
+      description: "Les clés écrites avant le premier bloc, qui concernent tout le plan.",
+      rule: "Toutes ces clés sont facultatives. `start` et `end` peuvent élargir le plan, jamais le réduire.",
       example: `title = "Feuille de route T1"
 start = 2027-01-04`,
     },

@@ -108,6 +108,13 @@ describe("FormatReference", () => {
     w.unmount()
   })
 
+  it("sets the keys a rule names as code", () => {
+    const w = mountRef()
+    const terms = w.findAll('[data-block="milestone"] .rule code').map((c) => c.text())
+    expect(terms).toEqual(["requires"])
+    expect(w.find('[data-block="milestone"] .rule').text()).not.toContain("`")
+  })
+
   it("speaks French", async () => {
     chooseLocale("fr")
     const w = mountRef()

@@ -43,6 +43,11 @@ const sections = computed(() => {
   })
 })
 
+// Prose marks keys and values in `backticks`; odd pieces are code.
+function inline(text: string) {
+  return text.split("`").map((text, i) => ({ text, code: i % 2 === 1 }))
+}
+
 // The index scrolls the dialog, not the page's hash: the app routes on #hash.
 // Focus follows to the block's heading so a keyboard reader lands there too.
 function jump(id: string) {
@@ -155,7 +160,12 @@ function onDialogClick(e: MouseEvent) {
           <h3 :id="s.id" tabindex="-1">
             <code>{{ s.header }}</code>
           </h3>
-          <p class="description">{{ s.description }}</p>
+          <p class="description">
+            <template v-for="(part, i) in inline(s.description)" :key="i">
+              <code v-if="part.code" class="term">{{ part.text }}</code>
+              <template v-else>{{ part.text }}</template>
+            </template>
+          </p>
         </header>
         <table class="keys">
           <thead class="sr-only">
@@ -175,7 +185,12 @@ function onDialogClick(e: MouseEvent) {
         </table>
         <aside class="rule">
           <strong class="rule-label">{{ t.reference.watch }}</strong>
-          <p>{{ s.rule }}</p>
+          <p>
+            <template v-for="(part, i) in inline(s.rule)" :key="i">
+              <code v-if="part.code" class="term">{{ part.text }}</code>
+              <template v-else>{{ part.text }}</template>
+            </template>
+          </p>
         </aside>
         <figure class="example">
           <div class="example-code" v-html="s.html" />
@@ -183,7 +198,7 @@ function onDialogClick(e: MouseEvent) {
             type="button"
             class="copy btn btn-ghost btn-sm"
             :class="copyState[s.block]"
-            :aria-label="`${copyLabel(s.block)} — ${s.header}`"
+            :aria-label="`${copyLabel(s.block)}, ${s.header}`"
             @click="copy(s.block, s.example)"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -505,6 +520,15 @@ function onDialogClick(e: MouseEvent) {
 
 code {
   font-family: var(--font-mono, ui-monospace, monospace);
+}
+/* A key or value named in prose: a chip, so it reads as something to type.
+   Tinted from base-content, so it sits on the page and the callout alike. */
+.term {
+  padding: 0.0625rem 0.25rem;
+  border-radius: var(--radius-selector, 0.25rem);
+  background: color-mix(in oklab, var(--color-base-content) 9%, transparent);
+  font-weight: 600;
+  white-space: nowrap;
 }
 .foot {
   font-size: 0.875rem;
