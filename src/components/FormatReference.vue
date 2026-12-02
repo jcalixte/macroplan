@@ -48,6 +48,15 @@ function inline(text: string) {
   return text.split("`").map((text, i) => ({ text, code: i % 2 === 1 }))
 }
 
+// How a block works reads as a note; what people get wrong, as a pitfall.
+// A kind with nothing to say for a block shows no callout at all.
+function callouts(s: { notes: readonly string[]; pitfalls: readonly string[] }) {
+  return [
+    { kind: "note", label: t.value.reference.notes, items: s.notes },
+    { kind: "pitfall", label: t.value.reference.pitfalls, items: s.pitfalls },
+  ].filter((c) => c.items.length > 0)
+}
+
 // The index scrolls the dialog, not the page's hash: the app routes on #hash.
 // Focus follows to the block's heading so a keyboard reader lands there too.
 function jump(id: string) {
@@ -183,15 +192,19 @@ function onDialogClick(e: MouseEvent) {
             </tr>
           </tbody>
         </table>
-        <aside class="rule">
-          <strong class="rule-label">{{ t.reference.watch }}</strong>
-          <p>
-            <template v-for="(part, i) in inline(s.rule)" :key="i">
-              <code v-if="part.code" class="term">{{ part.text }}</code>
-              <template v-else>{{ part.text }}</template>
-            </template>
-          </p>
-        </aside>
+        <template v-for="c in callouts(s)" :key="c.kind">
+          <aside class="callout" :class="c.kind">
+            <strong class="callout-label">{{ c.label }}</strong>
+            <ul class="callout-list" :class="{ several: c.items.length > 1 }">
+              <li v-for="(item, r) in c.items" :key="r">
+                <template v-for="(part, i) in inline(item)" :key="i">
+                  <code v-if="part.code" class="term">{{ part.text }}</code>
+                  <template v-else>{{ part.text }}</template>
+                </template>
+              </li>
+            </ul>
+          </aside>
+        </template>
         <figure class="example">
           <div class="example-code" v-html="s.html" />
           <button
@@ -441,23 +454,56 @@ function onDialogClick(e: MouseEvent) {
   }
 }
 
-/* The rule people trip on: the one thing to read twice, so it reads first
-   after the keys. The label carries the meaning; the bar and tint only echo it. */
-.rule {
+/* Two callouts, told apart by their label first and their colour second.
+   A note explains how a block works: neutral, so it never reads as a hazard.
+   A pitfall is what people get wrong: amber, the app's colour for trouble.
+   Same size as the description and keys: smaller would read as fine print. */
+.callout {
+  --callout-ink: var(--color-ink-muted);
   display: grid;
-  gap: 0.25rem;
-  padding: 0.625rem 0.75rem;
-  border-left: 3px solid var(--color-ink-warning);
+  gap: 0.375rem;
+  padding: 0.75rem 1rem 0.75rem 0.875rem;
+  border-left: 3px solid var(--callout-ink);
   border-radius: 0 var(--radius-field) var(--radius-field) 0;
-  background: color-mix(in oklab, var(--color-warning) 10%, var(--color-base-100));
-  font-size: 0.8125rem;
-  line-height: 1.5;
+  background: var(--color-base-200);
+  font-size: 0.875rem;
+  line-height: 1.6;
 }
-.rule-label {
+.callout.pitfall {
+  --callout-ink: var(--color-ink-warning);
+  background: color-mix(in oklab, var(--color-warning) 10%, var(--color-base-100));
+}
+/* Amber ink is 4.17:1 on this tint in light: enough for the bar and dashes,
+   short of 4.5:1 for the small label, which keeps full ink. */
+.pitfall .callout-label {
+  color: var(--color-base-content);
+}
+.callout-label {
+  color: var(--color-ink-muted);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+/* One rule per item, so a reader finds the one they need instead of parsing
+   a paragraph. A lone rule stays a plain paragraph: a single bullet is noise. */
+.callout-list {
+  display: grid;
+  gap: 0.5rem;
+}
+.callout-list.several li {
+  position: relative;
+  padding-left: 1rem;
+}
+.callout-list.several li::before {
+  content: "";
+  position: absolute;
+  left: 0.125rem;
+  top: 0.8em;
+  width: 0.375rem;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--callout-ink);
 }
 
 .example {
@@ -522,12 +568,14 @@ code {
   font-family: var(--font-mono, ui-monospace, monospace);
 }
 /* A key or value named in prose: a chip, so it reads as something to type.
-   Tinted from base-content, so it sits on the page and the callout alike. */
+   Tinted from base-content, so it sits on the page and the callout alike.
+   Regular weight and a faint tint: the monospace already marks it, and a
+   sentence naming five keys must still read as a sentence. */
 .term {
-  padding: 0.0625rem 0.25rem;
+  padding: 0 0.25em;
   border-radius: var(--radius-selector, 0.25rem);
-  background: color-mix(in oklab, var(--color-base-content) 9%, transparent);
-  font-weight: 600;
+  background: color-mix(in oklab, var(--color-base-content) 7%, transparent);
+  font-size: 0.92em;
   white-space: nowrap;
 }
 .foot {
@@ -652,14 +700,25 @@ code {
     padding-right: 3mm;
     white-space: nowrap;
   }
-  .reference[open] .rule {
+  .reference[open] .callout {
     gap: 0;
     padding: 1.2mm 2mm;
     font-size: 7pt;
     line-height: 1.3;
   }
-  .reference[open] .rule-label {
+  .reference[open] .callout-label {
     font-size: 6pt;
+  }
+  .reference[open] .callout-list {
+    gap: 0.6mm;
+  }
+  .reference[open] .callout-list.several li {
+    padding-left: 2.2mm;
+  }
+  .reference[open] .callout-list.several li::before {
+    left: 0;
+    width: 1.2mm;
+    height: 0.5pt;
   }
   .reference[open] .example pre.shiki {
     padding: 1.2mm 2mm;

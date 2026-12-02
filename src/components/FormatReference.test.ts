@@ -110,9 +110,28 @@ describe("FormatReference", () => {
 
   it("sets the keys a rule names as code", () => {
     const w = mountRef()
-    const terms = w.findAll('[data-block="milestone"] .rule code').map((c) => c.text())
+    const terms = w.findAll('[data-block="milestone"] .pitfall code').map((c) => c.text())
     expect(terms).toEqual(["requires"])
-    expect(w.find('[data-block="milestone"] .rule').text()).not.toContain("`")
+    expect(w.find('[data-block="milestone"] .pitfall').text()).not.toContain("`")
+  })
+
+  it("lists each rule a block holds on its own line", () => {
+    const w = mountRef()
+    expect(w.findAll('[data-block="feature"] .note li')).toHaveLength(
+      en.blocks.feature.notes.length,
+    )
+    expect(w.findAll('[data-block="feature"] .pitfall li')).toHaveLength(
+      en.blocks.feature.pitfalls.length,
+    )
+    expect(w.find('[data-block="feature"] .pitfall .callout-list').classes()).toContain("several")
+    expect(w.find('[data-block="milestone"] .callout-list').classes()).not.toContain("several")
+  })
+
+  it("shows only the callouts a block has something to say in", () => {
+    const w = mountRef()
+    expect(w.find('[data-block="milestone"] .note').exists()).toBe(false)
+    expect(w.find('[data-block="plan"] .pitfall').exists()).toBe(false)
+    expect(w.find('[data-block="feature"] .pitfall .callout-label').text()).toBe(en.pitfalls)
   })
 
   it("speaks French", async () => {
