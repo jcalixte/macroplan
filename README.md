@@ -5,15 +5,17 @@ A week-by-week plan that keeps the receipts on what a team promised to deliver �
 Each feature reads left-to-right as a story: where it started, what we first promised, every time it slipped, and when it actually shipped — judged honestly against the **first** estimate, never a moved goalpost.
 
 ```
-        Jun02  Jun09  Jun16  Jun23  Jun30  Jul07  Jul14
-Auth     ┣━━━━━━◉                                          🟢
-Payments ┣━━━━━━◯━━━━━△━━━━━△━━━━━▲                        🟠  vendor slipped
-Dashboard              ┣━━━━━◯                             🔴  no recovery plan
-                                    │ MVP go-live
-                                    now
+           Jun01  Jun08  Jun15  Jun22  Jun29  Jul06  Jul13
+Auth       ┣━━━━━━━━━━━━━◉                               Learning  spike OAuth first
+Payments   ┣━━━━━━━━━━━━━◯━━━━━━━━━━━━━△━━━━━━▲          Learning  derisk vendors early
+Onboarding        ┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◯   🟢
+Search                   ┣━━━━━━━━━━━━━◯━━━━━━━━━━━━━△   🟠 API quota → cache results
+Dashboard                       ┣━━━━━━━━━━━━━━━━━━━━◯   🔴 no owner
+                                              ┆      ┃
+                                             now    MVP go-live
 ```
 
-**Symbols:** `┣` start · `━` continuation · `◯` original estimate (unmet) · `◉` delivered on time · `△` re-estimate (slip) · `▲` delivered late.
+**Symbols:** `┣` start · `━` continuation · `◯` original estimate (unmet) · `◉` delivered on time · `△` re-estimate (slip) · `▲` delivered late · `┆` now · `┃` milestone. The last column shows an open Feature's status (🟢 on track, 🟠 at risk, 🔴 off track) with its `Problem → Countermeasure`, and a delivered Feature's Learning.
 
 ## Status
 
