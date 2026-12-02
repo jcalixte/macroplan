@@ -19,7 +19,7 @@ export default {
       description:
         "A main deliverable, from the week work started to the week it was first promised.",
       notes: [
-        "If a Feature is split into Steps, its first Step starts at the Feature's `start`, so you can reorder Steps without moving a date.",
+        "If a Feature is split into Steps, its first Step starts at the Feature's `start`.",
         "The `status` says whether you have a way out yet: `off-track` while you look for one, `at-risk` once the `countermeasure` names it.",
       ],
       pitfalls: [
@@ -44,9 +44,7 @@ countermeasure = "Build against their mock server."`,
         "To run a Step at the same time as an earlier one, write the earlier Step's name in `with`.",
         "A Step also takes `status`, `problem` and `countermeasure`, with the same rules as a Feature, because a part of the work can be in trouble while the rest is fine.",
       ],
-      pitfalls: [
-        "Nothing rolls up: a Step's `status` never changes its Feature's, which keeps only the `status` written on it.",
-      ],
+      pitfalls: ["Nothing rolls up: a Step's `status` never changes its Feature's."],
       example: `[[feature]]
 name = "Checkout"
 start = 2027-01-04

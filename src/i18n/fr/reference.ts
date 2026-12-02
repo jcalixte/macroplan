@@ -21,7 +21,7 @@ export default {
       description:
         "Un livrable principal, de la semaine où le travail a commencé jusqu’à la semaine promise au départ.",
       notes: [
-        "Si une Feature est découpée en Étapes, sa première Étape commence au `start` de la Feature : vous pouvez ainsi réordonner les Étapes sans toucher à une date.",
+        "Si une Feature est découpée en Étapes, sa première Étape commence au `start` de la Feature.",
         "Le `status` dit si vous avez déjà une porte de sortie : `off-track` tant que vous la cherchez, `at-risk` dès que la `countermeasure` la nomme.",
       ],
       pitfalls: [
@@ -47,9 +47,7 @@ countermeasure = "Développer avec leur serveur de simulation."`,
         "Pour qu’une Étape se déroule en même temps qu’une Étape antérieure, écrivez le nom de cette Étape antérieure dans `with`.",
         "Une Étape accepte aussi `status`, `problem` et `countermeasure`, avec les mêmes règles qu’une Feature, car une partie du travail peut être en difficulté pendant que le reste avance bien.",
       ],
-      pitfalls: [
-        "Rien ne remonte : le `status` d’une Étape ne change jamais celui de sa Feature, qui garde seulement le `status` écrit sur elle.",
-      ],
+      pitfalls: ["Rien ne remonte : le `status` d’une Étape ne change jamais celui de sa Feature."],
       example: `[[feature]]
 name = "Commande"
 start = 2027-01-04
