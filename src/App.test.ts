@@ -274,10 +274,10 @@ describe("App — on a phone", () => {
 
 describe("App — fold all", () => {
   const nested =
-    `[[feature]]\nname = "Payments"\n` +
-    `[[step]]\nname = "Contract"\nfeature = "Payments"\nstart = 2026-06-01\nweeks = 1\n` +
-    `[[feature]]\nname = "Search"\n` +
-    `[[step]]\nname = "Index"\nfeature = "Search"\nstart = 2026-06-01\nweeks = 2\n`
+    `[[feature]]\nname = "Payments"\nstart = 2026-06-01\n` +
+    `[[step]]\nname = "Contract"\nfeature = "Payments"\nweeks = 1\n` +
+    `[[feature]]\nname = "Search"\nstart = 2026-06-01\n` +
+    `[[step]]\nname = "Index"\nfeature = "Search"\nweeks = 2\n`
 
   function mountNested(expanded: string[] = []) {
     localStorage.setItem(

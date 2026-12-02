@@ -102,7 +102,7 @@ const BreakSchema = v.object({
 /** The Macroplan format version this build understands (see docs/format.md).
  *  Files may declare `macroplan_version`; a newer version is rejected rather
  *  than silently mis-rendered against a schema we don't know. */
-export const FORMAT_VERSION = 4
+export const FORMAT_VERSION = 5
 
 /** The id of a Step: its Feature's name and its own, so Steps of different
  *  Features may share a name. A Feature's id is its name. */
@@ -143,6 +143,7 @@ export function parseMacroplan(source: string): RawPlan {
   requireUniqueIds(features)
   validateNesting(features, version)
   validateTrouble(features, effective)
+  if (effective < 5) liftAnchorStarts(features)
 
   const start = data.start != null ? check(Ymd, data.start, "plan", "start") : undefined
   const end = data.end != null ? check(Ymd, data.end, "plan", "end") : undefined
@@ -208,7 +209,7 @@ function readFeaturesV4(features: readonly TextFeature[]): RawFeature[] {
       throw new PlanParseError(
         `${where}: \`parent\` is gone in macroplan_version 4 — write this block as [[step]] ` +
           `with feature = "${rootNameOf(f)}", or declare macroplan_version = 3 ` +
-          `(a file without macroplan_version is read as 4)`,
+          `(a file without macroplan_version is read as ${FORMAT_VERSION})`,
       )
     }
     if (f.weeks != null || f.reestimateWeeks.length) {
@@ -423,7 +424,8 @@ function labelOf(f: RawFeature, version: number): string {
 const BLOCKS = ["feature", "step", "milestone", "break"]
 
 const DERIVED_ON_STEP = ["start", "original", "delivered", "weeks"] as const
-const DERIVED_ON_FEATURE = ["start", "delivered", "weeks"] as const
+const DERIVED_ON_FEATURE = ["delivered", "weeks"] as const
+const DERIVED_ON_FEATURE_V4 = ["start", ...DERIVED_ON_FEATURE] as const
 
 /** A misspelled block header (`[[brake]]`) would otherwise vanish without a
  *  trace — the whole block is just an unknown key. Unknown scalar keys are
@@ -462,6 +464,7 @@ function checkVersion(value: unknown): number | undefined {
  */
 function validateNesting(features: readonly RawFeature[], version: number | undefined): void {
   const v4 = (version ?? FORMAT_VERSION) >= 4
+  const v5 = (version ?? FORMAT_VERSION) >= 5
   const byId = new Map(features.map((f) => [f.id, f]))
   const childCount = new Map<string, number>()
   const nested = features.some((f) => f.parent != null)
@@ -533,9 +536,16 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
     if (isParent) {
       // A Feature may keep its own Original Estimate: the promise its Steps
       // are the plan to meet (ADR-0008). Everything else is derived.
-      const derived = f.kind === "feature" ? DERIVED_ON_FEATURE : DERIVED_ON_STEP
+      // From v5 it also keeps its `start`, where its Steps start.
+      const derived =
+        f.kind === "step" ? DERIVED_ON_STEP : v5 ? DERIVED_ON_FEATURE : DERIVED_ON_FEATURE_V4
       for (const key of derived) {
         if (f[key] != null) fail(`\`${key}\` is derived from ${kids} — remove it`)
+      }
+      // A v4 file still anchored on its first Step: the Step's error says what to move.
+      const anchoredOnStep = byId.get(anchorOf.get(f.id) ?? "")?.start != null
+      if (v5 && f.kind === "feature" && f.start == null && !anchoredOnStep) {
+        fail("missing `start` — its Steps start there")
       }
       if (f.with != null) {
         fail(`\`with\` goes on a Step without Steps — set it on the first Step inside "${f.name}"`)
@@ -578,14 +588,30 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
           if (f.start != null) fail("`with` and `start` both set where this Step starts — keep one")
           if (isAnchor) {
             fail(
-              `the first Step under "${root.name}" anchors the chain with \`start\` — it has no earlier Step to start \`with\``,
+              v5
+                ? `the first Step under "${root.name}" starts at the Feature's \`start\` — it has no earlier Step to start \`with\``
+                : `the first Step under "${root.name}" anchors the chain with \`start\` — it has no earlier Step to start \`with\``,
             )
           }
           if (leafIndex.get(firstLeaf(f.with))! >= leafIndex.get(f.id)!) {
             fail(`\`with\` "${withName}" must name a Step that starts before this one`)
           }
         }
-        if (isAnchor && f.start == null) {
+        if (v5 && isAnchor && f.start != null) {
+          fail(
+            `the first Step starts at its Feature's \`start\` — move \`start\` to feature "${root.name}", ` +
+              `or declare macroplan_version = 4`,
+          )
+        }
+        if (
+          v5 &&
+          f.start != null &&
+          root.start != null &&
+          mondayOf(f.start) < mondayOf(root.start)
+        ) {
+          fail(`\`start\` is before its Feature's \`start\` (${root.start})`)
+        }
+        if (!v5 && isAnchor && f.start == null) {
           fail(
             v4
               ? `missing \`start\` — the first Step under "${root.name}" anchors the chain`
@@ -612,6 +638,22 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
       if (f.start == null) fail("missing `start`")
       if (f.original == null) fail("missing `original`")
     }
+  }
+}
+
+/** Before v5 a chain was anchored on its first leaf Step's `start`: move it to
+ *  the Feature, where v5 writes it, so the plan reads one shape. */
+function liftAnchorStarts(features: RawFeature[]): void {
+  const firstChild = new Map<string, RawFeature>()
+  for (const f of features) {
+    if (f.parent != null && !firstChild.has(f.parent)) firstChild.set(f.parent, f)
+  }
+  for (const root of features) {
+    if (root.parent != null || !firstChild.has(root.id)) continue
+    let leaf = firstChild.get(root.id)!
+    while (firstChild.has(leaf.id)) leaf = firstChild.get(leaf.id)!
+    root.start = leaf.start
+    delete leaf.start
   }
 }
 

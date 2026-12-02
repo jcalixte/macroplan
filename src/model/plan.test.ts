@@ -198,18 +198,18 @@ describe("format version (macroplan_version)", () => {
     expect(() => parseAsV3(`macroplan_version = 1\n${feature}`)).not.toThrow()
   })
 
-  it("accepts an absent version (defaults to current, v4)", () => {
+  it("accepts an absent version (defaults to current, v5)", () => {
     const raw = parseMacroplan(
       feature +
-        '[[feature]]\nname = "B"\n[[step]]\nfeature = "B"\nname = "S"\nstart = 2026-06-01\nweeks = 1\n',
+        '[[feature]]\nname = "B"\nstart = 2026-06-01\n[[step]]\nfeature = "B"\nname = "S"\nweeks = 1\n',
     )
     expect(raw.version).toBeUndefined()
-    expect(FORMAT_VERSION).toBe(4)
+    expect(FORMAT_VERSION).toBe(5)
     expect(raw.features.map((f) => f.kind)).toEqual(["feature", "feature", "step"])
   })
 
   it("rejects a future/unsupported version rather than mis-rendering it", () => {
-    expect(() => parseAsV3(`macroplan_version = 5\n${feature}`)).toThrow(/unsupported/)
+    expect(() => parseAsV3(`macroplan_version = 6\n${feature}`)).toThrow(/unsupported/)
   })
 
   it("rejects a non-integer version", () => {
@@ -442,7 +442,6 @@ countermeasure = "Pair on the vendor API"
 [[step]]
 feature = "Pay"
 name = "Design"
-start = 2026-06-01
 weeks = 1
 delivered = 2026-06-01
 [[step]]
@@ -452,10 +451,11 @@ weeks = 2
 delivered = 2026-06-15
 `
     const derived = tallyPlan(
-      buildPlan(parseMacroplan(`[[feature]]\nname = "Pay"\n` + steps), TODAY),
+      buildPlan(parseMacroplan(`[[feature]]\nname = "Pay"\nstart = 2026-06-01\n` + steps), TODAY),
     )
     expect(derived).toMatchObject({ features: 2, onTime: 2, late: 0 })
-    const promised = `[[feature]]\nname = "Pay"\noriginal = 2026-06-08\n` + steps
+    const promised =
+      `[[feature]]\nname = "Pay"\nstart = 2026-06-01\noriginal = 2026-06-08\n` + steps
     const t = tallyPlan(buildPlan(parseMacroplan(promised), TODAY))
     expect(t).toMatchObject({ features: 3, onTime: 2, late: 1 })
   })
@@ -464,11 +464,11 @@ delivered = 2026-06-15
     const src = `
 [[feature]]
 name = "Pay"
+start = 2026-06-15
 original = 2026-06-22
 [[step]]
 feature = "Pay"
 name = "Build"
-start = 2026-06-15
 weeks = 3
 `
     const t = tallyPlan(buildPlan(parseMacroplan(src), TODAY))

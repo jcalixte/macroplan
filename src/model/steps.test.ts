@@ -17,8 +17,8 @@ const feature = (name: string, extra = "") => `[[feature]]\nname = "${name}"\n${
 const step = (feature: string, name: string, extra = "") =>
   `[[step]]\nfeature = "${feature}"\nname = "${name}"\n${extra}\n`
 const payments =
-  feature("Payments") +
-  step("Payments", "Design", "start = 2026-06-01\nweeks = 2") +
+  feature("Payments", "start = 2026-06-01") +
+  step("Payments", "Design", "weeks = 2") +
   step("Payments", "Build", "weeks = 3")
 
 describe("[[step]] blocks", () => {
@@ -35,9 +35,9 @@ describe("[[step]] blocks", () => {
 
   it("nests a step under a step", () => {
     const plan = onPlan(
-      feature("Payments") +
+      feature("Payments", "start = 2026-06-01") +
         step("Payments", "Build") +
-        step("Payments", "API", 'parent = "Build"\nstart = 2026-06-01\nweeks = 1'),
+        step("Payments", "API", 'parent = "Build"\nweeks = 1'),
     )
     const api = row(plan, "Payments › API")
     expect(api.parent).toBe("Payments › Build")
@@ -47,8 +47,8 @@ describe("[[step]] blocks", () => {
   it("allows the same step name under different features", () => {
     const plan = onPlan(
       payments +
-        feature("Onboarding") +
-        step("Onboarding", "Design", "start = 2026-06-01\nweeks = 1"),
+        feature("Onboarding", "start = 2026-06-01") +
+        step("Onboarding", "Design", "weeks = 1"),
     )
     const ids = plan.rows.map((r) => r.id)
     expect(ids).toContain("Payments › Design")
@@ -64,8 +64,8 @@ describe("[[step]] blocks", () => {
   it("rejects parent from another feature", () => {
     const source =
       payments +
-      feature("Onboarding") +
-      step("Onboarding", "Welcome", "start = 2026-06-01\nweeks = 1") +
+      feature("Onboarding", "start = 2026-06-01") +
+      step("Onboarding", "Welcome", "weeks = 1") +
       step("Payments", "API", 'parent = "Welcome"\nweeks = 1')
     expect(() => parseMacroplan(source)).toThrow(/names no Step of "Payments"/)
   })
@@ -113,19 +113,19 @@ describe("[[step]] blocks", () => {
     )
   })
 
-  it("names the anchor by Feature", () => {
-    expect(() => parseMacroplan(feature("P") + step("P", "A", "weeks = 1"))).toThrow(
-      /the first Step under "P" anchors the chain/,
-    )
+  it("names the anchor by Feature in a v4 file", () => {
+    expect(() =>
+      parseMacroplan("macroplan_version = 4\n" + feature("P") + step("P", "A", "weeks = 1")),
+    ).toThrow(/the first Step under "P" anchors the chain/)
   })
 
   it("keeps file order per feature, whatever the block order", () => {
     const source =
-      step("Payments", "Design", "start = 2026-06-01\nweeks = 2") +
-      step("Onboarding", "Welcome", "start = 2026-06-01\nweeks = 1") +
-      feature("Payments") +
+      step("Payments", "Design", "weeks = 2") +
+      step("Onboarding", "Welcome", "weeks = 1") +
+      feature("Payments", "start = 2026-06-01") +
       step("Payments", "Build", "weeks = 3") +
-      feature("Onboarding") +
+      feature("Onboarding", "start = 2026-06-01") +
       step("Onboarding", "Tour", "weeks = 1")
     const plan = onPlan(source)
     expect(plan.rows.map((r) => r.id)).toEqual([
@@ -148,7 +148,7 @@ describe("[[step]] blocks", () => {
 describe("a Feature's own Original Estimate over its Steps (ADR-0008)", () => {
   // Payments' Steps plan Design 06-01…06-08, then Build 06-15…06-29.
   const promised = (original: string, steps = payments.slice(feature("Payments").length)) =>
-    feature("Payments", `original = ${original}`) + steps
+    feature("Payments", `start = 2026-06-01\noriginal = ${original}`) + steps
   const marks = (r: FeatureRow) => r.markers.map((m) => `${m.kind}@${m.week}`).sort()
 
   it("keeps an authored promise as the Feature's Original Estimate", () => {
@@ -178,20 +178,18 @@ describe("a Feature's own Original Estimate over its Steps (ADR-0008)", () => {
 
   it("judges the Delivery against the promise, not the Steps' plan", () => {
     const steps =
-      step("Payments", "Design", "start = 2026-06-01\nweeks = 2\ndelivered = 2026-06-08") +
+      step("Payments", "Design", "weeks = 2\ndelivered = 2026-06-08") +
       step("Payments", "Build", "weeks = 3\ndelivered = 2026-06-29")
-    expect(row(build(feature("Payments") + steps), "Payments").onTime).toBe(true)
+    expect(row(build(feature("Payments", "start = 2026-06-01") + steps), "Payments").onTime).toBe(
+      true,
+    )
     const p = row(build(promised("2026-06-22", steps)), "Payments")
     expect(p.onTime).toBe(false)
     expect(marks(p)).toEqual(["delivered-late@2026-06-29", "original@2026-06-22"])
   })
 
-  it("still derives start, reestimates and delivered", () => {
-    for (const key of [
-      "start = 2026-06-01",
-      "reestimates = [2026-07-20]",
-      "delivered = 2026-06-29",
-    ]) {
+  it("still derives reestimates and delivered", () => {
+    for (const key of ["reestimates = [2026-07-20]", "delivered = 2026-06-29"]) {
       expect(() => parseMacroplan(promised(`2026-07-13\n${key}`))).toThrow(
         /is derived from its Steps/,
       )
@@ -205,7 +203,7 @@ describe("versions", () => {
   it("rejects legacy nesting without a marker", () => {
     expect(() => parseMacroplan(legacy)).toThrow(/write this block as \[\[step\]\]/)
     expect(() => parseMacroplan(legacy)).toThrow(/feature = "Root"/)
-    expect(() => parseMacroplan(legacy)).toThrow(/read as 4/)
+    expect(() => parseMacroplan(legacy)).toThrow(/read as 5/)
   })
 
   it("names the root Feature through a chain of legacy parents", () => {
@@ -279,8 +277,8 @@ describe("step validation", () => {
 describe("a Step that starts `with` another", () => {
   // Spec 06-01…06-08 → Dev { iOS 06-15…06-22 ‖ Android with iOS } → Release.
   const app = ({ spec = "", ios = "", android = "weeks = 1", release = "weeks = 1" } = {}) =>
-    feature("App") +
-    step("App", "Spec", `start = 2026-06-01\nweeks = 2\n${spec}`) +
+    feature("App", "start = 2026-06-01") +
+    step("App", "Spec", `weeks = 2\n${spec}`) +
     step("App", "Dev") +
     step("App", "iOS", `parent = "Dev"\nweeks = 2\n${ios}`) +
     step("App", "Android", `parent = "Dev"\nwith = "iOS"\n${android}`) +
@@ -334,8 +332,8 @@ describe("a Step that starts `with` another", () => {
 
   it("names a Step with Steps: starts when its first Step starts", () => {
     const plan = onPlan(
-      feature("App") +
-        step("App", "Spec", "start = 2026-06-01\nweeks = 2") +
+      feature("App", "start = 2026-06-01") +
+        step("App", "Spec", "weeks = 2") +
         step("App", "Dev") +
         step("App", "iOS", 'parent = "Dev"\nweeks = 2') +
         step("App", "Docs", 'with = "Dev"\nweeks = 1'),
@@ -372,8 +370,9 @@ describe("a Step that starts `with` another", () => {
     )
   })
 
-  it("rejects `with` on the first Step", () => {
+  it("rejects `with` on the first Step in a v4 file", () => {
     const source =
+      "macroplan_version = 4\n" +
       feature("App") +
       step("App", "Spec", 'with = "Build"\nweeks = 2') +
       step("App", "Build", "weeks = 1")
@@ -387,5 +386,80 @@ describe("a Step that starts `with` another", () => {
     expect(() => parseMacroplan(withOnParent)).toThrow(
       /`with` goes on a Step without Steps — set it on the first Step inside "Dev"/,
     )
+  })
+})
+
+describe("a Feature's `start` anchors its Steps (v5)", () => {
+  const order = (extra = "") =>
+    feature("Order", `start = 2027-01-04\n${extra}`) +
+    step("Order", "Payment form", "weeks = 2") +
+    step("Order", "Refunds", "weeks = 3") +
+    step("Order", "Receipts", 'with = "Refunds"\nweeks = 1')
+
+  it("starts the first Step at the Feature's `start`", () => {
+    const plan = buildPlan(parseMacroplan(order()), "2026-12-01")
+    expect(row(plan, "Order").startWeek).toBe("2027-01-04")
+    expect(row(plan, "Order › Payment form").startWeek).toBe("2027-01-04")
+    expect(row(plan, "Order › Refunds").startWeek).toBe("2027-01-18")
+    expect(row(plan, "Order › Receipts").startWeek).toBe("2027-01-18")
+  })
+
+  it("starts the first leaf Step at the Feature's `start` through nested Steps", () => {
+    const source =
+      feature("Order", "start = 2027-01-04") +
+      step("Order", "Build") +
+      step("Order", "API", 'parent = "Build"\nweeks = 1')
+    const plan = buildPlan(parseMacroplan(source), "2026-12-01")
+    expect(row(plan, "Order › API").startWeek).toBe("2027-01-04")
+  })
+
+  it("requires `start` on a Feature with Steps", () => {
+    expect(() =>
+      parseMacroplan(feature("Order") + step("Order", "Payment form", "weeks = 2")),
+    ).toThrow(/feature "Order": missing `start` — its Steps start there/)
+  })
+
+  it("rejects `start` on the first Step, pointing to the Feature", () => {
+    const source = feature("Order") + step("Order", "Payment form", "start = 2027-01-04\nweeks = 2")
+    expect(() => parseMacroplan(source)).toThrow(
+      /step "Order › Payment form": the first Step starts at its Feature's `start` — move `start` to feature "Order", or declare macroplan_version = 4/,
+    )
+  })
+
+  it("rejects `with` on the first Step", () => {
+    const source =
+      feature("Order", "start = 2027-01-04") +
+      step("Order", "A", 'with = "B"\nweeks = 1') +
+      step("Order", "B", "weeks = 1")
+    expect(() => parseMacroplan(source)).toThrow(
+      /the first Step under "Order" starts at the Feature's `start` — it has no earlier Step to start `with`/,
+    )
+  })
+
+  it("lets a later Step unlink with its own `start`", () => {
+    const source = order().replace("weeks = 3", "start = 2027-03-01\nweeks = 3")
+    const plan = buildPlan(parseMacroplan(source), "2026-12-01")
+    expect(row(plan, "Order › Refunds").startWeek).toBe("2027-03-01")
+  })
+
+  it("rejects a later Step starting before its Feature", () => {
+    const source = order().replace("weeks = 3", "start = 2026-12-28\nweeks = 3")
+    expect(() => parseMacroplan(source)).toThrow(
+      /step "Order › Refunds": `start` is before its Feature's `start` \(2027-01-04\)/,
+    )
+  })
+
+  it("reads a v4 file with `start` on the first Step as before", () => {
+    const v4 =
+      "macroplan_version = 4\n" +
+      feature("Order") +
+      step("Order", "Payment form", "start = 2027-01-04\nweeks = 2") +
+      step("Order", "Refunds", "weeks = 3")
+    const plan = buildPlan(parseMacroplan(v4), "2026-12-01")
+    expect(row(plan, "Order").startWeek).toBe("2027-01-04")
+    expect(row(plan, "Order › Refunds").startWeek).toBe("2027-01-18")
+    expect(() =>
+      parseMacroplan(v4.replace('name = "Order"\n', 'name = "Order"\nstart = 2027-01-04\n')),
+    ).toThrow(/`start` is derived from its Steps/)
   })
 })

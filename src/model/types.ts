@@ -7,13 +7,13 @@ export type StatusLevel = "on-track" | "at-risk" | "off-track"
 // A Feature and a Step share this shape; `kind` tells them apart and
 // `validateNesting` (parse.ts) enforces the positional rules:
 //   top-level Feature with no Steps → start + original (+ reestimates)
-//   Feature with Steps              → only an optional `original`, its promise
-//                                     (ADR-0008); every other date is derived
-//   leaf Step                       → weeks (+ reestimate_weeks); the first leaf
-//                                     under a Feature carries `start`, the chain's
-//                                     anchor, and a later one may carry one to
-//                                     unlink from its predecessor, or `with` to
-//                                     start alongside an earlier Step
+//   Feature with Steps              → `start`, where its first leaf Step starts
+//                                     (ADR-0010), and an optional `original`, its
+//                                     promise (ADR-0008); every other date is derived
+//   leaf Step                       → weeks (+ reestimate_weeks); a leaf after the
+//                                     first may carry `start` to unlink from its
+//                                     predecessor, or `with` to start alongside
+//                                     an earlier Step
 //   Step with Steps                 → no dates at all, derived from its Steps
 export interface RawFeature {
   /** A Feature's id is its name; a Step's is `Feature › Step` (see `stepId`). */

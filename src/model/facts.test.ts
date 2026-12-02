@@ -77,9 +77,9 @@ countermeasure = "Pair on it."
 describe("featureFacts — Steps are looked up by id", () => {
   const twoDesigns = buildPlan(
     parseMacroplan(
-      `[[feature]]\nname = "A"\n[[feature]]\nname = "B"\n` +
-        `[[step]]\nfeature = "A"\nname = "Design"\nstart = 2026-06-01\nweeks = 1\nstatus = "off-track"\n` +
-        `[[step]]\nfeature = "B"\nname = "Design"\nstart = 2026-06-08\nweeks = 2\n` +
+      `[[feature]]\nname = "A"\nstart = 2026-06-01\n[[feature]]\nname = "B"\nstart = 2026-06-08\n` +
+        `[[step]]\nfeature = "A"\nname = "Design"\nweeks = 1\nstatus = "off-track"\n` +
+        `[[step]]\nfeature = "B"\nname = "Design"\nweeks = 2\n` +
         `[[milestone]]\nname = "M"\nweek = 2026-07-01\nrequires = ["A"]\n`,
     ),
     "2026-06-03",

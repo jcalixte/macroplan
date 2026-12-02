@@ -19,7 +19,7 @@ export default {
       header: "[[feature]]",
       description:
         "Un livrable principal, de la semaine où le travail a commencé jusqu’à la semaine promise au départ.",
-      rule: "Si une Feature est découpée en Étapes, n’écrivez pas son `start`, ses `reestimates` ni son `delivered` : ils sont calculés à partir de ses Étapes. N’écrivez `problem` et `countermeasure` que si le `status` vaut `at-risk` ou `off-track`. Avec `at-risk`, la `countermeasure` est obligatoire ; avec `off-track`, elle est interdite.",
+      rule: "Si une Feature est découpée en Étapes, son `start` est la semaine où commence sa première Étape. N’écrivez pas ses `reestimates` ni son `delivered` : ils sont calculés à partir de ses Étapes. N’écrivez `problem` et `countermeasure` que si le `status` vaut `at-risk` ou `off-track`. Avec `at-risk`, la `countermeasure` est obligatoire ; avec `off-track`, elle est interdite.",
       example: `[[feature]]
 name = "Paiements"
 start = 2027-01-04
@@ -33,14 +33,14 @@ countermeasure = "Développer avec leur serveur de simulation."`,
       header: "[[step]]",
       description:
         "Une partie d’une Feature, dont la durée se compte en semaines plutôt qu’en dates.",
-      rule: "Une Étape indique dans `feature` la Feature à laquelle elle appartient. La première Étape a besoin d’un `start` ; chacune des suivantes commence la semaine qui suit la fin de la précédente. Pour qu’une Étape se déroule en même temps qu’une Étape antérieure, écrivez le nom de cette Étape antérieure dans `with`. Une Étape accepte aussi `status`, `problem` et `countermeasure`, avec les mêmes règles qu’une Feature.",
+      rule: "Une Étape indique dans `feature` la Feature à laquelle elle appartient. La première Étape commence au `start` de la Feature ; chacune des suivantes commence la semaine qui suit la fin de la précédente. Pour qu’une Étape se déroule en même temps qu’une Étape antérieure, écrivez le nom de cette Étape antérieure dans `with`. Une Étape accepte aussi `status`, `problem` et `countermeasure`, avec les mêmes règles qu’une Feature.",
       example: `[[feature]]
 name = "Commande"
+start = 2027-01-04
 
 [[step]]
 feature = "Commande"
 name = "Formulaire de paiement"
-start = 2027-01-04
 weeks = 2
 
 [[step]]

@@ -3,11 +3,12 @@
 # Reference Macroplan — a conformance sample exercising every field and state.
 # The authoritative definition of this format is docs/format.md.
 
-# Format version. Optional; the current version is 4. Omitting it means "4".
-# Version 4 writes nested items as Steps, `[[step]]` blocks (ADR-0006);
+# Format version. Optional; the current version is 5. Omitting it means "5".
+# Version 5 moves a chain's `start` from its first Step to its Feature (ADR-0010);
+# version 4 writes nested items as Steps, `[[step]]` blocks (ADR-0006);
 # version 3 replaced `note` with `problem` and `countermeasure` (ADR-0005);
 # version 2 added nesting (`parent`, `weeks`, `reestimate_weeks`).
-macroplan_version = 4
+macroplan_version = 5
 
 title = "Q3 — Checkout revamp"
 
@@ -76,10 +77,10 @@ start = 2026-06-22
 original = 2026-07-06
 status = "on-track"
 
-# Steps (v4): a Feature is broken down into `[[step]]` blocks, each naming its
-# Feature with `feature`. A Feature with Steps carries no dates: they are derived
-# from its Steps, which chain in file order. Steps plan in `weeks`; the first
-# leaf Step of the chain sets `start`, the anchor. Planned: Vendor contract
+# Steps: a Feature is broken down into `[[step]]` blocks, each naming its
+# Feature with `feature`. A Feature with Steps keeps its `start`, where its
+# first Step starts; its other dates are derived from its Steps, which chain in
+# file order. Steps plan in `weeks`. Planned: Vendor contract
 # 06-01…06-08 (◯ 06-08), Integration 06-15…06-29 (◯ 06-29). Vendor contract
 # landed a week late, so Integration can't start before 06-22: its Forecast is
 # 07-06, a dashed △ after its unmoved ◯. The Feature still carries its own
@@ -87,6 +88,7 @@ status = "on-track"
 [[feature]]
 name = "Checkout flow"
 area = "Product"
+start = 2026-06-01
 status = "at-risk"
 problem = "Vendor slip is eating the buffer."
 countermeasure = "Cut Rollout to the two largest markets."
@@ -94,7 +96,6 @@ countermeasure = "Cut Rollout to the two largest markets."
 [[step]]
 feature = "Checkout flow"
 name = "Vendor contract"
-start = 2026-06-01
 weeks = 2
 delivered = 2026-06-15
 

@@ -7,9 +7,9 @@
   "additionalProperties": false,
   "properties": {
     "macroplan_version": {
-      "description": "Format version. Omit for the current version (4). Version 4 writes nested items as Steps, `[[step]]` blocks, and drops `parent`, `weeks` and `reestimate_weeks` from `[[feature]]` (ADR-0006). Version 3 replaces `note` with `problem` and `countermeasure` and checks them against `status` (ADR-0005); version 2 adds nesting to version 1. Versions 2 and 3 are read under their old rules. A consumer must reject a version newer than it understands.",
+      "description": "Format version. Omit for the current version (5). Version 5 moves the `start` that anchors a Feature's Steps from its first leaf Step onto the Feature itself (ADR-0010). Version 4 writes nested items as Steps, `[[step]]` blocks, and drops `parent`, `weeks` and `reestimate_weeks` from `[[feature]]` (ADR-0006). Version 3 replaces `note` with `problem` and `countermeasure` and checks them against `status` (ADR-0005); version 2 adds nesting to version 1. Versions 2, 3 and 4 are read under their old rules. A consumer must reject a version newer than it understands.",
       "type": "integer",
-      "maximum": 4,
+      "maximum": 5,
       "minimum": 1
     },
     "title": {
@@ -72,7 +72,7 @@
           "minLength": 1
         },
         "start": {
-          "description": "The week work began. Required on a Feature without Steps; a Feature with Steps derives it from them.",
+          "description": "The week work began. Required on every Feature from version 5: on a Feature with Steps, it is the week its first leaf Step starts. In version 4, a Feature with Steps leaves it out.",
           "$ref": "#/$defs/date"
         },
         "original": {
@@ -119,13 +119,13 @@
           "minLength": 1
         }
       },
-      "description": "A Feature: dated, never sized in weeks. A Feature without Steps needs `start` and `original`; a Feature with Steps derives `start`, `reestimates` and `delivered` from its Steps and may keep `original` as its promise. The schema checks shape only; consumers enforce the positional rules (docs/format.md)."
+      "description": "A Feature: dated, never sized in weeks. A Feature without Steps needs `start` and `original`; a Feature with Steps needs `start`, where its first leaf Step starts, derives `reestimates` and `delivered` from its Steps, and may keep `original` as its promise. The schema checks shape only; consumers enforce the positional rules (docs/format.md)."
     },
     "step": {
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "feature"],
-      "description": "A Step: a piece of a Feature, sized by a Duration. A Step without Steps needs `weeks` (and the first leaf Step of a Feature also `start`); a Step with Steps carries no dates or weeks — they are derived from its Steps. The schema checks shape only; consumers enforce the positional rules (docs/format.md).",
+      "description": "A Step: a piece of a Feature, sized by a Duration. A Step without Steps needs `weeks`; a Step with Steps carries no dates or weeks — they are derived from its Steps. The schema checks shape only; consumers enforce the positional rules (docs/format.md).",
       "properties": {
         "name": {
           "description": "Identifies the Step; unique within its Feature. Its id is \"<feature> › <name>\".",
@@ -156,7 +156,7 @@
           }
         },
         "start": {
-          "description": "The week work began. Required on the first leaf Step of a Feature, where it anchors the chain; on a later leaf Step it unlinks that Step from its predecessor and the chain carries on from it.",
+          "description": "On a later leaf Step, the week it starts: it unlinks that Step from its predecessor and the chain carries on from it. Not on the first leaf Step, which starts at its Feature's `start`, and not before that week. (In version 4, the first leaf Step carries the `start` that anchors the chain.)",
           "$ref": "#/$defs/date"
         },
         "with": {

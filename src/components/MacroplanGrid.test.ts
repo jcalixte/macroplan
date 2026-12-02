@@ -55,8 +55,8 @@ describe("MacroplanGrid renders the sample plan", () => {
 
   it("reads an unjudged slip as slipping, naming the Step it comes from", () => {
     const src =
-      `[[feature]]\nname = "Pay"\n` +
-      `[[step]]\nname = "Contract"\nfeature = "Pay"\nstart = 2026-06-01\nweeks = 1\n` +
+      `[[feature]]\nname = "Pay"\nstart = 2026-06-01\n` +
+      `[[step]]\nname = "Contract"\nfeature = "Pay"\nweeks = 1\n` +
       `[[step]]\nname = "Build"\nfeature = "Pay"\nweeks = 2\n`
     const w = mount(MacroplanGrid, {
       props: { plan: buildPlan(parseMacroplan(src), "2026-06-17") },
@@ -231,8 +231,8 @@ describe("F8 — Area gutter", () => {
 describe("MacroplanGrid — nested Features (F10, F11)", () => {
   const nested =
     `[[feature]]\nname = "Ops"\nstart = 2026-06-01\noriginal = 2026-06-08\narea = "Platform"\n` +
-    `[[feature]]\nname = "Payments"\narea = "Platform"\n` +
-    `[[step]]\nname = "Vendor contract"\nfeature = "Payments"\nstart = 2026-06-01\nweeks = 2\ndelivered = 2026-06-15\n` +
+    `[[feature]]\nname = "Payments"\narea = "Platform"\nstart = 2026-06-01\n` +
+    `[[step]]\nname = "Vendor contract"\nfeature = "Payments"\nweeks = 2\ndelivered = 2026-06-15\n` +
     `[[step]]\nname = "Integration"\nfeature = "Payments"\nweeks = 3\n`
   const nestedPlan = buildPlan(parseMacroplan(nested), "2026-06-17")
   const mountNested = (expanded: string[] = []) =>
@@ -272,9 +272,9 @@ describe("MacroplanGrid — nested Features (F10, F11)", () => {
 
   it("labels a fold toggle by the Step's id, not its bare name", () => {
     const src =
-      `[[feature]]\nname = "Payments"\n` +
+      `[[feature]]\nname = "Payments"\nstart = 2026-06-01\n` +
       `[[step]]\nname = "Design"\nfeature = "Payments"\n` +
-      `[[step]]\nname = "Mock"\nfeature = "Payments"\nparent = "Design"\nstart = 2026-06-01\nweeks = 1\n`
+      `[[step]]\nname = "Mock"\nfeature = "Payments"\nparent = "Design"\nweeks = 1\n`
     const w = mount(MacroplanGrid, {
       props: {
         plan: buildPlan(parseMacroplan(src), "2026-06-17"),
@@ -287,8 +287,8 @@ describe("MacroplanGrid — nested Features (F10, F11)", () => {
 
   it("words the out-of-order warning in terms of Steps", () => {
     const src =
-      `[[feature]]\nname = "P"\n` +
-      `[[step]]\nname = "One"\nfeature = "P"\nstart = 2026-06-01\nweeks = 1\n` +
+      `[[feature]]\nname = "P"\nstart = 2026-06-01\n` +
+      `[[step]]\nname = "One"\nfeature = "P"\nweeks = 1\n` +
       `[[step]]\nname = "Two"\nfeature = "P"\nweeks = 1\ndelivered = 2026-06-02\n`
     const w = mount(MacroplanGrid, {
       props: { plan: buildPlan(parseMacroplan(src), "2026-06-17"), expanded: new Set(["P"]) },
@@ -298,9 +298,9 @@ describe("MacroplanGrid — nested Features (F10, F11)", () => {
 
   it("keeps two Features' same-named Steps apart, folding only the Feature toggled", () => {
     const src =
-      `[[feature]]\nname = "Payments"\n[[feature]]\nname = "Auth"\n` +
-      `[[step]]\nname = "Design"\nfeature = "Payments"\nstart = 2026-06-01\nweeks = 1\n` +
-      `[[step]]\nname = "Design"\nfeature = "Auth"\nstart = 2026-06-01\nweeks = 1\n`
+      `[[feature]]\nname = "Payments"\nstart = 2026-06-01\n[[feature]]\nname = "Auth"\nstart = 2026-06-01\n` +
+      `[[step]]\nname = "Design"\nfeature = "Payments"\nweeks = 1\n` +
+      `[[step]]\nname = "Design"\nfeature = "Auth"\nweeks = 1\n`
     const plan = buildPlan(parseMacroplan(src), "2026-06-17")
     const both = mount(MacroplanGrid, { props: { plan, expanded: new Set(["Payments", "Auth"]) } })
     expect(both.findAll(".namecell .truncate").map((n) => n.text())).toEqual([

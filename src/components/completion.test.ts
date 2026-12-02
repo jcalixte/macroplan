@@ -50,7 +50,7 @@ describe("completion context", () => {
     const [source, caret] = atCaret("[[feature]]\n|")
     const items = getCompletions(source, caret, undefined, undefined, true)?.items ?? []
     const detail = (l: string) => items.find((i) => i.label === l)?.detail
-    expect(detail("start")).toBe("date, required unless it has Steps")
+    expect(detail("start")).toBe("date, required")
     expect(detail("original")).toBe("Original Estimate, a date")
   })
 

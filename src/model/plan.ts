@@ -142,7 +142,7 @@ function buildTree(
   index(root)
   /** The leaf a `with` Step starts alongside: the named Step's first leaf. */
   const partnerOf = (f: RawFeature) => firstLeaf(byId.get(f.with!)!).id
-  const anchor = mondayOf(firstLeaf(root).start!)
+  const anchor = mondayOf(root.start!)
 
   // Planned chain: each Feature's Original Estimate, from Durations alone. Each
   // leaf starts the Week after the latest planned end since the chain was last

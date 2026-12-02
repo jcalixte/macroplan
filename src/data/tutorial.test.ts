@@ -24,8 +24,8 @@ describe("tutorial lessons", () => {
     expect(lessons[3]).toContain("[[step]]")
   })
 
-  it("the reference example parses and declares format 4", () => {
-    expect(parseMacroplan(exampleToml).version).toBe(4)
+  it("the reference example parses and declares format 5", () => {
+    expect(parseMacroplan(exampleToml).version).toBe(5)
   })
 
   it("lesson 1 has one Feature still before its Original Estimate", () => {

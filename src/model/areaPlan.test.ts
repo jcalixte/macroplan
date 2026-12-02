@@ -22,11 +22,11 @@ original = 2026-06-15
 [[feature]]
 name = "Coach"
 area = "Training"
+start = 2026-06-08
 
 [[step]]
 feature = "Coach"
 name = "A"
-start = 2026-06-08
 weeks = 2
 
 [[step]]
