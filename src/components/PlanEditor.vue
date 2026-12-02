@@ -5,6 +5,7 @@ import { getCompletions, type CompletionContext } from "./completion"
 import { fitPopup } from "./popupFit"
 import { deleteQuotePair, midString, typeQuote, type Edit } from "./quotes"
 import { deleteToLineStart } from "./lineDelete"
+import { openLineAbove } from "./lineAbove"
 import { caretBox, lineOf, lineStarts, type EditorMetrics } from "./caretGeometry"
 import { firstName, textOn, type RemoteCaret } from "../library/presenceView"
 import PersonFace from "./PersonFace.vue"
@@ -162,7 +163,7 @@ function onKeydown(e: KeyboardEvent) {
     if (!props.readonly) refresh(true)
     return
   }
-  if (quoteKey(e) || lineStartKey(e)) return
+  if (quoteKey(e) || lineStartKey(e) || lineAboveKey(e)) return
   const ctx = completion.value
   if (!ctx) return
   const move = (delta: number) => {
@@ -231,6 +232,17 @@ function lineStartKey(e: KeyboardEvent): boolean {
   if (!edit) return false
   e.preventDefault()
   applyEdit(el, edit)
+  return true
+}
+
+/** ⇧Enter opens a line above the caret's, even with suggestions showing. True
+ *  when the key was handled here. */
+function lineAboveKey(e: KeyboardEvent): boolean {
+  const el = textarea.value
+  if (!el || props.readonly || e.isComposing || e.key !== "Enter") return false
+  if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return false
+  e.preventDefault()
+  applyEdit(el, openLineAbove(el.value, el.selectionStart))
   return true
 }
 

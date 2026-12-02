@@ -176,6 +176,27 @@ describe("PlanEditor quotes", () => {
     expect(caret(wrapper)).toBe(5)
   })
 
+  it("⇧Enter opens a line above the caret's line", async () => {
+    const wrapper = mountEditor()
+    await type(wrapper, "a = 1\nb = 2")
+    const e = new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, cancelable: true })
+    wrapper.find("textarea").element.dispatchEvent(e)
+    expect(e.defaultPrevented).toBe(true)
+    expect(lastEmit(wrapper)).toBe("a = 1\n\nb = 2")
+    expect(caret(wrapper)).toBe(6)
+  })
+
+  it("⇧Enter opens a line even while suggestions are showing", async () => {
+    const wrapper = mountEditor()
+    await type(wrapper, "a = 1\n[[")
+    expect(wrapper.find(".completion").exists()).toBe(true)
+    const e = new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, cancelable: true })
+    wrapper.find("textarea").element.dispatchEvent(e)
+    await nextTick()
+    expect(lastEmit(wrapper)).toBe("a = 1\n\n[[")
+    expect(wrapper.find(".completion").exists()).toBe(false)
+  })
+
   it("leaves a readonly source alone", async () => {
     const wrapper = mountEditor()
     await type(wrapper, "name = ")
