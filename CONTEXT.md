@@ -9,7 +9,7 @@ A week-by-week plan that keeps the receipts on the **Features** we promised: whe
 _Avoid_: Gantt, roadmap, timeline
 
 **Feature**:
-A main deliverable of the **Macroplan**: what we promise to deliver, with a start week, an **Original Estimate**, optional **Re-estimates**, and (eventually) a **Delivery**. Features sit only at the top of the plan; they never nest inside one another. A Feature may be broken down into **Steps**, and its start, **Delivery** and **Forecast** are then derived from its Steps. It may keep its own **Original Estimate**, the promise its Steps are the plan to meet; without one, that is derived from its Steps too. It still carries its own **Status**, **Problem**, **Countermeasure** and **Learning**, because those are judgements. Shown as one collapsible row whose Steps unfold beneath it.
+A main deliverable of the **Macroplan**: what we promise to deliver, with a start week, an **Original Estimate**, optional **Re-estimates**, and (eventually) a **Delivery**. Features sit only at the top of the plan; they never nest inside one another. A Feature may be broken down into **Steps**: its start week is then where its first Step starts, and its **Delivery** and **Forecast** are derived from its Steps. It may keep its own **Original Estimate**, the promise its Steps are the plan to meet; without one, that is derived from its Steps too. It still carries its own **Status**, **Problem**, **Countermeasure** and **Learning**, because those are judgements. Shown as one collapsible row whose Steps unfold beneath it.
 _Avoid_: task, ticket, story, epic, deliverable
 
 **Step**:
@@ -17,7 +17,7 @@ A piece of a **Feature** sized by a **Duration** rather than dated, in a chain w
 _Avoid_: sub-feature, child Feature, substep, stage, phase, task, subtask
 
 **Duration**:
-The planned number of **Weeks** a **Step** needs, at least one. Only Steps have a Duration: a **Feature** is always dated, never sized in Weeks. A Step's **Original Estimate** is the last Week of its Duration. Each Feature's Steps are anchored to a start week on its first leaf Step in reading order. Each later Step starts the Week after its predecessor's Original Estimate, unless it authors its own start week: that cuts its link to its predecessor (it may overlap it or leave a gap), and the chain carries on from it. A Step may instead start alongside an earlier Step it names: it starts when that Step starts, follows it when the chain moves it, and the Step after them waits for whichever ends later. The chain of planned Durations fixes every Step's baseline once, and it never moves afterwards. A Step broken into Steps has the sum of their Durations.
+The planned number of **Weeks** a **Step** needs, at least one. Only Steps have a Duration: a **Feature** is always dated, never sized in Weeks. A Step's **Original Estimate** is the last Week of its Duration. Each Feature's Steps are anchored to the Feature's own start week: its first leaf Step in reading order starts then. Each later Step starts the Week after its predecessor's Original Estimate, unless it authors its own start week: that cuts its link to its predecessor (it may overlap it or leave a gap), and the chain carries on from it. A Step may instead start alongside an earlier Step it names: it starts when that Step starts, follows it when the chain moves it, and the Step after them waits for whichever ends later. The chain of planned Durations fixes every Step's baseline once, and it never moves afterwards. A Step broken into Steps has the sum of their Durations.
 _Avoid_: effort, estimate, size, length
 
 **Original Estimate**:
@@ -97,7 +97,7 @@ Where a Macroplan goes when it leaves the **Library**, still restorable. A priva
 _Avoid_: delete, trash, bin, remove
 
 **Format version**:
-Which revision of the portable Macroplan `.toml` format a file targets, declared by an optional top-level `macroplan_version` (currently `4`, the first to write **Steps** as their own blocks; a file declaring `2` or `3` is still read under its old rules, its nested Features read as Steps). Absent means the current version; a newer version is rejected rather than silently mis-rendered. The format — its fields and render semantics — is defined in [docs/format.md](docs/format.md) so a Macroplan can be produced or consumed outside this app.
+Which revision of the portable Macroplan `.toml` format a file targets, declared by an optional top-level `macroplan_version` (currently `5`, which writes the start week of a Feature's Steps on the Feature; `4` was the first to write **Steps** as their own blocks; a file declaring `2` or `3` is still read under its old rules, its nested Features read as Steps). Absent means the current version; a newer version is rejected rather than silently mis-rendered. The format — its fields and render semantics — is defined in [docs/format.md](docs/format.md) so a Macroplan can be produced or consumed outside this app.
 _Avoid_: schema version, file version, app version
 
 ## Symbols
