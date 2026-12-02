@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, shallowRef, computed, onMounted, onBeforeUnmount, nextTick, watch } from "vue"
-import type { HighlighterCore } from "shiki/core"
 import { getCompletions, type CompletionContext } from "./completion"
 import { fitPopup } from "./popupFit"
 import { deleteQuotePair, midString, typeQuote, type Edit } from "./quotes"
@@ -11,6 +10,7 @@ import { firstName, textOn, type RemoteCaret } from "../library/presenceView"
 import PersonFace from "./PersonFace.vue"
 import type { LongTextHint, VersionHint } from "../model/hints"
 import { t } from "../i18n"
+import { tomlToHtml, useTomlHighlighter } from "../composables/useTomlHighlighter"
 
 const props = withDefaults(
   defineProps<{
@@ -36,7 +36,7 @@ const emit = defineEmits<{
 const textarea = ref<HTMLTextAreaElement>()
 const backdrop = ref<HTMLElement>()
 const popupEl = ref<HTMLElement>()
-const highlighter = ref<HighlighterCore>()
+const highlighter = useTomlHighlighter()
 
 // ── Completion popup state ───────────────────────────────────────────────────
 const completion = ref<CompletionContext | null>(null)
@@ -49,25 +49,9 @@ let justEscaped = false
 // the web font has loaded: the fallback font's glyphs are a different width.
 const metrics = shallowRef<EditorMetrics>({ charWidth: 8, lineHeight: 20, padLeft: 16, padTop: 14 })
 
-onMounted(async () => {
+onMounted(() => {
   measure()
   void document.fonts?.ready.then(measure)
-  // Lazy-load Shiki as its own chunk so it stays out of the initial bundle.
-  // Fine-grained: only the TOML grammar + a light/dark theme pair, JS engine (no
-  // WASM). The -default pair, not github-light/dark: their weakest text token
-  // is 4.55:1 / 5.15:1 on base-100, where github-dark's comments fall to 3.3:1.
-  const [core, engine, toml, light, dark] = await Promise.all([
-    import("shiki/core"),
-    import("shiki/engine/javascript"),
-    import("shiki/langs/toml.mjs"),
-    import("shiki/themes/github-light-default.mjs"),
-    import("shiki/themes/github-dark-default.mjs"),
-  ])
-  highlighter.value = await core.createHighlighterCore({
-    themes: [light.default, dark.default],
-    langs: [toml.default],
-    engine: engine.createJavaScriptRegexEngine(),
-  })
 })
 
 function measure() {
@@ -313,22 +297,10 @@ const versionLine = computed(() => {
 const highlighted = computed(() => {
   // a trailing newline needs a trailing char so the last backdrop line keeps height
   const code = props.modelValue.endsWith("\n") ? props.modelValue + " " : props.modelValue
-  const hl = highlighter.value
-  if (!hl) return `<pre class="shiki"><code>${escapeHtml(code)}</code></pre>`
-  // Both colours ride on each token as --shiki-light / --shiki-dark; CSS picks
-  // one, so switching Theme recolours the source without re-highlighting.
-  return hl.codeToHtml(code, {
-    lang: "toml",
-    themes: { light: "github-light-default", dark: "github-dark-default" },
-    defaultColor: false,
-  })
+  return tomlToHtml(highlighter.value, code)
 })
 
 defineExpose({ focus: () => textarea.value?.focus(), textarea })
-
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)
-}
 
 function onInput(e: Event) {
   emit("update:modelValue", (e.target as HTMLTextAreaElement).value)
