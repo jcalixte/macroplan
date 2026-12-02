@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, afterEach } from "vitest"
-import { mount } from "@vue/test-utils"
+import { describe, it, expect, afterEach, vi } from "vitest"
+import { flushPromises, mount } from "@vue/test-utils"
 import FormatReference from "./FormatReference.vue"
 import referenceSource from "./FormatReference.vue?raw"
 import { parseMacroplan } from "../model/parse"
@@ -19,7 +19,11 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
 const mountRef = () => mount(FormatReference, { props: { open: true }, attachTo: document.body })
 
 describe("FormatReference", () => {
-  afterEach(() => chooseLocale(null))
+  afterEach(() => {
+    chooseLocale(null)
+    // Each mount is its own app, so useId repeats: drop the last one's dialog.
+    document.body.innerHTML = ""
+  })
 
   it("lists every key the completion popup knows, per block", async () => {
     const w = mountRef()
@@ -57,6 +61,51 @@ describe("FormatReference", () => {
     expect(referenceSource).toMatch(
       /@media print\s*\{[\s\S]*\.reference\[open\][\s\S]*max-height:\s*none/,
     )
+  })
+
+  it("copies a block's example and says so", async () => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } })
+    try {
+      const w = mountRef()
+      const copy = w.find('[data-block="milestone"] button.copy')
+      await copy.trigger("click")
+      await flushPromises()
+      expect(writeText).toHaveBeenCalledWith(en.blocks.milestone.example)
+      expect(copy.text()).toBe(en.copied)
+      expect(w.find('[aria-live="polite"]').text()).toContain(en.copied)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("says when the clipboard refuses", async () => {
+    const writeText = vi.fn(async () => Promise.reject(new Error("denied")))
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } })
+    try {
+      const w = mountRef()
+      const copy = w.find('[data-block="break"] button.copy')
+      await copy.trigger("click")
+      await flushPromises()
+      expect(copy.text()).toBe(en.copyFailed)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("jumps to a block from its index, moving focus to its heading", async () => {
+    Element.prototype.scrollIntoView ??= function () {}
+    const w = mountRef()
+    const jumps = w.findAll("nav.index button")
+    expect(jumps.map((b) => b.text())).toEqual(
+      ["feature", "step", "milestone", "break", "plan"].map(
+        (b) => en.blocks[b as keyof typeof en.blocks].header,
+      ),
+    )
+    await jumps[2]!.trigger("click")
+    expect(document.activeElement).toBe(w.find('[data-block="milestone"] h3').element)
+    expect(window.location.hash).toBe("")
+    w.unmount()
   })
 
   it("speaks French", async () => {

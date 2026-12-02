@@ -7,6 +7,11 @@ export default {
   close: "Close",
   print: "Print",
   fullSpec: "Full specification",
+  jumpTo: "Jump to a block",
+  watch: "Watch out",
+  copy: "Copy example",
+  copied: "Copied",
+  copyFailed: "Copy failed",
   blocks: {
     feature: {
       header: "[[feature]]",

@@ -9,6 +9,11 @@ export default {
   close: "Fermer",
   print: "Imprimer",
   fullSpec: "Spécification complète (en anglais)",
+  jumpTo: "Aller à un bloc",
+  watch: "Attention",
+  copy: "Copier l’exemple",
+  copied: "Copié",
+  copyFailed: "Échec de la copie",
   blocks: {
     feature: {
       header: "[[feature]]",

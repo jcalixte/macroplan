@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from "vue"
+import { computed, nextTick, onBeforeUnmount, reactive, ref, useId, watch } from "vue"
 import { blockKeys, type Block } from "./completion"
 import { t } from "../i18n"
+import { tomlToHtml, useTomlHighlighter } from "../composables/useTomlHighlighter"
 
 // Every block a plan can hold and the keys it takes. The keys and their hints
 // are the completion popup's own lists, so a key the popup offers shows here.
@@ -13,6 +14,8 @@ const ORDER: Block[] = ["feature", "step", "milestone", "break", "plan"]
 
 const dialog = ref<HTMLDialogElement>()
 const titleId = useId()
+const idPrefix = useId()
+const highlighter = useTomlHighlighter()
 
 watch(
   () => props.open,
@@ -28,8 +31,54 @@ watch(
 
 const sections = computed(() => {
   const keys = blockKeys(t.value.editor.completion)
-  return ORDER.map((block) => ({ block, keys: keys[block], ...t.value.reference.blocks[block] }))
+  return ORDER.map((block) => {
+    const strings = t.value.reference.blocks[block]
+    return {
+      block,
+      id: `${idPrefix}-${block}`,
+      keys: keys[block],
+      html: tomlToHtml(highlighter.value, strings.example),
+      ...strings,
+    }
+  })
 })
+
+// The index scrolls the dialog, not the page's hash: the app routes on #hash.
+// Focus follows to the block's heading so a keyboard reader lands there too.
+function jump(id: string) {
+  const heading = document.getElementById(id)
+  if (!heading) return
+  const smooth = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  heading.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" })
+  heading.focus({ preventScroll: true })
+}
+
+type CopyState = "copied" | "failed"
+const copyState = reactive<Partial<Record<Block, CopyState>>>({})
+const copyTimers = new Map<Block, ReturnType<typeof setTimeout>>()
+
+async function copy(block: Block, text: string) {
+  let state: CopyState = "copied"
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    state = "failed"
+  }
+  copyState[block] = state
+  clearTimeout(copyTimers.get(block))
+  copyTimers.set(
+    block,
+    setTimeout(() => delete copyState[block], 2000),
+  )
+}
+onBeforeUnmount(() => copyTimers.forEach(clearTimeout))
+
+const copyLabel = (block: Block) =>
+  copyState[block] === "copied"
+    ? t.value.reference.copied
+    : copyState[block] === "failed"
+      ? t.value.reference.copyFailed
+      : t.value.reference.copy
 
 function print() {
   window.print()
@@ -85,11 +134,29 @@ function onDialogClick(e: MouseEvent) {
         </button>
       </header>
 
-      <section v-for="s in sections" :key="s.block" :data-block="s.block" class="block">
-        <h3 class="block-head">
-          <code>{{ s.header }}</code>
-        </h3>
-        <p class="description">{{ s.description }}</p>
+      <nav class="index" :aria-label="t.reference.jumpTo">
+        <ul>
+          <li v-for="s in sections" :key="s.block">
+            <button type="button" class="jump" @click="jump(s.id)">
+              <code>{{ s.header }}</code>
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      <section
+        v-for="s in sections"
+        :key="s.block"
+        :data-block="s.block"
+        class="block"
+        :aria-labelledby="s.id"
+      >
+        <header class="block-head">
+          <h3 :id="s.id" tabindex="-1">
+            <code>{{ s.header }}</code>
+          </h3>
+          <p class="description">{{ s.description }}</p>
+        </header>
         <table class="keys">
           <thead class="sr-only">
             <tr>
@@ -106,9 +173,40 @@ function onDialogClick(e: MouseEvent) {
             </tr>
           </tbody>
         </table>
-        <p class="rule">{{ s.rule }}</p>
-        <pre class="example"><code>{{ s.example }}</code></pre>
+        <aside class="rule">
+          <strong class="rule-label">{{ t.reference.watch }}</strong>
+          <p>{{ s.rule }}</p>
+        </aside>
+        <figure class="example">
+          <div class="example-code" v-html="s.html" />
+          <button
+            type="button"
+            class="copy btn btn-ghost btn-sm"
+            :class="copyState[s.block]"
+            :aria-label="`${copyLabel(s.block)} — ${s.header}`"
+            @click="copy(s.block, s.example)"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path v-if="copyState[s.block] === 'copied'" d="M5 12l5 5l10 -10" />
+              <template v-else>
+                <path
+                  d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666"
+                />
+                <path
+                  d="M4.012 16.737a2 2 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"
+                />
+              </template>
+            </svg>
+            <span aria-hidden="true">{{ copyLabel(s.block) }}</span>
+          </button>
+        </figure>
       </section>
+
+      <p class="sr-only" aria-live="polite">
+        <template v-for="s in sections" :key="s.block">
+          <span v-if="copyState[s.block]">{{ copyLabel(s.block) }}: {{ s.header }}</span>
+        </template>
+      </p>
 
       <footer class="foot">
         <a class="link" :href="SPEC_URL" target="_blank" rel="noopener">
@@ -217,14 +315,84 @@ function onDialogClick(e: MouseEvent) {
   stroke-linecap: round;
 }
 
+/* The index: sticks to the top of the dialog while the blocks scroll under it. */
+.index {
+  --jump-h: 2rem;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: -0.5rem -1rem 0;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--color-base-300);
+  background: var(--color-base-100);
+}
+@media (pointer: coarse) {
+  .index {
+    --jump-h: 2.75rem;
+  }
+}
+.index ul {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.jump {
+  flex: none;
+  min-height: var(--jump-h);
+  padding: 0 0.5rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+.jump:hover {
+  border-color: var(--color-primary);
+  background: color-mix(in oklab, var(--color-primary) 8%, var(--color-base-100));
+}
+.jump:focus-visible,
+.block-head h3:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .jump:active {
+    scale: 0.97;
+  }
+}
+
 .block {
   display: grid;
   min-width: 0;
-  gap: 0.5rem;
+  gap: 0.75rem;
+}
+.block + .block {
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--color-base-200);
+}
+.block-head {
+  display: grid;
+  gap: 0.25rem;
+}
+.block-head h3 {
+  /* Clears the sticky index when the index scrolls a block into view. */
+  scroll-margin-top: 4rem;
+  justify-self: start;
+  border-radius: var(--radius-field);
+}
+@media (pointer: coarse) {
+  .block-head h3 {
+    scroll-margin-top: 4.75rem;
+  }
 }
 .block-head code {
-  font-size: 1rem;
+  font-size: 1.125rem;
   font-weight: 700;
+  color: var(--color-primary);
 }
 .description {
   font-size: 0.875rem;
@@ -246,26 +414,96 @@ function onDialogClick(e: MouseEvent) {
 .keys th {
   width: 10rem;
   padding-right: 1rem;
-  font-weight: 400;
+  font-weight: 500;
 }
 .keys td {
   color: var(--color-ink-muted);
 }
-.rule {
-  font-size: 0.8125rem;
-  color: var(--color-ink-muted);
+@media (max-width: 29.9375rem) {
+  .keys th {
+    width: auto;
+    white-space: nowrap;
+  }
 }
+
+/* The rule people trip on: the one thing to read twice, so it reads first
+   after the keys. The label carries the meaning; the bar and tint only echo it. */
+.rule {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.625rem 0.75rem;
+  border-left: 3px solid var(--color-ink-warning);
+  border-radius: 0 var(--radius-field) var(--radius-field) 0;
+  background: color-mix(in oklab, var(--color-warning) 10%, var(--color-base-100));
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.rule-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .example {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  /* base-100, as in the editor: the Shiki pair is measured there (weakest token
+     4.55:1); on light base-200 it would fall under 4.5:1. */
+  background: var(--color-base-100);
+}
+.example-code :deep(pre.shiki) {
   margin: 0;
   padding: 0.75rem;
-  border-radius: var(--radius-field);
-  background: var(--color-base-200);
+  background: transparent !important;
   font-size: 0.8125rem;
   line-height: 1.5;
   overflow-x: auto;
 }
-code,
-.example {
+.example-code :deep(pre.shiki),
+.example-code :deep(pre.shiki code) {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+.example-code :deep(pre.shiki span) {
+  color: light-dark(var(--shiki-light), var(--shiki-dark));
+}
+.copy {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  gap: 0.375rem;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+}
+.copy:hover,
+.copy.copied {
+  color: var(--color-base-content);
+}
+.copy.copied svg {
+  stroke: var(--color-ink-success);
+}
+.copy.failed {
+  color: var(--color-ink-error);
+}
+@media (pointer: coarse) {
+  .copy {
+    min-height: 2.75rem;
+  }
+}
+.copy svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+code {
   font-family: var(--font-mono, ui-monospace, monospace);
 }
 .foot {
@@ -303,13 +541,21 @@ code,
   .reference[open]::backdrop {
     display: none;
   }
-  .reference .head button {
+  .reference .head button,
+  .reference .index,
+  .reference .copy {
     display: none;
+  }
+  .reference .example pre.shiki span {
+    color: var(--shiki-light);
+  }
+  .reference .block-head code {
+    color: black;
   }
   .reference .block {
     break-inside: avoid;
   }
-  .reference .example {
+  .reference .example pre.shiki {
     overflow: visible;
     white-space: pre-wrap;
   }
