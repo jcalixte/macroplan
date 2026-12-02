@@ -17,7 +17,7 @@ A piece of a **Feature** sized by a **Duration** rather than dated, in a chain w
 _Avoid_: sub-feature, child Feature, substep, stage, phase, task, subtask
 
 **Duration**:
-The planned number of **Weeks** a **Step** needs, at least one. Only Steps have a Duration: a **Feature** is always dated, never sized in Weeks. A Step's **Original Estimate** is the last Week of its Duration. Each Feature's Steps are anchored to a start week on its first leaf Step in reading order. Each later Step starts the Week after its predecessor's Original Estimate, unless it authors its own start week: that cuts its link to its predecessor (it may overlap it or leave a gap), and the chain carries on from it. The chain of planned Durations fixes every Step's baseline once, and it never moves afterwards. A Step broken into Steps has the sum of their Durations.
+The planned number of **Weeks** a **Step** needs, at least one. Only Steps have a Duration: a **Feature** is always dated, never sized in Weeks. A Step's **Original Estimate** is the last Week of its Duration. Each Feature's Steps are anchored to a start week on its first leaf Step in reading order. Each later Step starts the Week after its predecessor's Original Estimate, unless it authors its own start week: that cuts its link to its predecessor (it may overlap it or leave a gap), and the chain carries on from it. A Step may instead start alongside an earlier Step it names: it starts when that Step starts, follows it when the chain moves it, and the Step after them waits for whichever ends later. The chain of planned Durations fixes every Step's baseline once, and it never moves afterwards. A Step broken into Steps has the sum of their Durations.
 _Avoid_: effort, estimate, size, length
 
 **Original Estimate**:

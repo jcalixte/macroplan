@@ -227,6 +227,7 @@ A Step carries:
 | `weeks`            | on a Step without Steps | integer ≥ 1                                  | —       | The planned **Duration**, in weeks.                                                                                         |
 | `reestimate_weeks` | no                      | array of integers ≥ 1                        | `[]`    | Re-estimated Durations, each longer than the one before.                                                                    |
 | `start`            | on the anchor           | date                                         | —       | The week work began. Required on the first leaf Step; on a later leaf Step it unlinks it from its predecessor.              |
+| `with`             | no                      | non-empty string                             | —       | The `name` of an earlier Step of the same Feature this one starts alongside.                                                |
 | `delivered`        | no                      | date                                         | —       | The week the Step shipped. Absent → still in flight.                                                                        |
 | `learning`         | no                      | string                                       | —       | A post-delivery takeaway.                                                                                                   |
 | `status`           | no                      | `"on-track"` \| `"at-risk"` \| `"off-track"` | —       | In-flight confidence (see _Status_).                                                                                        |
@@ -235,13 +236,13 @@ A Step carries:
 
 **Which keys a block may carry depends on where it sits:**
 
-| Position                                       | Carries                                                                          | Must not carry                                                  |
-| ---------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Feature without Steps                          | `start`, `original` (both required), `reestimates`, `delivered`                  | `weeks`, `reestimate_weeks`, `parent`                           |
-| Feature with Steps                             | `original` (optional), `status`, `problem`, `countermeasure`, `learning`, `area` | `start`, `reestimates`, `delivered` — all derived               |
-| Step without Steps                             | `weeks` (required), `reestimate_weeks`, `delivered`; `start` to unlink           | `original`, `reestimates`, `area`                               |
-| Step with Steps                                | `status`, `problem`, `countermeasure`, `learning`                                | `start`, `delivered`, `weeks`, `reestimate_weeks` — all derived |
-| First leaf Step of a Feature, in reading order | as a Step without Steps, plus `start` (required): the anchor of the chain        | —                                                               |
+| Position                                       | Carries                                                                          | Must not carry                                            |
+| ---------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Feature without Steps                          | `start`, `original` (both required), `reestimates`, `delivered`                  | `weeks`, `reestimate_weeks`, `parent`                     |
+| Feature with Steps                             | `original` (optional), `status`, `problem`, `countermeasure`, `learning`, `area` | `start`, `reestimates`, `delivered` — all derived         |
+| Step without Steps                             | `weeks` (required), `reestimate_weeks`, `delivered`; `start` or `with`           | `original`, `reestimates`, `area`                         |
+| Step with Steps                                | `status`, `problem`, `countermeasure`, `learning`                                | `start`, `with`, `delivered`, `weeks`, `reestimate_weeks` |
+| First leaf Step of a Feature, in reading order | as a Step without Steps, plus `start` (required): the anchor of the chain        | —                                                         |
 
 - **A Step's Feature and parent resolve by name.** `feature` names a
   `[[feature]]`. `parent`, when present, names a Step of that same Feature; when
@@ -264,6 +265,15 @@ A Step carries:
   predecessor's slips no longer reach it, and delivering before its
   predecessor is not out of order. Only a leaf Step carries `start`: to unlink
   a Step that has Steps, set it on its first leaf Step.
+- **A later leaf Step may set `with` to start alongside an earlier Step** of
+  its Feature: it starts the week that Step starts, in the planned chain and
+  in the real one, so a slip before that Step moves both, while that Step's
+  own slips do not reach it. Naming a Step with Steps means its first leaf
+  Step. The Step after them waits for whichever ends later. It is out of
+  order only where the named Step would be; delivering before the named Step
+  is not. `with` naming no Step of the Feature, the Step itself, or a Step
+  that does not start before it in reading order is rejected, and so is
+  `with` together with `start`, on the anchor, or on a Step with Steps.
 - **`reestimate_weeks` only grows.** Each value is longer than `weeks` and the
   value before it: a Re-estimate is always a slip.
 - **`area` belongs to the Feature.** A Step sits in its Feature's Area and
@@ -348,12 +358,14 @@ a part of the format as the fields:
    floor of every undelivered forecast, and the "now" line. It is contextual, not stored in the file.
 9. **Chains.** Within a Feature, two chains are derived from the anchor
    `start`, walking its leaf Steps in reading order:
-   - **Planned** — each leaf Step runs for `weeks` from the week after its
-     predecessor's Original Estimate (or from its own `start`); the last week
-     is its **Original Estimate**. Computed from the file alone, it never
+   - **Planned** — each leaf Step runs for `weeks` from the week after the
+     latest Original Estimate among the leaf Steps before it since the last
+     `start` (or from its own `start`, or from its `with` Step's planned
+     start); the last week is its **Original Estimate**. Computed from the file alone, it never
      moves.
    - **Real** — a leaf Step with its own `start` starts that week, and the leaf
-     Steps before it no longer count for the rest of the chain. Every other
+     Steps before it no longer count for the rest of the chain. A leaf Step
+     with `with` starts the week its named Step really starts. Every other
      leaf Step starts the week after the **latest** week any earlier leaf Step
      occupies: its delivery, or its forecast while undelivered. Its
      **forecast** is that start plus its latest Duration (the last

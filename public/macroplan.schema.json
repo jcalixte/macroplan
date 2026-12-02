@@ -159,6 +159,11 @@
           "description": "The week work began. Required on the first leaf Step of a Feature, where it anchors the chain; on a later leaf Step it unlinks that Step from its predecessor and the chain carries on from it.",
           "$ref": "#/$defs/date"
         },
+        "with": {
+          "description": "The name of an earlier Step of the same Feature this leaf Step starts alongside: it starts the week that Step starts and moves with it. Not with `start`, not on the first leaf Step, not on a Step with Steps.",
+          "type": "string",
+          "minLength": 1
+        },
         "delivered": {
           "description": "The week the Step actually shipped. Absent means still in flight. Only on a Step without Steps.",
           "$ref": "#/$defs/date"
