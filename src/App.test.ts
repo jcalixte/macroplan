@@ -530,6 +530,25 @@ describe("grid zoom", () => {
     expect(grid(w).props("zoom")).toBe(1)
   })
 
+  it("opens the format reference on Mod+/ even while typing, and on R outside a field", async () => {
+    const w = mountApp()
+    const open = () => w.findComponent({ name: "FormatReference" }).props("open")
+    const field = document.body.appendChild(document.createElement("textarea"))
+    const mod = /Mac/.test(navigator.platform) ? { metaKey: true } : { ctrlKey: true }
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true }))
+    await nextTick()
+    expect(open()).toBe(false)
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "/", ...mod, bubbles: true }))
+    await nextTick()
+    expect(open()).toBe(true)
+    field.remove()
+    w.findComponent({ name: "FormatReference" }).vm.$emit("close")
+    await nextTick()
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true }))
+    await nextTick()
+    expect(open()).toBe(true)
+  })
+
   it("zooms on +/=, - and 0 outside the editor", async () => {
     const w = mountApp()
     const press = (key: string, target: EventTarget = document.body) =>

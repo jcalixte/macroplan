@@ -506,6 +506,9 @@ const commands = computed<Command[]>(() => {
     id: "reference",
     group: g.Plan,
     label: cmd.reference,
+    // A chord that works mid-typing: the reference is most needed in the editor.
+    chord: { key: "/", mod: true },
+    aliases: [{ key: "r" }],
     run: () => (referenceOpen.value = true),
   })
   if (plans.value.length > 1) {
