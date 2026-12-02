@@ -51,6 +51,7 @@ export default {
     editSource: "Modifier la source",
     newPlan: "Nouveau plan",
     tutorial: "Lancer le tutoriel : apprendre à écrire un plan",
+    reference: "Référence du format : chaque bloc et ses clés",
     next: "Plan suivant",
     prev: "Plan précédent",
     archive: (name: string) => `Archiver « ${name} »`,

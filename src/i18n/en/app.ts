@@ -46,6 +46,7 @@ export default {
     editSource: "Edit the source",
     newPlan: "New plan",
     tutorial: "Start the tutorial: learn to write a plan",
+    reference: "Format reference: every block and its keys",
     next: "Next plan",
     prev: "Previous plan",
     archive: (name: string) => `Archive “${name}”`,

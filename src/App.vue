@@ -29,6 +29,7 @@ import PresenceStack from "./components/PresenceStack.vue"
 import PlanHeader from "./components/PlanHeader.vue"
 import CommandPalette, { type Command } from "./components/CommandPalette.vue"
 import FeatureSheet from "./components/FeatureSheet.vue"
+import FormatReference from "./components/FormatReference.vue"
 import { featureFacts } from "./model/facts"
 import { areaPlan } from "./model/areaPlan"
 import type { Plan } from "./model/types"
@@ -84,6 +85,7 @@ const lineCount = computed(() => {
 })
 const editor = ref<InstanceType<typeof PlanEditor>>()
 const paletteOpen = ref(false)
+const referenceOpen = ref(false)
 
 // ── Shared Library ───────────────────────────────────────────────────────────
 // A tutorial lesson lives in the tab, so it edits like a private plan.
@@ -500,6 +502,12 @@ const commands = computed<Command[]>(() => {
     label: cmd.tutorial,
     run: () => startTutorial(),
   })
+  list.push({
+    id: "reference",
+    group: g.Plan,
+    label: cmd.reference,
+    run: () => (referenceOpen.value = true),
+  })
   if (plans.value.length > 1) {
     list.push(
       {
@@ -627,7 +635,8 @@ const commands = computed<Command[]>(() => {
 
 function onKeydown(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing) return
-  if (paletteOpen.value || inspecting.value) return // their own dialogs handle their keys
+  // Their own dialogs handle their keys.
+  if (paletteOpen.value || inspecting.value || referenceOpen.value) return
   if (showPrefs.value && !matches(e, PALETTE) && !matches(e, PALETTE_FALLBACK)) return
   if (matches(e, PALETTE) || matches(e, PALETTE_FALLBACK)) {
     e.preventDefault()
@@ -1017,6 +1026,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
     </div>
 
     <FeatureSheet :facts="inspected" @close="inspecting = null" />
+    <FormatReference :open="referenceOpen" @close="referenceOpen = false" />
 
     <CommandPalette :open="paletteOpen" :commands="commands" @close="paletteOpen = false" />
 

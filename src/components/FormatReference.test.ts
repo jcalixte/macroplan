@@ -1,0 +1,46 @@
+// @vitest-environment happy-dom
+import { describe, it, expect, afterEach } from "vitest"
+import { mount } from "@vue/test-utils"
+import FormatReference from "./FormatReference.vue"
+import { blockKeys } from "./completion"
+import { chooseLocale } from "../i18n"
+import fr from "../i18n/fr/reference"
+
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.setAttribute("open", "")
+}
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.removeAttribute("open")
+}
+
+const mountRef = () => mount(FormatReference, { props: { open: true }, attachTo: document.body })
+
+describe("FormatReference", () => {
+  afterEach(() => chooseLocale(null))
+
+  it("lists every key the completion popup knows, per block", async () => {
+    const w = mountRef()
+    await w.vm.$nextTick()
+    expect(w.find("dialog").attributes("open")).toBeDefined()
+    for (const [block, keys] of Object.entries(blockKeys())) {
+      const section = w.find(`[data-block="${block}"]`)
+      expect(section.exists()).toBe(true)
+      const listed = section.findAll("tbody code").map((c) => c.text())
+      expect(listed).toEqual(keys.map((k) => k.label))
+    }
+  })
+
+  it("closes on Escape and on the backdrop", async () => {
+    const w = mountRef()
+    await w.find("dialog").trigger("cancel")
+    await w.find("dialog").trigger("click")
+    expect(w.emitted("close")).toHaveLength(2)
+  })
+
+  it("speaks French", async () => {
+    chooseLocale("fr")
+    const w = mountRef()
+    await w.vm.$nextTick()
+    expect(w.find("h2").text()).toBe(fr.title)
+  })
+})

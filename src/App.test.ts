@@ -516,6 +516,20 @@ describe("grid zoom", () => {
     expect(grid(w).props("zoom")).toBe(1.15)
   })
 
+  it("opens the format reference from the palette, holding shortcuts while open", async () => {
+    const w = mountApp()
+    const ids = commands(w).map((c) => c.id)
+    expect(ids[ids.indexOf("tutorial") + 1]).toBe("reference")
+    const reference = commands(w).find((c) => c.id === "reference")!
+    expect(reference.group).toBe("Plan")
+    reference.run()
+    await nextTick()
+    expect(w.findComponent({ name: "FormatReference" }).props("open")).toBe(true)
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true }))
+    await nextTick()
+    expect(grid(w).props("zoom")).toBe(1)
+  })
+
   it("zooms on +/=, - and 0 outside the editor", async () => {
     const w = mountApp()
     const press = (key: string, target: EventTarget = document.body) =>

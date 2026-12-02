@@ -1,0 +1,64 @@
+/** The Format reference dialog: each block, what it is, and the rule people trip on. */
+export default {
+  title: "Format reference",
+  intro: "Each block of a Macroplan, the keys it takes, and a short example.",
+  key: "Key",
+  hint: "What to write",
+  close: "Close",
+  fullSpec: "Full specification",
+  blocks: {
+    feature: {
+      header: "[[feature]]",
+      description: "A main deliverable: when it started, what was promised, every slip.",
+      rule: "A Feature with Steps has no start, reestimates or delivered: its Steps give them. Write a problem when at-risk or off-track; a countermeasure is required when at-risk.",
+      example: `[[feature]]
+name = "Payments"
+start = 2027-01-04
+original = 2027-02-01
+reestimates = [2027-02-15]
+status = "at-risk"
+problem = "The vendor's sandbox keys are late."
+countermeasure = "Build against their mock server."`,
+    },
+    step: {
+      header: "[[step]]",
+      description: "A piece of a Feature, sized in weeks rather than dated.",
+      rule: "A Step names its feature and is sized in weeks. Each Step starts when the one before it ends.",
+      example: `[[step]]
+feature = "Payments"
+name = "Checkout form"
+start = 2027-01-04
+weeks = 2
+
+[[step]]
+feature = "Payments"
+name = "Refunds"
+weeks = 3`,
+    },
+    milestone: {
+      header: "[[milestone]]",
+      description: "A dated checkpoint that needs some Features delivered by then.",
+      rule: "requires names Features, never Steps.",
+      example: `[[milestone]]
+name = "Public beta"
+week = 2027-03-01
+requires = ["Payments"]`,
+    },
+    break: {
+      header: "[[break]]",
+      description: "Weeks the whole team is off: a holiday, a shutdown, an offsite.",
+      rule: "Without to, the break is a single week.",
+      example: `[[break]]
+name = "Christmas break"
+from = 2027-12-20
+to = 2027-12-31`,
+    },
+    plan: {
+      header: "Top of the file",
+      description: "Keys written before the first block, about the whole plan.",
+      rule: "Every key here is optional. start and end only widen the plan.",
+      example: `title = "Q1 roadmap"
+start = 2027-01-04`,
+    },
+  },
+}

@@ -9,6 +9,7 @@ import status from "./status"
 import editor from "./editor"
 import palette from "./palette"
 import starter from "./starter"
+import reference from "./reference"
 
 export default {
   app,
@@ -22,4 +23,5 @@ export default {
   editor,
   palette,
   starter,
+  reference,
 }
