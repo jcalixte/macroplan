@@ -294,6 +294,7 @@ describe("step completion", () => {
       "parent",
       "name",
       "start",
+      "with",
       "weeks",
       "reestimate_weeks",
       "delivered",
@@ -316,6 +317,45 @@ describe("step completion", () => {
       [],
     )
     expect(labelsAt(PLAN + '[[step]]\nname = "Z"\nfeature = "Auth"\nparent = |')).toEqual(["Login"])
+  })
+
+  it("offers same-Feature Steps for with, writing the feature when missing", () => {
+    expect(labelsAt(PLAN + '[[step]]\nname = "Test"\nfeature = "Payments"\nwith = |')).toEqual([
+      "Build",
+    ])
+    const [source, caret] = atCaret(PLAN + '[[step]]\nname = "Test"\nwith = "Lo|"\nweeks = 1')
+    const ctx = getCompletions(source, caret, undefined, undefined, true)!
+    const out = source.slice(0, ctx.from) + ctx.items[0].insert + source.slice(ctx.to)
+    expect(out).toBe(PLAN + '[[step]]\nname = "Test"\nfeature = "Auth"\nwith = "Login"\nweeks = 1')
+  })
+
+  it("offers every Feature's Steps as a parent while the Step names no feature", () => {
+    const [source, caret] = atCaret(PLAN + '[[step]]\nname = "Test"\nparent = |')
+    const items = getCompletions(source, caret, undefined, undefined, true)?.items ?? []
+    expect(items.map((i) => [i.label, i.detail])).toEqual([
+      ["Build", "Step of Payments — also fills feature"],
+      ["Login", "Step of Auth — also fills feature"],
+    ])
+  })
+
+  it("writes the feature with the parent it picks", () => {
+    const [source, caret] = atCaret(PLAN + '[[step]]\nname = "Test"\n  parent = "Lo|"\nweeks = 1')
+    const ctx = getCompletions(source, caret, undefined, undefined, true)!
+    expect(ctx.items.map((i) => i.label)).toEqual(["Login"])
+    const out = source.slice(0, ctx.from) + ctx.items[0].insert + source.slice(ctx.to)
+    expect(out).toBe(
+      PLAN + '[[step]]\nname = "Test"\n  feature = "Auth"\n  parent = "Login"\nweeks = 1',
+    )
+  })
+
+  it("tells same-named Steps of different Features apart by their Feature", () => {
+    const twin = PLAN + '[[step]]\nname = "Build"\nfeature = "Auth"\n\n'
+    const [source, caret] = atCaret(twin + '[[step]]\nname = "Test"\nparent = "Bu|')
+    const items = getCompletions(source, caret, undefined, undefined, true)?.items ?? []
+    expect(items.map((i) => i.insert)).toEqual([
+      'feature = "Payments"\nparent = "Build"',
+      'feature = "Auth"\nparent = "Build"',
+    ])
   })
 
   it("does not offer parent, weeks or reestimate_weeks in a [[feature]] block", () => {

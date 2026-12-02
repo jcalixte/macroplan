@@ -56,6 +56,7 @@ export function blockKeys(d: CompletionDetails = enEditor.completion): Record<Bl
       { label: "parent", insert: "parent = ", detail: d.stepParent },
       { label: "name", insert: "name = ", detail: d.required },
       { label: "start", insert: "start = ", detail: d.stepStart },
+      { label: "with", insert: "with = ", detail: d.stepWith },
       { label: "weeks", insert: "weeks = ", detail: d.weeks },
       { label: "reestimate_weeks", insert: "reestimate_weeks = ", detail: d.reestimateWeeks },
       { label: "delivered", insert: "delivered = ", detail: d.date },
@@ -168,19 +169,36 @@ export function getCompletions(
       return result(lineStart + feature[1].length, closeAt(source, caret, feature[0]), items)
     }
 
-    // ── value: parent = "<here>" — a Step of the same Feature, not itself ──
-    const parent = /^(\s*parent\s*=\s*)"?([^"]*)$/.exec(linePrefix)
-    if (parent) {
+    // ── value: parent = "<here>" or with = "<here>" — a Step of the same
+    //    Feature, not itself. With no feature yet, any Feature's Step, and
+    //    picking one writes the feature line too: both name a Step only within
+    //    its Feature ───────────────────────────────────────────────────────────
+    const ref = /^(\s*(parent|with)\s*=\s*)"?([^"]*)$/.exec(linePrefix)
+    if (ref) {
+      const [line, head, key, typed] = ref
       const region = blockRegion(source, lineStart, block)
       const own = /^[ \t]*name\s*=\s*"([^"]*)"/m.exec(region)?.[1]
       const feat = /^[ \t]*feature\s*=\s*"([^"]*)"/m.exec(region)?.[1]
+      const to = closeAt(source, caret, line)
+      if (feat === undefined) {
+        const indent = /^\s*/.exec(head)![0]
+        const items = filter(
+          stepsOf(source).map((s) => ({
+            label: s.name,
+            insert: `${indent}feature = "${s.feature}"\n${indent}${key} = "${s.name}"`,
+            detail: details.stepParentOf(s.feature),
+          })),
+          typed,
+        )
+        return result(lineStart, to, items)
+      }
       const items = filter(
-        stepNames(source, feat)
-          .filter((n) => n !== own)
-          .map((n) => ({ label: n, insert: `"${n}"` })),
-        parent[2],
+        stepsOf(source)
+          .filter((s) => s.feature === feat && s.name !== own)
+          .map((s) => ({ label: s.name, insert: `"${s.name}"` })),
+        typed,
       )
-      return result(lineStart + parent[1].length, closeAt(source, caret, parent[0]), items)
+      return result(lineStart + head.length, to, items)
     }
   }
 
@@ -329,18 +347,17 @@ function areaNames(source: string): string[] {
   return [...seen.values()]
 }
 
-/** Names of `[[step]]` blocks whose `feature` is `feature` — the valid `parent`s. */
-function stepNames(source: string, feature: string | undefined): string[] {
-  if (feature === undefined) return []
-  const names: string[] = []
+/** Every `[[step]]` block that names both its feature and itself. */
+function stepsOf(source: string): { feature: string; name: string }[] {
+  const steps: { feature: string; name: string }[] = []
   const blocks = source.split(/^[ \t]*(?=\[\[(?:feature|step|milestone|break)\]\])/m)
   for (const b of blocks) {
     if (!/^\[\[step\]\]/.test(b)) continue
-    const f = /^[ \t]*feature\s*=\s*"([^"]*)"/m.exec(b)?.[1]
-    const n = /^[ \t]*name\s*=\s*"([^"]*)"/m.exec(b)?.[1]
-    if (f === feature && n) names.push(n)
+    const feature = /^[ \t]*feature\s*=\s*"([^"]*)"/m.exec(b)?.[1]
+    const name = /^[ \t]*name\s*=\s*"([^"]*)"/m.exec(b)?.[1]
+    if (feature !== undefined && name) steps.push({ feature, name })
   }
-  return names
+  return steps
 }
 
 /** Names declared in `[[feature]]` blocks — the valid targets for `requires`. */
