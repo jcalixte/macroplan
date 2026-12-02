@@ -3,7 +3,7 @@ import type en from "../en/reference"
 
 export default {
   title: "Référence du format",
-  intro: "Chaque bloc d’un Macroplan, les clés qu’il accepte et un court exemple.",
+  intro: "Les blocs qu’un Macroplan peut contenir, avec les clés de chacun et un exemple.",
   key: "Clé",
   hint: "Quoi écrire",
   close: "Fermer",
@@ -11,8 +11,9 @@ export default {
   blocks: {
     feature: {
       header: "[[feature]]",
-      description: "Un livrable principal : son début, ce qui a été promis, chaque glissement.",
-      rule: "Une Feature avec des Étapes n’a ni start, ni reestimates, ni delivered : ses Étapes les donnent. problem et countermeasure seulement avec at-risk ou off-track : at-risk exige une countermeasure, off-track l’interdit.",
+      description:
+        "Un livrable principal, de la semaine où le travail a commencé à la semaine promise au départ.",
+      rule: "Une Feature avec des Étapes n’a ni start, ni reestimates, ni delivered : ses Étapes les donnent. N’écrivez problem et countermeasure que si le status est at-risk ou off-track : at-risk exige une countermeasure, off-track n’en accepte pas.",
       example: `[[feature]]
 name = "Paiements"
 start = 2027-01-04
@@ -25,7 +26,7 @@ countermeasure = "Développer contre leur serveur de démo."`,
     step: {
       header: "[[step]]",
       description: "Une partie d’une Feature, dimensionnée en semaines plutôt que datée.",
-      rule: "Une Étape nomme sa feature et se mesure en weeks. La première Étape a besoin d’un start ; chaque suivante commence la semaine après la fin de la précédente. status, problem et countermeasure fonctionnent comme sur une Feature.",
+      rule: "Une Étape nomme sa feature et se mesure en weeks. La première Étape a besoin d’un start ; chaque suivante commence la semaine après la fin de la précédente. Une Étape prend status, problem et countermeasure comme une Feature.",
       example: `[[feature]]
 name = "Commande"
 
@@ -43,7 +44,7 @@ weeks = 3`,
     milestone: {
       header: "[[milestone]]",
       description: "Un jalon daté qui attend certaines Features livrées à temps.",
-      rule: "requires nomme des Features, jamais des Étapes.",
+      rule: "La liste requires nomme des Features, jamais des Étapes.",
       example: `[[milestone]]
 name = "Bêta publique"
 week = 2027-03-01
@@ -51,8 +52,8 @@ requires = ["Paiements"]`,
     },
     break: {
       header: "[[break]]",
-      description: "Des semaines où toute l’équipe est absente : congés, fermeture, séminaire.",
-      rule: "Sans to, la pause dure une seule semaine.",
+      description: "Des semaines où toute l’équipe est absente, comme des congés.",
+      rule: "Si to est omis, la pause dure une semaine.",
       example: `[[break]]
 name = "Vacances de Noël"
 from = 2027-12-20
@@ -61,7 +62,7 @@ to = 2027-12-31`,
     plan: {
       header: "Haut du fichier",
       description: "Les clés écrites avant le premier bloc, pour tout le plan.",
-      rule: "Toutes ces clés sont facultatives. start et end ne font qu’élargir le plan.",
+      rule: "Toutes ces clés sont facultatives. start et end ne peuvent qu’élargir le plan.",
       example: `title = "Feuille de route T1"
 start = 2027-01-04`,
     },

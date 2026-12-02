@@ -1,7 +1,7 @@
 /** The Format reference dialog: each block, what it is, and the rule people trip on. */
 export default {
   title: "Format reference",
-  intro: "Each block of a Macroplan, the keys it takes, and a short example.",
+  intro: "The blocks a Macroplan can contain, with the keys each one takes and an example.",
   key: "Key",
   hint: "What to write",
   close: "Close",
@@ -9,8 +9,9 @@ export default {
   blocks: {
     feature: {
       header: "[[feature]]",
-      description: "A main deliverable: when it started, what was promised, every slip.",
-      rule: "A Feature with Steps has no start, reestimates or delivered: its Steps give them. problem and countermeasure go only with at-risk or off-track: at-risk requires a countermeasure, off-track forbids one.",
+      description:
+        "A main deliverable, from the week work started to the week it was first promised.",
+      rule: "A Feature with Steps has no start, reestimates or delivered: its Steps give them. Write problem and countermeasure only when the status is at-risk or off-track: at-risk needs a countermeasure, off-track must not have one.",
       example: `[[feature]]
 name = "Payments"
 start = 2027-01-04
@@ -23,7 +24,7 @@ countermeasure = "Build against their mock server."`,
     step: {
       header: "[[step]]",
       description: "A piece of a Feature, sized in weeks rather than dated.",
-      rule: "A Step names its feature and is sized in weeks. The first Step needs a start; each next one starts the week after the one before it ends. status, problem and countermeasure work as on a Feature.",
+      rule: "A Step names its feature and is sized in weeks. The first Step needs a start; each next one starts the week after the one before it ends. A Step takes status, problem and countermeasure the same way a Feature does.",
       example: `[[feature]]
 name = "Checkout"
 
@@ -41,7 +42,7 @@ weeks = 3`,
     milestone: {
       header: "[[milestone]]",
       description: "A dated checkpoint that needs some Features delivered by then.",
-      rule: "requires names Features, never Steps.",
+      rule: "The requires list names Features, never Steps.",
       example: `[[milestone]]
 name = "Public beta"
 week = 2027-03-01
@@ -49,8 +50,8 @@ requires = ["Payments"]`,
     },
     break: {
       header: "[[break]]",
-      description: "Weeks the whole team is off: a holiday, a shutdown, an offsite.",
-      rule: "Without to, the break is a single week.",
+      description: "Weeks the whole team is off, such as a holiday.",
+      rule: "If to is left out, the break lasts one week.",
       example: `[[break]]
 name = "Christmas break"
 from = 2027-12-20
@@ -59,7 +60,7 @@ to = 2027-12-31`,
     plan: {
       header: "Top of the file",
       description: "Keys written before the first block, about the whole plan.",
-      rule: "Every key here is optional. start and end only widen the plan.",
+      rule: "Every key here is optional. Setting start or end can only widen the plan.",
       example: `title = "Q1 roadmap"
 start = 2027-01-04`,
     },

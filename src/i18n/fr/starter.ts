@@ -4,6 +4,6 @@ import type en from "../en/starter"
 export default {
   completeHint: (keys: string) => `# ${keys} liste les clés que vous pouvez écrire ici.`,
   paletteHint: (keys: string) =>
-    `# ${keys} → « Référence du format » pour chaque bloc, « Lancer le tutoriel » pour apprendre.`,
+    `# Faites ${keys} puis « Référence du format » pour voir chaque bloc, ou « Lancer le tutoriel ».`,
   featureName: "Première Feature",
 } satisfies Widen<typeof en>
