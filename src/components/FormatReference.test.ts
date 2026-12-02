@@ -2,6 +2,9 @@
 import { describe, it, expect, afterEach } from "vitest"
 import { mount } from "@vue/test-utils"
 import FormatReference from "./FormatReference.vue"
+import referenceSource from "./FormatReference.vue?raw"
+import { parseMacroplan } from "../model/parse"
+import en from "../i18n/en/reference"
 import { blockKeys } from "./completion"
 import { chooseLocale } from "../i18n"
 import fr from "../i18n/fr/reference"
@@ -42,5 +45,19 @@ describe("FormatReference", () => {
     const w = mountRef()
     await w.vm.$nextTick()
     expect(w.find("h2").text()).toBe(fr.title)
+  })
+
+  it("keeps long examples from widening the dialog past a phone's width", () => {
+    // A grid item's min-width defaults to auto, so a wide <pre> would size its
+    // column and push the close button off a narrow screen.
+    expect(referenceSource).toMatch(/\.block\s*\{[^}]*min-width:\s*0/)
+  })
+
+  it("has examples that parse pasted together, in both languages", () => {
+    for (const strings of [en, fr]) {
+      const b = strings.blocks
+      const all = [b.plan, b.feature, b.step, b.milestone, b.break].map((x) => x.example)
+      expect(() => parseMacroplan(all.join("\n\n"))).not.toThrow()
+    }
   })
 })

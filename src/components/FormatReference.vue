@@ -154,6 +154,7 @@ function onDialogClick(e: MouseEvent) {
 
 .panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
   padding: 1rem 1rem 1.25rem;
 }
@@ -192,6 +193,7 @@ function onDialogClick(e: MouseEvent) {
 
 .block {
   display: grid;
+  min-width: 0;
   gap: 0.5rem;
 }
 .block-head code {

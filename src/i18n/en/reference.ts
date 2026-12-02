@@ -10,7 +10,7 @@ export default {
     feature: {
       header: "[[feature]]",
       description: "A main deliverable: when it started, what was promised, every slip.",
-      rule: "A Feature with Steps has no start, reestimates or delivered: its Steps give them. Write a problem when at-risk or off-track; a countermeasure is required when at-risk.",
+      rule: "A Feature with Steps has no start, reestimates or delivered: its Steps give them. problem and countermeasure go only with at-risk or off-track: at-risk requires a countermeasure, off-track forbids one.",
       example: `[[feature]]
 name = "Payments"
 start = 2027-01-04
@@ -23,15 +23,18 @@ countermeasure = "Build against their mock server."`,
     step: {
       header: "[[step]]",
       description: "A piece of a Feature, sized in weeks rather than dated.",
-      rule: "A Step names its feature and is sized in weeks. Each Step starts when the one before it ends.",
-      example: `[[step]]
-feature = "Payments"
-name = "Checkout form"
+      rule: "A Step names its feature and is sized in weeks. The first Step needs a start; each next one starts the week after the one before it ends. status, problem and countermeasure work as on a Feature.",
+      example: `[[feature]]
+name = "Checkout"
+
+[[step]]
+feature = "Checkout"
+name = "Payment form"
 start = 2027-01-04
 weeks = 2
 
 [[step]]
-feature = "Payments"
+feature = "Checkout"
 name = "Refunds"
 weeks = 3`,
     },

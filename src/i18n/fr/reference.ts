@@ -12,7 +12,7 @@ export default {
     feature: {
       header: "[[feature]]",
       description: "Un livrable principal : son début, ce qui a été promis, chaque glissement.",
-      rule: "Une Feature avec des Étapes n’a ni start, ni reestimates, ni delivered : ses Étapes les donnent. Écrivez un problem si elle est at-risk ou off-track ; une countermeasure est obligatoire si elle est at-risk.",
+      rule: "Une Feature avec des Étapes n’a ni start, ni reestimates, ni delivered : ses Étapes les donnent. problem et countermeasure seulement avec at-risk ou off-track : at-risk exige une countermeasure, off-track l’interdit.",
       example: `[[feature]]
 name = "Paiements"
 start = 2027-01-04
@@ -25,15 +25,18 @@ countermeasure = "Développer contre leur serveur de démo."`,
     step: {
       header: "[[step]]",
       description: "Une partie d’une Feature, dimensionnée en semaines plutôt que datée.",
-      rule: "Une Étape nomme sa feature et se mesure en weeks. Chaque Étape commence quand la précédente finit.",
-      example: `[[step]]
-feature = "Paiements"
+      rule: "Une Étape nomme sa feature et se mesure en weeks. La première Étape a besoin d’un start ; chaque suivante commence la semaine après la fin de la précédente. status, problem et countermeasure fonctionnent comme sur une Feature.",
+      example: `[[feature]]
+name = "Commande"
+
+[[step]]
+feature = "Commande"
 name = "Formulaire de paiement"
 start = 2027-01-04
 weeks = 2
 
 [[step]]
-feature = "Paiements"
+feature = "Commande"
 name = "Remboursements"
 weeks = 3`,
     },
