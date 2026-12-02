@@ -145,7 +145,7 @@ name = "General availability"
 parent = "Rollout"
 weeks = 1
 
-# Weeks the whole team is off. Drawn as hatched columns; they move no date.
+# Weeks when work pauses (a freeze, a holiday). Drawn as hatched columns; they move no date.
 # `to` is optional (absent → the single week of `from`).
 [[break]]
 name = "Summer offsite"

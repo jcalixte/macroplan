@@ -65,8 +65,9 @@ requires = ["Paiements"]`,
     },
     break: {
       header: "[[break]]",
-      description: "Des semaines où toute l’équipe est absente, comme des congés.",
-      rule: "Sans `to`, la pause dure une seule semaine. Une pause grise seulement ses semaines et ne déplace aucune date, car vos estimations tiennent déjà compte de ce temps d’arrêt.",
+      description:
+        "Des semaines où le travail sur le produit s’arrête, comme un gel de l’infra ou des congés d’équipe.",
+      rule: "Sans `to`, la pause dure une seule semaine. Une pause grise seulement ses semaines et ne déplace aucune date, car vos estimations tiennent déjà compte de cette pause.",
       example: `[[break]]
 name = "Vacances de Noël"
 from = 2027-12-20

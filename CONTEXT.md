@@ -73,7 +73,7 @@ A column of the plan: one real calendar week, identified and labelled by the dat
 _Avoid_: column, period, sprint
 
 **Break**:
-A named run of **Weeks** when the whole team is off: a holiday, a shutdown, an offsite. Shaded across every row. Pure display: it moves no date, no **Duration** and no **Forecast**, and never widens the plan's span.
+A named run of **Weeks** when work on the product pauses: an infrastructure or release freeze, a team holiday, an offsite. Shaded across every row. Pure display: it moves no date, no **Duration** and no **Forecast**, and never widens the plan's span.
 _Avoid_: unavailability, holiday, time off, blackout, freeze
 
 **Now line**:

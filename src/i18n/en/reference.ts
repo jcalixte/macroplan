@@ -62,8 +62,9 @@ requires = ["Payments"]`,
     },
     break: {
       header: "[[break]]",
-      description: "Weeks the whole team is off, such as a holiday.",
-      rule: "Without `to`, the break lasts a single week. A break only shades its weeks and moves no date, because your estimates already count the time off.",
+      description:
+        "Weeks when work on the product pauses, such as an infrastructure freeze or a team holiday.",
+      rule: "Without `to`, the break lasts a single week. A break only shades its weeks and moves no date, because your estimates already account for the pause.",
       example: `[[break]]
 name = "Christmas break"
 from = 2027-12-20

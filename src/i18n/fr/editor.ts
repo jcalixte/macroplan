@@ -41,7 +41,7 @@ export default {
     newFeature: "nouvelle Feature",
     newStep: "nouvelle Étape",
     newMilestone: "nouveau Jalon",
-    newBreak: "semaines où l’équipe est absente",
+    newBreak: "semaines où le travail s’arrête",
     today: "aujourd’hui",
     thisYear: "cette année",
   },

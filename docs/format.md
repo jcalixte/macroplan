@@ -135,7 +135,7 @@ v3 file such an entry counts as **unmet** (it can never be satisfied).
 
 ## `[[break]]`
 
-A run of weeks when the whole team is off: a holiday, a shutdown, an offsite.
+A run of weeks when work on the product pauses: an infrastructure or release freeze, a team holiday, an offsite.
 
 ```toml
 [[break]]
@@ -144,11 +144,11 @@ from = 2026-12-21
 to = 2027-01-01
 ```
 
-| Key    | Required | Type             | Default      | Meaning                       |
-| ------ | -------- | ---------------- | ------------ | ----------------------------- |
-| `name` | **yes**  | non-empty string | —            | Label of the period.          |
-| `from` | **yes**  | date             | —            | The first week off.           |
-| `to`   | no       | date             | same as from | The last week off, inclusive. |
+| Key    | Required | Type             | Default      | Meaning                          |
+| ------ | -------- | ---------------- | ------------ | -------------------------------- |
+| `name` | **yes**  | non-empty string | —            | Label of the period.             |
+| `from` | **yes**  | date             | —            | The first paused week.           |
+| `to`   | no       | date             | same as from | The last paused week, inclusive. |
 
 `to` before `from` (by week) is rejected. Breaks may overlap. A Break is
 **drawn only**: it moves no authored date, no Duration, no Forecast,

@@ -48,7 +48,7 @@
       }
     },
     "break": {
-      "description": "Weeks the whole team is off (holidays, shutdown, offsite). Written as [[break]] blocks. Drawn only: moves no date, Duration or Forecast, and never widens the plan's span.",
+      "description": "Weeks when work on the product pauses (infra or release freeze, team holiday, offsite). Written as [[break]] blocks. Drawn only: moves no date, Duration or Forecast, and never widens the plan's span.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/break"
@@ -222,11 +222,11 @@
           "minLength": 1
         },
         "from": {
-          "description": "The first week off.",
+          "description": "The first paused week.",
           "$ref": "#/$defs/date"
         },
         "to": {
-          "description": "The last week off, inclusive. Absent means the single week of `from`. Must not be before `from`.",
+          "description": "The last paused week, inclusive. Absent means the single week of `from`. Must not be before `from`.",
           "$ref": "#/$defs/date"
         }
       }

@@ -41,7 +41,7 @@ export interface RawMilestone {
   requires: string[] // Feature ids (= names); in v2/v3 a nested item's id
 }
 
-/** A run of Weeks the whole team is off (holidays, shutdown, offsite). Drawn
+/** A run of Weeks when work pauses (infra freeze, holidays, offsite). Drawn
  *  only — it moves no date, Duration or Forecast. */
 export interface RawBreak {
   name: string
