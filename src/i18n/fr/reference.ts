@@ -26,7 +26,7 @@ countermeasure = "Développer contre leur serveur de démo."`,
     step: {
       header: "[[step]]",
       description: "Une partie d’une Feature, dimensionnée en semaines plutôt que datée.",
-      rule: "Une Étape nomme sa feature et se mesure en weeks. La première Étape a besoin d’un start ; chaque suivante commence la semaine après la fin de la précédente. Une Étape prend status, problem et countermeasure comme une Feature.",
+      rule: "Une Étape nomme sa feature et se mesure en weeks. La première Étape a besoin d’un start ; chaque suivante commence la semaine après la fin de la précédente. Pour mener une Étape en parallèle d’une Étape antérieure, nommez celle-ci dans with. Une Étape prend status, problem et countermeasure comme une Feature.",
       example: `[[feature]]
 name = "Commande"
 
@@ -39,7 +39,13 @@ weeks = 2
 [[step]]
 feature = "Commande"
 name = "Remboursements"
-weeks = 3`,
+weeks = 3
+
+[[step]]
+feature = "Commande"
+name = "Reçus"
+with = "Remboursements"
+weeks = 1`,
     },
     milestone: {
       header: "[[milestone]]",

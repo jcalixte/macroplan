@@ -24,7 +24,7 @@ countermeasure = "Build against their mock server."`,
     step: {
       header: "[[step]]",
       description: "A piece of a Feature, sized in weeks rather than dated.",
-      rule: "A Step names its feature and is sized in weeks. The first Step needs a start; each next one starts the week after the one before it ends. A Step takes status, problem and countermeasure the same way a Feature does.",
+      rule: "A Step names its feature and is sized in weeks. The first Step needs a start; each next one starts the week after the one before it ends. To run a Step alongside an earlier one, name it in with. A Step takes status, problem and countermeasure the same way a Feature does.",
       example: `[[feature]]
 name = "Checkout"
 
@@ -37,7 +37,13 @@ weeks = 2
 [[step]]
 feature = "Checkout"
 name = "Refunds"
-weeks = 3`,
+weeks = 3
+
+[[step]]
+feature = "Checkout"
+name = "Receipts"
+with = "Refunds"
+weeks = 1`,
     },
     milestone: {
       header: "[[milestone]]",
