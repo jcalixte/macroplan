@@ -1159,6 +1159,11 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
   min-height: 2.5rem;
   padding: 0.25rem 1rem;
 }
+/* DaisyUI's `join` gives its focused child `z-index: 1`, which traps the open
+   menu in a layer below the grid's sticky header (20) and corner (30). */
+.area-menu {
+  z-index: 40;
+}
 .pane-label {
   font-size: 0.75rem;
   font-weight: 600;
