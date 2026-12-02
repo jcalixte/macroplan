@@ -40,6 +40,25 @@ describe("FormatReference", () => {
     expect(w.emitted("close")).toHaveLength(2)
   })
 
+  it("prints from its header", async () => {
+    const calls: unknown[] = []
+    const original = window.print
+    window.print = () => calls.push(1)
+    try {
+      const w = mountRef()
+      await w.find("button.print").trigger("click")
+      expect(calls).toHaveLength(1)
+    } finally {
+      window.print = original
+    }
+  })
+
+  it("prints the reference alone, at full height", () => {
+    expect(referenceSource).toMatch(
+      /@media print\s*\{[\s\S]*\.reference\[open\][\s\S]*max-height:\s*none/,
+    )
+  })
+
   it("speaks French", async () => {
     chooseLocale("fr")
     const w = mountRef()

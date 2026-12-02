@@ -31,6 +31,10 @@ const sections = computed(() => {
   return ORDER.map((block) => ({ block, keys: keys[block], ...t.value.reference.blocks[block] }))
 })
 
+function print() {
+  window.print()
+}
+
 // A click on the ::backdrop lands on the <dialog> itself.
 function onDialogClick(e: MouseEvent) {
   if (e.target === dialog.value) emit("close")
@@ -51,6 +55,23 @@ function onDialogClick(e: MouseEvent) {
           <h2 :id="titleId" class="title">{{ t.reference.title }}</h2>
           <p class="intro">{{ t.reference.intro }}</p>
         </div>
+        <button
+          type="button"
+          class="print btn btn-ghost btn-square"
+          :aria-label="t.reference.print"
+          :title="t.reference.print"
+          @click="print"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M17 17h2a2 2 0 0 0 2 -2v-4a2 2 0 0 0 -2 -2h-14a2 2 0 0 0 -2 2v4a2 2 0 0 0 2 2h2"
+            />
+            <path d="M17 9v-4a2 2 0 0 0 -2 -2h-6a2 2 0 0 0 -2 2v4" />
+            <path
+              d="M7 15a2 2 0 0 1 2 -2h6a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2l0 -4"
+            />
+          </svg>
+        </button>
         <button
           type="button"
           class="close btn btn-ghost btn-square"
@@ -176,12 +197,17 @@ function onDialogClick(e: MouseEvent) {
   font-size: 0.875rem;
   color: var(--color-ink-muted);
 }
+.print,
 .close {
   flex: none;
   width: 2.75rem;
   height: 2.75rem;
-  margin: -0.5rem -0.5rem 0 0;
+  margin-top: -0.5rem;
 }
+.close {
+  margin-right: -0.5rem;
+}
+.print svg,
 .close svg {
   width: 1.25rem;
   height: 1.25rem;
@@ -248,5 +274,44 @@ code,
 .link {
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+</style>
+
+<style>
+/* Printing with the reference open prints the reference alone: everything
+   else in the app is dropped, except the ancestors that hold the dialog. */
+@media print {
+  body:has(.reference[open])
+    #app
+    *:not(:has(.reference[open]), .reference[open], .reference[open] *) {
+    display: none !important;
+  }
+  .reference[open] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    max-height: none;
+    height: auto;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    animation: none;
+    background: white;
+    color: black;
+  }
+  .reference[open]::backdrop {
+    display: none;
+  }
+  .reference .head button {
+    display: none;
+  }
+  .reference .block {
+    break-inside: avoid;
+  }
+  .reference .example {
+    overflow: visible;
+    white-space: pre-wrap;
+  }
 }
 </style>

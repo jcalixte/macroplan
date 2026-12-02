@@ -5,6 +5,7 @@ export default {
   key: "Key",
   hint: "What to write",
   close: "Close",
+  print: "Print",
   fullSpec: "Full specification",
   blocks: {
     feature: {

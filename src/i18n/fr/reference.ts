@@ -7,6 +7,7 @@ export default {
   key: "Clé",
   hint: "Quoi écrire",
   close: "Fermer",
+  print: "Imprimer",
   fullSpec: "Spécification complète (en anglais)",
   blocks: {
     feature: {
