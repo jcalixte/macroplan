@@ -36,7 +36,15 @@ import { useMedia, NARROW, TOUCH } from "./composables/useMedia"
 import { useTheme } from "./composables/useTheme"
 import { useZoom } from "./composables/useZoom"
 import { useSplitPane } from "./composables/useSplitPane"
-import { matches, isTypingTarget, chordKeys, ariaChord, type Chord } from "./composables/shortcuts"
+import {
+  matches,
+  isTypingTarget,
+  chordKeys,
+  ariaChord,
+  isApple,
+  type Chord,
+} from "./composables/shortcuts"
+import { starterPlan } from "./data/starter"
 import { t, locale, localeChoice, chooseLocale, LOCALES, type LocaleChoice } from "./i18n"
 import { colorFor, initials, safePicture, textOn } from "./library/presenceView"
 import PersonFace from "./components/PersonFace.vue"
@@ -292,6 +300,16 @@ const PALETTE: Chord = { key: "k", mod: true }
 // For browsers whose own ⌘K menu item swallows the keypress before the page.
 const PALETTE_FALLBACK: Chord = { code: "KeyK", alt: true }
 
+// A new plan opens on a starter that names the keys for help, in the reader's language.
+function createPlan() {
+  newPlan(
+    starterPlan(new Date(), t.value.starter, {
+      complete: isApple ? "⌥+Space" : "Ctrl+Space",
+      palette: chordKeys(PALETTE).join("+"),
+    }),
+  )
+}
+
 function focusSource() {
   if (!showSource.value) mode.value = editMode()
   nextTick(() => editor.value?.focus())
@@ -475,7 +493,7 @@ const commands = computed<Command[]>(() => {
     })
   }
 
-  list.push({ id: "new", group: g.Plan, label: cmd.newPlan, chord: { key: "n" }, run: newPlan })
+  list.push({ id: "new", group: g.Plan, label: cmd.newPlan, chord: { key: "n" }, run: createPlan })
   list.push({
     id: "tutorial",
     group: g.Plan,
@@ -671,7 +689,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           :plans="plans"
           :active-id="activeId"
           @select="selectPlan"
-          @new="newPlan"
+          @new="createPlan"
           @download="downloadToml"
           :archived="archived"
           :can-archive="shared?.canArchive"

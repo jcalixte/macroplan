@@ -167,12 +167,13 @@ export function useMacroplan(): Library {
     selectPlan: (id: string) => {
       if (lib.value.plans.some((p) => p.id === id)) switchTo(id)
     },
-    newPlan: () => {
-      // A new plan starts blank. The bundled sample is reserved for a genuinely
+    newPlan: (source = "") => {
+      // A new plan starts on the source given (App passes the starter), never on
+      // the bundled sample. The sample is reserved for a genuinely
       // empty library — first run (loadLibrary) or deleting the last plan
       // (archivePlan) — and the ≥1-plan invariant keeps the library non-empty
       // here, so "+ New" never re-clones the sample over an existing library.
-      const p = newStoredPlan("")
+      const p = newStoredPlan(source)
       lib.value.plans.push(p)
       switchTo(p.id)
     },

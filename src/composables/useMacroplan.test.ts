@@ -109,6 +109,13 @@ describe("useMacroplan — CRUD", () => {
     expect(m.source.value).toBe("") // blank page, not a copy of the sample
   })
 
+  it("newPlan opens the source it is given", () => {
+    const m = useMacroplan()
+    m.newPlan('title = "X"\n')
+    expect(m.plans.value).toHaveLength(2)
+    expect(m.source.value).toBe('title = "X"\n')
+  })
+
   it("archivePlan removes the active plan and re-points to the preceding one", () => {
     const m = useMacroplan()
     m.newPlan() // 2 plans; second is active

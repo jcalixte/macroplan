@@ -57,7 +57,8 @@ export interface Library {
   plans: ComputedRef<PlanEntry[]>
   activeId: ComputedRef<string>
   selectPlan(id: string): void
-  newPlan(): void
+  /** Add a plan opening on `source` (blank by default) and switch to it. */
+  newPlan(source?: string): void
   startTutorial(today?: Date | string): void
   /** Open a Macroplan's source, from a plan link: switch to a plan with the
    *  same source, else add it as a new one. Only a private Library has it. */

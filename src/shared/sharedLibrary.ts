@@ -573,8 +573,8 @@ export async function createSharedLibrary(
     plans,
     activeId: computed(() => activeId.value),
     selectPlan,
-    newPlan() {
-      postJson<PlanSummary>("/api/plans", { source: "" })
+    newPlan(source = "") {
+      postJson<PlanSummary>("/api/plans", { source })
         .then((p) => {
           summaries.value = [...summaries.value, p]
           open(p.id)

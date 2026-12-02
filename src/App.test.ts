@@ -612,6 +612,20 @@ describe("App — the shared Library", () => {
     history.replaceState(null, "", "/")
   })
 
+  it("a new plan from the palette or the switcher opens the starter", async () => {
+    const library = stubLibrary()
+    const w = mountShared(library)
+    const cmds = w.findComponent({ name: "CommandPalette" }).props("commands") as Command[]
+    cmds.find((c) => c.id === "new")!.run()
+    w.findComponent({ name: "PlanSwitcher" }).vm.$emit("new")
+    await nextTick()
+    expect(library.newPlan).toHaveBeenCalledTimes(2)
+    for (const [source] of vi.mocked(library.newPlan).mock.calls) {
+      expect(source).toContain("[[feature]]")
+      expect(source).toMatch(/Ctrl\+Space|⌥\+Space/)
+    }
+  })
+
   it("opens Preferences from the Colleague's face and saves the language to their account", async () => {
     const library = stubLibrary()
     const setLocale = vi.fn(async (l: "en" | "fr" | null) => chooseLocale(l))
