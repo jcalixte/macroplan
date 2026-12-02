@@ -24,13 +24,15 @@ export interface CompletionContext {
   items: Completion[]
 }
 
-type Block = "plan" | "feature" | "step" | "milestone" | "break"
+export type Block = "plan" | "feature" | "step" | "milestone" | "break"
 
 /** The popup's greyed hints, in the reader's language. English by default, so
  *  this module stays free of Vue and of the current-language state. */
 export type CompletionDetails = Widen<typeof enEditor.completion>
 
-function keysOf(d: CompletionDetails): Record<Block, Completion[]> {
+/** The keys each block takes, with their hints: the popup offers them, the
+ *  Format reference lists them. */
+export function blockKeys(d: CompletionDetails = enEditor.completion): Record<Block, Completion[]> {
   return {
     plan: [
       { label: "title", insert: "title = ", detail: d.planTitle },
@@ -194,7 +196,7 @@ export function getCompletions(
       )
     }
     if (!word && !invoked) return null
-    const keys = keysOf(details)[block]
+    const keys = blockKeys(details)[block]
     const taken = presentKeys(source, lineStart, block)
     const remaining = keys.filter((k) => !taken.has(k.label))
     // Volunteer a new block header only once there's a blank line above: a new

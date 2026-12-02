@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { getCompletions } from "./completion"
+import { getCompletions, blockKeys } from "./completion"
 
 /** Split a `|`-marked string into (source, caret offset). */
 function atCaret(marked: string): [string, number] {
@@ -335,5 +335,23 @@ describe("step completion", () => {
 
   it("completes a key containing an underscore", () => {
     expect(labelsAt('[[step]]\nname = "X"\nreestimate_|')).toEqual(["reestimate_weeks"])
+  })
+})
+
+describe("blockKeys", () => {
+  it("exports each block's keys, the ones the popup offers", () => {
+    expect(blockKeys().feature.map((k) => k.label)).toEqual([
+      "name",
+      "start",
+      "original",
+      "reestimates",
+      "delivered",
+      "status",
+      "learning",
+      "problem",
+      "countermeasure",
+      "area",
+    ])
+    expect(blockKeys().break.map((k) => k.label)).toEqual(["name", "from", "to"])
   })
 })
