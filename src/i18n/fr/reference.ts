@@ -19,7 +19,7 @@ export default {
       header: "[[feature]]",
       description:
         "Un livrable principal, de la semaine où le travail a commencé jusqu’à la semaine promise au départ.",
-      rule: "Si une Feature est découpée en Étapes, son `start` est la semaine où commence sa première Étape. N’écrivez pas ses `reestimates` ni son `delivered` : ils sont calculés à partir de ses Étapes. N’écrivez `problem` et `countermeasure` que si le `status` vaut `at-risk` ou `off-track`. Avec `at-risk`, la `countermeasure` est obligatoire ; avec `off-track`, elle est interdite.",
+      rule: "Si une Feature est découpée en Étapes, son `start` est la semaine où commence sa première Étape. N’écrivez pas ses `reestimates` ni son `delivered` : ses Étapes portent déjà ces dates, et une seconde copie finirait par s’en écarter. N’écrivez `problem` et `countermeasure` que si le `status` vaut `at-risk` ou `off-track`, car une Feature on-track n’a rien à expliquer. Le `status` dit si vous avez déjà une porte de sortie. Mettez `off-track` tant que vous la cherchez : il n’y a donc pas encore de `countermeasure`. Passez à `at-risk` dès que vous l’avez trouvée, et la `countermeasure` dit laquelle.",
       example: `[[feature]]
 name = "Paiements"
 start = 2027-01-04
@@ -33,7 +33,7 @@ countermeasure = "Développer avec leur serveur de simulation."`,
       header: "[[step]]",
       description:
         "Une partie d’une Feature, dont la durée se compte en semaines plutôt qu’en dates.",
-      rule: "Une Étape indique dans `feature` la Feature à laquelle elle appartient. La première Étape commence au `start` de la Feature ; chacune des suivantes commence la semaine qui suit la fin de la précédente. Pour qu’une Étape se déroule en même temps qu’une Étape antérieure, écrivez le nom de cette Étape antérieure dans `with`. Une Étape accepte aussi `status`, `problem` et `countermeasure`, avec les mêmes règles qu’une Feature.",
+      rule: "Une Étape indique dans `feature` la Feature à laquelle elle appartient. La première Étape commence au `start` de la Feature ; chacune des suivantes commence la semaine qui suit la fin de la précédente, si bien qu’un retard sur une Étape décale toutes celles qui la suivent. Pour qu’une Étape se déroule en même temps qu’une Étape antérieure, écrivez le nom de cette Étape antérieure dans `with`. Une Étape accepte aussi `status`, `problem` et `countermeasure`, avec les mêmes règles qu’une Feature, car une partie du travail peut être en difficulté pendant que le reste avance bien.",
       example: `[[feature]]
 name = "Commande"
 start = 2027-01-04
@@ -57,7 +57,7 @@ weeks = 1`,
     milestone: {
       header: "[[milestone]]",
       description: "Un jalon daté, pour lequel certaines Features doivent être livrées.",
-      rule: "La liste `requires` contient des noms de Features, jamais d’Étapes.",
+      rule: "La liste `requires` contient des noms de Features, jamais d’Étapes : ce que vous promettez hors de l’équipe, c’est une Feature entière. Si un Jalon n’a besoin que d’une partie, faites de cette partie sa propre Feature.",
       example: `[[milestone]]
 name = "Bêta publique"
 week = 2027-03-01
@@ -66,7 +66,7 @@ requires = ["Paiements"]`,
     break: {
       header: "[[break]]",
       description: "Des semaines où toute l’équipe est absente, comme des congés.",
-      rule: "Sans `to`, la pause dure une seule semaine.",
+      rule: "Sans `to`, la pause dure une seule semaine. Une pause grise seulement ses semaines et ne déplace aucune date, car vos estimations tiennent déjà compte de ce temps d’arrêt.",
       example: `[[break]]
 name = "Vacances de Noël"
 from = 2027-12-20
@@ -75,7 +75,7 @@ to = 2027-12-31`,
     plan: {
       header: "Haut du fichier",
       description: "Les clés écrites avant le premier bloc, qui concernent tout le plan.",
-      rule: "Toutes ces clés sont facultatives. `start` et `end` peuvent élargir le plan, jamais le réduire.",
+      rule: "Toutes ces clés sont facultatives. `start` et `end` peuvent élargir le plan, jamais le réduire : aucune Feature ni aucun Jalon ne sort du cadre. Utilisez `end` pour montrer une pause qui tombe après la dernière date.",
       example: `title = "Feuille de route T1"
 start = 2027-01-04`,
     },
