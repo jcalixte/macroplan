@@ -583,5 +583,94 @@ code {
     overflow: visible;
     white-space: pre-wrap;
   }
+
+  /* One A4 sheet, to pin by the desk: two columns of compact type. Selectors
+     start at .reference[open] to outrank the scoped screen rules. */
+  @page reference {
+    size: A4;
+    margin: 8mm;
+  }
+  .reference[open] {
+    page: reference;
+    font-size: 7.5pt;
+    line-height: 1.3;
+  }
+  .reference[open] .panel {
+    display: block;
+    columns: 2;
+    column-gap: 6mm;
+    padding: 0;
+  }
+  .reference[open] .head,
+  .reference[open] .foot {
+    column-span: all;
+  }
+  .reference[open] .head {
+    margin-bottom: 3mm;
+  }
+  .reference[open] .title {
+    font-size: 12pt;
+  }
+  .reference[open] .intro,
+  .reference[open] .description,
+  .reference[open] .keys,
+  .reference[open] .foot {
+    font-size: 7.5pt;
+  }
+  /* A block may split between its parts, never inside one, so the two
+     columns balance even though [[step]] alone is a third of the sheet. */
+  .reference[open] .block {
+    display: block;
+    break-inside: auto;
+    margin-bottom: 3mm;
+  }
+  .reference[open] .block > * + * {
+    margin-top: 1.2mm;
+  }
+  .reference[open] .block > * {
+    break-inside: avoid;
+  }
+  .reference[open] .block-head {
+    break-after: avoid;
+  }
+  .reference[open] .block + .block {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .reference[open] .block-head {
+    gap: 0;
+  }
+  .reference[open] .block-head code {
+    font-size: 9pt;
+  }
+  .reference[open] .keys th,
+  .reference[open] .keys td {
+    padding: 0.2mm 0;
+  }
+  .reference[open] .keys th {
+    width: 1%;
+    padding-right: 3mm;
+    white-space: nowrap;
+  }
+  .reference[open] .rule {
+    gap: 0;
+    padding: 1.2mm 2mm;
+    font-size: 7pt;
+    line-height: 1.3;
+  }
+  .reference[open] .rule-label {
+    font-size: 6pt;
+  }
+  .reference[open] .example pre.shiki {
+    padding: 1.2mm 2mm;
+    font-size: 7pt;
+    line-height: 1.25;
+  }
+  .reference[open] .term {
+    padding: 0 0.15em;
+  }
+  .reference[open] .foot {
+    margin-top: 1mm;
+  }
 }
 </style>
