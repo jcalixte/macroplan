@@ -89,6 +89,9 @@ export interface FeatureRow {
   depth: number // 0 for a top-level Feature, 1 for its children, …
   parent?: string // the parent's id; absent → top-level
   childCount: number // > 0 makes this a parent row, foldable in the grid
+  /** A Feature with Steps that authors its own Original Estimate (ADR-0008):
+   *  judged against that, not against its Steps' plan. */
+  promise: boolean
   /** The Forecast, when it lands after the latest estimate: the bar runs
    *  dashed from `committedEndWeek` (exclusive) to here (inclusive). */
   forecastWeek?: WeekId

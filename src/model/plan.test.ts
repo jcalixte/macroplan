@@ -441,6 +441,42 @@ countermeasure = "Pair on the vendor API"
     expect(t.atRisk).toBe(1)
   })
 
+  it("counts a Feature with its own Original Estimate beside its Steps (ADR-0008)", () => {
+    const steps = `
+[[step]]
+feature = "Pay"
+name = "Design"
+start = 2026-06-01
+weeks = 1
+delivered = 2026-06-01
+[[step]]
+feature = "Pay"
+name = "Build"
+weeks = 2
+delivered = 2026-06-15
+`
+    const derived = tallyPlan(buildPlan(parseCurrent(`[[feature]]\nname = "Pay"\n` + steps), TODAY))
+    expect(derived).toMatchObject({ features: 2, onTime: 2, late: 0 })
+    const promised = `[[feature]]\nname = "Pay"\noriginal = 2026-06-08\n` + steps
+    const t = tallyPlan(buildPlan(parseCurrent(promised), TODAY))
+    expect(t).toMatchObject({ features: 3, onTime: 2, late: 1 })
+  })
+
+  it("counts a Feature whose Steps are planned past its own Original Estimate as its own slip", () => {
+    const src = `
+[[feature]]
+name = "Pay"
+original = 2026-06-22
+[[step]]
+feature = "Pay"
+name = "Build"
+start = 2026-06-15
+weeks = 3
+`
+    const t = tallyPlan(buildPlan(parseCurrent(src), TODAY))
+    expect(t).toMatchObject({ features: 2, inFlight: 1, slipping: 1, slipCauses: 1 })
+  })
+
   it("splits Features with no Status into planned, in flight and slipping, and counts the causes", () => {
     const src = `
 [[feature]]

@@ -83,6 +83,7 @@ interface Place {
   parent?: string
   childCount: number
   area?: string
+  promise?: boolean
 }
 
 /**
@@ -254,7 +255,7 @@ function buildTree(
         pushedBy: last.cause, // a parent's slip is always its children's…
         breakdown: promise != null && last.cause == null, // …or, past a promise, their plan's
       },
-      place,
+      { ...place, promise: promise != null },
       nowWeek,
     )
     return { rows: [row, ...built.flatMap((b) => b.rows)], end, cause: last.cause }
@@ -334,6 +335,7 @@ function finishRow(f: RawFeature, t: Timing, place: Place, nowWeek: WeekId): Fea
     depth: place.depth,
     parent: place.parent,
     childCount: place.childCount,
+    promise: place.promise ?? false,
     forecastWeek,
     committedEndWeek,
     outOfOrder: t.outOfOrder,
@@ -466,8 +468,10 @@ export interface PlanTally {
   unmetMilestones: number
 }
 
-/** The plan's state in one line. Leaves only: a parent's dates and Delivery
- *  derive from its children, so counting it too would double-count the work. */
+/** The plan's state in one line. Every row judged against its own Original
+ *  Estimate: each leaf, and each Feature that keeps its promise over its Steps
+ *  (ADR-0008). Any other parent's dates derive from its children, so counting
+ *  it too would double-count the work. */
 export function tallyPlan(plan: Pick<Plan, "rows" | "milestones">): PlanTally {
   const t: PlanTally = {
     features: 0,
@@ -485,7 +489,7 @@ export function tallyPlan(plan: Pick<Plan, "rows" | "milestones">): PlanTally {
   }
   const causes = new Set<string>()
   for (const r of plan.rows) {
-    if (r.childCount > 0) continue
+    if (r.childCount > 0 && !r.promise) continue
     t.features++
     if (r.delivered && r.onTime) t.onTime++
     else if (r.delivered) t.late++

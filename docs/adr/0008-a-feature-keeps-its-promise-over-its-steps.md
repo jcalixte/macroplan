@@ -15,4 +15,5 @@ A Feature with Steps may now author `original`. When it does, that date is its O
 - **Additive, so the format stays at version 4.** Every file that parsed before parses the same way.
 - **Only a Feature may author the promise.** A Step is sized by Weeks, never dated, and a Step with Steps still derives everything. What is promised outside the team is a Feature (see Milestone in [CONTEXT.md](../../CONTEXT.md)).
 - **`start`, `reestimates` and `delivered` stay derived on a Feature with Steps.** The Steps' slips reach it as its Forecast, and a recorded Re-estimate there would be a second, competing answer.
+- **The plan's readout counts it beside its Steps.** The counts above the grid include every row judged against its own Original Estimate. A Feature with its own promise is one of those rows, so a Feature late against its promise counts as late even when every Step was on time. A Feature whose estimate is derived stays out of the count, because its outcome is just its last Step's.
 - **Two sources of truth, on purpose.** A Feature can now disagree with its breakdown. That gap is the point: it is the work still to be found or cut to keep the promise.
