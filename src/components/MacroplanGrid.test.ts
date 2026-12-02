@@ -361,6 +361,16 @@ describe("MacroplanGrid — nested Features (F10, F11)", () => {
     expect(w.findAll(".bar.dashed").length).toBeGreaterThan(0)
   })
 
+  it("dashes the bar from the latest estimate's glyph on, not from its Week's edge", () => {
+    const w = mountNested(["Payments"])
+    const row = w.findAll(".plan-grid > .row").find((r) => r.text().includes("Integration"))!
+    const cell = row
+      .findAll(".cell")
+      .find((c) => c.find(".glyph").exists() && c.find(".glyph").text() === "◯")!
+    expect(cell.find(".bar.left:not(.dashed)").exists()).toBe(true)
+    expect(cell.find(".bar.right.dashed").exists()).toBe(true)
+  })
+
   it("draws an earlier Forecast as ◌, with nothing dashed", () => {
     const early = nested.replace("delivered = 2026-06-15", "delivered = 2026-06-01")
     const plan = buildPlan(parseMacroplan(early), "2026-06-03")

@@ -160,11 +160,14 @@ function markerAt(row: FeatureRow, w: WeekId): MarkerKind | null {
   return best
 }
 
+type Line = "none" | "right" | "left" | "full"
+
 interface Cell {
-  // how far the bar line runs within this cell: none, center→right,
-  // left→center, or full width
-  line: "none" | "right" | "left" | "full"
-  dashed: boolean // past the latest estimate, up to the Forecast
+  // the bar's pieces within this cell: center→right, left→center, or full
+  // width, each dashed once past the latest estimate, up to the Forecast. The
+  // latest estimate's Week splits at its glyph: solid in, dashed out.
+  segs: { line: Exclude<Line, "none">; dashed: boolean }[]
+  dashed: boolean // the whole Week is past the latest estimate
   isStart: boolean
   // the start week also holds a glyph (a one-week bar, say): its halo would
   // hide the riser, so the riser steps left of it with a short line in
@@ -183,7 +186,7 @@ const matrix = computed<Cell[][]>(() =>
     weeks.value.map((w) => {
       const m = markerAt(row, w)
       const inBar = w >= row.startWeek && w <= row.barEndWeek
-      let line: Cell["line"] = "none"
+      let line: Line = "none"
       if (inBar) {
         const isStart = w === row.startWeek
         const isEnd = w === row.barEndWeek
@@ -194,9 +197,19 @@ const matrix = computed<Cell[][]>(() =>
         row.forecastWeek != null &&
         w > row.committedEndWeek &&
         w <= row.forecastWeek
+      const splits = row.forecastWeek != null && w === row.committedEndWeek && w < row.forecastWeek
+      const segs: Cell["segs"] =
+        line === "none"
+          ? []
+          : splits && line === "full"
+            ? [
+                { line: "left", dashed: false },
+                { line: "right", dashed: true },
+              ]
+            : [{ line, dashed: dashed || (splits && line === "right") }]
       const isStart = inBar && w === row.startWeek
       return {
-        line,
+        segs,
         dashed,
         isStart,
         stub: isStart && m != null,
@@ -468,9 +481,10 @@ const bandStyle = computed(() => ({
           :class="colClass(ci)"
         >
           <i
-            v-if="cell.line !== 'none'"
+            v-for="seg in cell.segs"
+            :key="seg.line"
             class="bar"
-            :class="[cell.line, TONE_TEXT[tone(row)], { dashed: cell.dashed }]"
+            :class="[seg.line, TONE_TEXT[tone(row)], { dashed: seg.dashed }]"
           ></i>
           <i
             v-if="cell.lead !== 'none'"
