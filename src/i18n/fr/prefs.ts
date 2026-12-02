@@ -5,7 +5,7 @@ export default {
   title: "Préférences",
   back: "Retour au plan",
   open: "Préférences",
-  openFor: (name: string) => `Préférences — connecté·e en tant que ${name}`,
+  openFor: (name: string) => `Préférences, session de ${name}`,
   account: "Compte",
   sessionEnds: (when: string) => `La session se termine le ${when}`,
   signOut: "Se déconnecter",

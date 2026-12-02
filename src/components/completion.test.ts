@@ -50,8 +50,8 @@ describe("completion context", () => {
     const [source, caret] = atCaret("[[feature]]\n|")
     const items = getCompletions(source, caret, undefined, undefined, true)?.items ?? []
     const detail = (l: string) => items.find((i) => i.label === l)?.detail
-    expect(detail("start")).toBe("date — required unless it has Steps")
-    expect(detail("original")).toBe("Original Estimate — date")
+    expect(detail("start")).toBe("date, required unless it has Steps")
+    expect(detail("original")).toBe("Original Estimate, a date")
   })
 
   it("offers milestone keys inside a [[milestone]] block, no headers on the first line", () => {
@@ -333,8 +333,8 @@ describe("step completion", () => {
     const [source, caret] = atCaret(PLAN + '[[step]]\nname = "Test"\nparent = |')
     const items = getCompletions(source, caret, undefined, undefined, true)?.items ?? []
     expect(items.map((i) => [i.label, i.detail])).toEqual([
-      ["Build", "Step of Payments — also fills feature"],
-      ["Login", "Step of Auth — also fills feature"],
+      ["Build", "Step of Payments, also fills feature"],
+      ["Login", "Step of Auth, also fills feature"],
     ])
   })
 

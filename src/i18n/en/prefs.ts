@@ -2,7 +2,7 @@ export default {
   title: "Preferences",
   back: "Back to the plan",
   open: "Preferences",
-  openFor: (name: string) => `Preferences — signed in as ${name}`,
+  openFor: (name: string) => `Preferences, signed in as ${name}`,
   account: "Account",
   sessionEnds: (when: string) => `Session ends ${when}`,
   signOut: "Sign out",
