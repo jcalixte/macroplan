@@ -166,6 +166,16 @@ describe("PlanEditor quotes", () => {
     expect(lastEmit(wrapper)).toBe("name = ")
   })
 
+  it("⌘Backspace on an empty line removes only its line break", async () => {
+    const wrapper = mountEditor()
+    await type(wrapper, "a = 1\n")
+    const e = new KeyboardEvent("keydown", { key: "Backspace", metaKey: true, cancelable: true })
+    wrapper.find("textarea").element.dispatchEvent(e)
+    expect(e.defaultPrevented).toBe(true)
+    expect(lastEmit(wrapper)).toBe("a = 1")
+    expect(caret(wrapper)).toBe(5)
+  })
+
   it("leaves a readonly source alone", async () => {
     const wrapper = mountEditor()
     await type(wrapper, "name = ")

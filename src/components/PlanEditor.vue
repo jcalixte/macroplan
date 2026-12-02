@@ -4,6 +4,7 @@ import type { HighlighterCore } from "shiki/core"
 import { getCompletions, type CompletionContext } from "./completion"
 import { fitPopup } from "./popupFit"
 import { deleteQuotePair, midString, typeQuote, type Edit } from "./quotes"
+import { deleteToLineStart } from "./lineDelete"
 import { caretBox, lineOf, lineStarts, type EditorMetrics } from "./caretGeometry"
 import { firstName, textOn, type RemoteCaret } from "../library/presenceView"
 import PersonFace from "./PersonFace.vue"
@@ -161,7 +162,7 @@ function onKeydown(e: KeyboardEvent) {
     if (!props.readonly) refresh(true)
     return
   }
-  if (quoteKey(e)) return
+  if (quoteKey(e) || lineStartKey(e)) return
   const ctx = completion.value
   if (!ctx) return
   const move = (delta: number) => {
@@ -214,6 +215,19 @@ function quoteKey(e: KeyboardEvent): boolean {
       : e.key === "Backspace"
         ? deleteQuotePair(value, start, end)
         : null
+  if (!edit) return false
+  e.preventDefault()
+  applyEdit(el, edit)
+  return true
+}
+
+/** ⌘Backspace with nothing before the caret on its line deletes just the line
+ *  break, like Backspace. True when the key was handled here. */
+function lineStartKey(e: KeyboardEvent): boolean {
+  const el = textarea.value
+  if (!el || props.readonly || e.isComposing || e.key !== "Backspace") return false
+  if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false
+  const edit = deleteToLineStart(el.value, el.selectionStart, el.selectionEnd)
   if (!edit) return false
   e.preventDefault()
   applyEdit(el, edit)
