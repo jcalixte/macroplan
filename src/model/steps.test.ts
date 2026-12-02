@@ -275,3 +275,117 @@ describe("step validation", () => {
     )
   })
 })
+
+describe("a Step that starts `with` another", () => {
+  // Spec 06-01…06-08 → Dev { iOS 06-15…06-22 ‖ Android with iOS } → Release.
+  const app = ({ spec = "", ios = "", android = "weeks = 1", release = "weeks = 1" } = {}) =>
+    feature("App") +
+    step("App", "Spec", `start = 2026-06-01\nweeks = 2\n${spec}`) +
+    step("App", "Dev") +
+    step("App", "iOS", `parent = "Dev"\nweeks = 2\n${ios}`) +
+    step("App", "Android", `parent = "Dev"\nwith = "iOS"\n${android}`) +
+    step("App", "Release", release)
+  const original = (r: FeatureRow) => r.markers.find((m) => m.kind === "original")?.week
+
+  it("starts the week the named Step starts", () => {
+    const plan = onPlan(app())
+    expect(row(plan, "App › Android").startWeek).toBe("2026-06-15")
+    expect(original(row(plan, "App › Android"))).toBe("2026-06-15")
+  })
+
+  it("makes the next Step wait for whichever ends later", () => {
+    expect(row(onPlan(app()), "App › Release").startWeek).toBe("2026-06-29")
+    expect(original(row(onPlan(app()), "App › Release"))).toBe("2026-06-29")
+    const longer = onPlan(app({ android: "weeks = 3" }))
+    expect(row(longer, "App › Release").startWeek).toBe("2026-07-06")
+    expect(original(row(longer, "App › Release"))).toBe("2026-07-06")
+    expect(original(row(longer, "App › Dev"))).toBe("2026-06-29")
+  })
+
+  it("moves with a slip before the named Step, which pushes it too", () => {
+    const plan = onPlan(app({ spec: "reestimate_weeks = [3]" }))
+    expect(row(plan, "App › iOS").startWeek).toBe("2026-06-22")
+    const android = row(plan, "App › Android")
+    expect(android.startWeek).toBe("2026-06-22")
+    expect(original(android)).toBe("2026-06-15")
+    expect(android.slip?.pushedBy).toBe("App › Spec")
+  })
+
+  it("is not moved by the named Step's own slip", () => {
+    const plan = onPlan(app({ ios: "reestimate_weeks = [4]" }))
+    expect(row(plan, "App › Android").startWeek).toBe("2026-06-15")
+    expect(row(plan, "App › Android").slip).toBeUndefined()
+    expect(row(plan, "App › Release").startWeek).toBe("2026-07-13")
+  })
+
+  it("is not out of order when delivered before the named Step", () => {
+    const plan = build(
+      app({ spec: "delivered = 2026-06-08", android: "weeks = 1\ndelivered = 2026-06-15" }),
+    )
+    expect(row(plan, "App › iOS").delivered).toBe(false)
+    expect(row(plan, "App › Android").outOfOrder).toBe(false)
+  })
+
+  it("is out of order when delivered before a Step the named one waits for", () => {
+    const plan = build(app({ android: "weeks = 1\ndelivered = 2026-06-15" }))
+    expect(row(plan, "App › Spec").delivered).toBe(false)
+    expect(row(plan, "App › Android").outOfOrder).toBe(true)
+  })
+
+  it("names a Step with Steps: starts when its first Step starts", () => {
+    const plan = onPlan(
+      feature("App") +
+        step("App", "Spec", "start = 2026-06-01\nweeks = 2") +
+        step("App", "Dev") +
+        step("App", "iOS", 'parent = "Dev"\nweeks = 2') +
+        step("App", "Docs", 'with = "Dev"\nweeks = 1'),
+    )
+    expect(row(plan, "App › Docs").startWeek).toBe("2026-06-15")
+  })
+
+  it("leaves a plan without `with` scheduled as before", () => {
+    const plan = onPlan(payments)
+    expect(row(plan, "Payments › Build").startWeek).toBe("2026-06-15")
+  })
+
+  it("rejects `with` naming no Step of its Feature", () => {
+    expect(() => parseMacroplan(app().replace('with = "iOS"', 'with = "Web"'))).toThrow(
+      /`with` "Web" names no Step of "App"/,
+    )
+  })
+
+  it("rejects `with` naming the Step itself or a later one", () => {
+    expect(() => parseMacroplan(app().replace('with = "iOS"', 'with = "Android"'))).toThrow(
+      /`with` names the Step itself/,
+    )
+    expect(() => parseMacroplan(app().replace('with = "iOS"', 'with = "Release"'))).toThrow(
+      /`with` "Release" must name a Step that starts before this one/,
+    )
+    expect(() => parseMacroplan(app({ ios: 'with = "Dev"' }))).toThrow(
+      /`with` "Dev" must name a Step that starts before this one/,
+    )
+  })
+
+  it("rejects `with` together with `start`", () => {
+    expect(() => parseMacroplan(app({ android: "weeks = 1\nstart = 2026-06-15" }))).toThrow(
+      /`with` and `start` both set where this Step starts — keep one/,
+    )
+  })
+
+  it("rejects `with` on the first Step", () => {
+    const source =
+      feature("App") +
+      step("App", "Spec", 'with = "Build"\nweeks = 2') +
+      step("App", "Build", "weeks = 1")
+    expect(() => parseMacroplan(source)).toThrow(
+      /the first Step under "App" anchors the chain with `start` — it has no earlier Step to start `with`/,
+    )
+  })
+
+  it("rejects `with` on a Step with Steps", () => {
+    const withOnParent = app().replace('name = "Dev"\n', 'name = "Dev"\nwith = "Spec"\n')
+    expect(() => parseMacroplan(withOnParent)).toThrow(
+      /`with` goes on a Step without Steps — set it on the first Step inside "Dev"/,
+    )
+  })
+})

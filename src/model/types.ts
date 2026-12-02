@@ -12,7 +12,8 @@ export type StatusLevel = "on-track" | "at-risk" | "off-track"
 //   leaf Step                       → weeks (+ reestimate_weeks); the first leaf
 //                                     under a Feature carries `start`, the chain's
 //                                     anchor, and a later one may carry one to
-//                                     unlink from its predecessor
+//                                     unlink from its predecessor, or `with` to
+//                                     start alongside an earlier Step
 //   Step with Steps                 → no dates at all, derived from its Steps
 export interface RawFeature {
   /** A Feature's id is its name; a Step's is `Feature › Step` (see `stepId`). */
@@ -20,6 +21,7 @@ export interface RawFeature {
   kind: "feature" | "step"
   name: string
   start?: string // yyyy-mm-dd
+  with?: string // a leaf Step only: the id of an earlier Step of its Feature it starts alongside
   original?: string // yyyy-mm-dd — the Original Estimate
   reestimates: string[] // yyyy-mm-dd[]
   parent?: string // id of the parent (a Feature or a Step); absent → top-level

@@ -76,6 +76,7 @@ const StepSchema = v.object({
   weeks: v.optional(Weeks),
   reestimate_weeks: v.optional(v.array(Weeks, "must be a list of whole numbers of weeks"), []),
   start: v.optional(Ymd),
+  with: v.optional(v.pipe(v.string("must be a Step name"), v.nonEmpty("must not be empty"))),
   delivered: v.optional(Ymd),
   learning: v.optional(v.string()),
   status: v.optional(Status),
@@ -250,7 +251,7 @@ function readSteps(blocks: readonly unknown[], features: readonly TextFeature[])
     if (raw.area != null) {
       throw new PlanParseError(`${where}: a Step sits in its Feature's Area — remove \`area\``)
     }
-    const { feature, reestimate_weeks, parent, ...rest } = s
+    const { feature, reestimate_weeks, parent, with: withName, ...rest } = s
     return {
       step: {
         ...rest,
@@ -259,16 +260,26 @@ function readSteps(blocks: readonly unknown[], features: readonly TextFeature[])
         reestimates: [],
         reestimateWeeks: reestimate_weeks,
         parent: parent != null ? stepId(feature, parent) : feature,
+        with: withName != null ? stepId(feature, withName) : undefined,
       } satisfies RawFeature,
       feature,
       parentName: parent,
+      withName,
     }
   })
 
   const ids = new Set(steps.map((s) => s.step.id))
-  for (const { step, feature, parentName } of steps) {
-    if (parentName == null) continue
+  for (const { step, feature, parentName, withName } of steps) {
     const where = `step "${step.id}"`
+    if (withName != null) {
+      if (withName === step.name) {
+        throw new PlanParseError(`${where}: \`with\` names the Step itself`)
+      }
+      if (!ids.has(step.with!)) {
+        throw new PlanParseError(`${where}: \`with\` "${withName}" names no Step of "${feature}"`)
+      }
+    }
+    if (parentName == null) continue
     if (parentName === step.name) {
       throw new PlanParseError(`${where}: \`parent\` names the Step itself`)
     }
@@ -502,6 +513,14 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
   for (const f of features) {
     if (f.parent == null && childCount.has(f.id)) anchorOf.set(f.id, firstLeaf(f.id))
   }
+  // Each leaf's place in its chain, walked as the chain is: depth-first, in file order.
+  const leafIndex = new Map<string, number>()
+  const index = (id: string): void => {
+    const kids = features.filter((c) => c.parent === id)
+    if (!kids.length) leafIndex.set(id, leafIndex.size)
+    kids.forEach((k) => index(k.id))
+  }
+  anchorOf.forEach((_, root) => index(root))
 
   for (const f of features) {
     const fail = (msg: string) => {
@@ -517,6 +536,9 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
       const derived = f.kind === "feature" ? DERIVED_ON_FEATURE : DERIVED_ON_STEP
       for (const key of derived) {
         if (f[key] != null) fail(`\`${key}\` is derived from ${kids} — remove it`)
+      }
+      if (f.with != null) {
+        fail(`\`with\` goes on a Step without Steps — set it on the first Step inside "${f.name}"`)
       }
       if (f.reestimates.length) {
         fail(
@@ -551,6 +573,18 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
         }
         const root = rootOf.get(f.id)!
         const isAnchor = anchorOf.get(root.id) === f.id
+        if (f.with != null) {
+          const withName = byId.get(f.with)!.name
+          if (f.start != null) fail("`with` and `start` both set where this Step starts — keep one")
+          if (isAnchor) {
+            fail(
+              `the first Step under "${root.name}" anchors the chain with \`start\` — it has no earlier Step to start \`with\``,
+            )
+          }
+          if (leafIndex.get(firstLeaf(f.with))! >= leafIndex.get(f.id)!) {
+            fail(`\`with\` "${withName}" must name a Step that starts before this one`)
+          }
+        }
         if (isAnchor && f.start == null) {
           fail(
             v4

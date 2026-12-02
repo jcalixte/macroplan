@@ -134,34 +134,58 @@ function buildTree(
     const kids = kidsOf(f)
     return kids.length ? firstLeaf(kids[0]) : f
   }
+  const byId = new Map<string, RawFeature>()
+  const index = (f: RawFeature): void => {
+    byId.set(f.id, f)
+    kidsOf(f).forEach(index)
+  }
+  index(root)
+  /** The leaf a `with` Step starts alongside: the named Step's first leaf. */
+  const partnerOf = (f: RawFeature) => firstLeaf(byId.get(f.with!)!).id
   const anchor = mondayOf(firstLeaf(root).start!)
 
-  // Planned chain: each Feature's Original Estimate, from Durations alone. A
-  // leaf with its own `start` is unlinked from its predecessor and re-anchors it.
+  // Planned chain: each Feature's Original Estimate, from Durations alone. Each
+  // leaf starts the Week after the latest planned end since the chain was last
+  // anchored; a leaf with its own `start` re-anchors it, one `with` another
+  // starts where that one does.
+  const plannedStart = new Map<string, WeekId>()
   const plannedEnd = new Map<string, WeekId>()
-  const plan = (f: RawFeature, after: WeekId): WeekId => {
+  let plannedChainEnd: WeekId | undefined
+  const plan = (f: RawFeature): WeekId => {
     const kids = kidsOf(f)
-    const start = !kids.length && f.start != null ? mondayOf(f.start) : after
-    let end = addWeeks(start, (f.weeks ?? 1) - 1)
     if (kids.length) {
-      let next = start
-      const ends: WeekId[] = []
-      for (const k of kids) {
-        ends.push(plan(k, next))
-        next = addWeeks(ends.at(-1)!, 1)
-      }
-      end = ends.reduce(latest) // an unlinked child may end before its predecessor
+      const end = kids.map(plan).reduce(latest) // an unlinked child may end before its predecessor
+      plannedEnd.set(f.id, end)
+      return end
     }
+    if (f.start != null) plannedChainEnd = undefined
+    const start =
+      f.start != null
+        ? mondayOf(f.start)
+        : f.with != null
+          ? plannedStart.get(partnerOf(f))!
+          : plannedChainEnd == null
+            ? anchor
+            : addWeeks(plannedChainEnd, 1)
+    const end = addWeeks(start, f.weeks! - 1)
+    plannedStart.set(f.id, start)
     plannedEnd.set(f.id, end)
+    plannedChainEnd = plannedChainEnd == null ? end : latest(plannedChainEnd, end)
     return end
   }
-  plan(root, anchor)
+  plan(root)
 
   // Real chain, walked leaf by leaf in reading order.
-  let chainEnd: WeekId | undefined // the latest week any earlier leaf occupies
-  let earlierOpen = false // an earlier leaf is still undelivered
-  let earlierDelivered: WeekId | undefined // the latest Delivery among earlier leaves
-  let chainCause: string | undefined // the cause carried by the leaf that sets `chainEnd`
+  interface Chain {
+    end?: WeekId // the latest week any earlier leaf occupies
+    earlierOpen: boolean // an earlier leaf is still undelivered
+    earlierDelivered?: WeekId // the latest Delivery among earlier leaves
+    cause?: string // the cause carried by the leaf that sets `end`
+  }
+  let chain: Chain = { earlierOpen: false }
+  // What each leaf found before it when it started, and where it started: a
+  // `with` Step starts from the same place as its partner.
+  const startedFrom = new Map<string, { chain: Chain; startWeek: WeekId }>()
 
   interface Built {
     rows: FeatureRow[]
@@ -173,15 +197,14 @@ function buildTree(
     const place: Place = { depth, parent: f.parent, childCount: kids.length, area }
 
     if (!kids.length) {
-      if (f.start != null) {
-        // Unlinked: nothing before it in the chain pushes it or puts it out of order.
-        chainEnd = undefined
-        earlierOpen = false
-        earlierDelivered = undefined
-        chainCause = undefined
-      }
+      // Unlinked: nothing before it in the chain pushes it or puts it out of order.
+      if (f.start != null) chain = { earlierOpen: false }
+      const partner = f.with != null ? startedFrom.get(partnerOf(f))! : undefined
+      const before = partner?.chain ?? chain
       const startWeek =
-        f.start != null ? mondayOf(f.start) : chainEnd == null ? anchor : addWeeks(chainEnd, 1)
+        partner?.startWeek ??
+        (f.start != null ? mondayOf(f.start) : chain.end == null ? anchor : addWeeks(chain.end, 1))
+      startedFrom.set(f.id, { chain: { ...before }, startWeek })
       const deliveredWeek = f.delivered ? mondayOf(f.delivered) : undefined
       const duration = f.reestimateWeeks.at(-1) ?? f.weeks!
       // An open leaf can't land in the past: once overdue, it lands this week at the earliest.
@@ -192,7 +215,7 @@ function buildTree(
       const latestEstimate = [originalWeek, ...reestimates].reduce(latest)
       // Pushed: its start alone already lands it past its latest estimate. Otherwise
       // any slip is its own — it is overdue.
-      const pushedBy = planned > latestEstimate ? chainCause : undefined
+      const pushedBy = planned > latestEstimate ? before.cause : undefined
       const pushed = startWeek > addWeeks(originalWeek, -(f.weeks! - 1))
       const ownSlip = deliveredWeek == null && forecast > latestEstimate && pushedBy == null
       const end = deliveredWeek ?? forecast
@@ -200,14 +223,15 @@ function buildTree(
       // Feature that moved off plan by itself.
       const cause = ownSlip
         ? f.id
-        : pushed && chainCause != null
-          ? chainCause
+        : pushed && before.cause != null
+          ? before.cause
           : end > originalWeek
             ? f.id
             : undefined
       const outOfOrder =
         deliveredWeek != null &&
-        (earlierOpen || (earlierDelivered != null && earlierDelivered > deliveredWeek))
+        (before.earlierOpen ||
+          (before.earlierDelivered != null && before.earlierDelivered > deliveredWeek))
       const row = finishRow(
         f,
         {
@@ -222,14 +246,13 @@ function buildTree(
         place,
         nowWeek,
       )
-      if (chainEnd == null || end >= chainEnd) {
-        chainEnd = end
-        chainCause = cause
-      }
-      if (deliveredWeek == null) earlierOpen = true
+      if (chain.end == null || end >= chain.end) chain = { ...chain, end, cause }
+      if (deliveredWeek == null) chain.earlierOpen = true
       else
-        earlierDelivered =
-          earlierDelivered == null ? deliveredWeek : latest(earlierDelivered, deliveredWeek)
+        chain.earlierDelivered =
+          chain.earlierDelivered == null
+            ? deliveredWeek
+            : latest(chain.earlierDelivered, deliveredWeek)
       return { rows: [row], end, cause }
     }
 

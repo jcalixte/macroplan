@@ -231,7 +231,7 @@ describe("reference example (docs/macroplan.example.toml)", () => {
   it("conforms to the format the parser implements", () => {
     const raw = parseAsV3(exampleToml)
     expect(raw.title).toBe("Q3 — Checkout revamp")
-    expect(raw.features).toHaveLength(12)
+    expect(raw.features).toHaveLength(13)
     expect(raw.milestones).toHaveLength(3)
   })
 
@@ -246,6 +246,7 @@ describe("reference example (docs/macroplan.example.toml)", () => {
       "Checkout flow", // Product, followed by its Steps
       "Vendor contract",
       "Integration",
+      "Security review",
       "Load testing",
       "Rollout",
       "Pilot",
@@ -254,7 +255,7 @@ describe("reference example (docs/macroplan.example.toml)", () => {
     expect(plan.bands).toEqual([
       { area: undefined, start: 0, span: 1 },
       { area: "Platform", start: 1, span: 2 },
-      { area: "Product", start: 3, span: 9 },
+      { area: "Product", start: 3, span: 10 },
     ])
   })
 
@@ -266,6 +267,8 @@ describe("reference example (docs/macroplan.example.toml)", () => {
         .markers.map((m) => `${m.kind}@${m.week}`)
         .sort()
     expect(at("Integration")).toEqual(["forecast@2026-07-06", "original@2026-06-29"])
+    // Security review: starts with Integration, so Vendor contract's late delivery pushes it too.
+    expect(at("Security review")).toEqual(["forecast@2026-06-29", "original@2026-06-22"])
     // Load testing: unlinked by its own start, so Integration's slip doesn't reach it.
     expect(at("Load testing")).toEqual(["original@2026-07-06"])
     // Pilot: planned 07-13…07-20 after Load testing; re-estimated to 3 weeks.

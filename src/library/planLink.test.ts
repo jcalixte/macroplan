@@ -12,8 +12,8 @@ describe("planLink", () => {
     expect(await planFromHash(new URL(url).hash)).toBe(example)
   })
 
-  it("compresses: the example's link is under 3,300 characters", async () => {
-    expect((await planLink(example, "")).length).toBeLessThan(3300)
+  it("compresses: the example's link is under 3,400 characters", async () => {
+    expect((await planLink(example, "")).length).toBeLessThan(3400)
   })
 
   it("round-trips non-ASCII text", async () => {

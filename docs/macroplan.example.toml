@@ -103,6 +103,13 @@ feature = "Checkout flow"
 name = "Integration"
 weeks = 3
 
+# `with` starts a Step alongside an earlier one; it still moves with the chain.
+[[step]]
+feature = "Checkout flow"
+name = "Security review"
+with = "Integration"
+weeks = 2
+
 # A later leaf Step with its own `start` is unlinked from its predecessor: it
 # starts 06-29 whatever Integration does — overlapping it here — so
 # Integration's slip never reaches it, and the chain carries on from it.
