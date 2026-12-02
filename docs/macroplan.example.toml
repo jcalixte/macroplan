@@ -121,7 +121,9 @@ name = "Rollout"
 # A re-estimate on a Step revises its Duration: Pilot is planned 07-13…07-20
 # after Load testing (◯ 07-20); its `△` lands at its real start plus 3 weeks
 # (07-27), and moves with the chain. General availability follows it. Checkout
-# flow's Original Estimate and Forecast are the latest of its Steps'.
+# flow's Original Estimate and Forecast are the latest of its Steps'. Had the
+# Feature kept its own `original` (the promise), on-time/late would be judged
+# against that, and Steps forecast past it would show the Feature slipping.
 [[step]]
 feature = "Checkout flow"
 name = "Pilot"

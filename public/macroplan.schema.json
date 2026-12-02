@@ -72,11 +72,11 @@
           "minLength": 1
         },
         "start": {
-          "description": "The week work began. Required on a Feature without Steps; a Feature with Steps derives its dates from them and carries none.",
+          "description": "The week work began. Required on a Feature without Steps; a Feature with Steps derives it from them.",
           "$ref": "#/$defs/date"
         },
         "original": {
-          "description": "The Original Estimate — the immovable baseline all lateness is judged against (ADR-0001). Required on a Feature without Steps; derived from its Steps otherwise.",
+          "description": "The Original Estimate — the immovable baseline all lateness is judged against (ADR-0001). Required on a Feature without Steps. Optional on a Feature with Steps: the promise its Steps are the plan to meet; omitted, it is derived from its Steps (ADR-0008).",
           "$ref": "#/$defs/date"
         },
         "reestimates": {
@@ -119,7 +119,7 @@
           "minLength": 1
         }
       },
-      "description": "A Feature: dated, never sized in weeks. A Feature without Steps needs `start` and `original`; a Feature with Steps carries no dates — they are derived from its Steps. The schema checks shape only; consumers enforce the positional rules (docs/format.md)."
+      "description": "A Feature: dated, never sized in weeks. A Feature without Steps needs `start` and `original`; a Feature with Steps derives `start`, `reestimates` and `delivered` from its Steps and may keep `original` as its promise. The schema checks shape only; consumers enforce the positional rules (docs/format.md)."
     },
     "step": {
       "type": "object",

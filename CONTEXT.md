@@ -9,7 +9,7 @@ A week-by-week plan that keeps the receipts on the **Features** we promised: whe
 _Avoid_: Gantt, roadmap, timeline
 
 **Feature**:
-A main deliverable of the **Macroplan**: what we promise to deliver, with a start week, an **Original Estimate**, optional **Re-estimates**, and (eventually) a **Delivery**. Features sit only at the top of the plan; they never nest inside one another. A Feature may be broken down into **Steps**, and its dates are then never authored, only derived from its Steps. It still carries its own **Status**, **Problem**, **Countermeasure** and **Learning**, because those are judgements. Shown as one collapsible row whose Steps unfold beneath it.
+A main deliverable of the **Macroplan**: what we promise to deliver, with a start week, an **Original Estimate**, optional **Re-estimates**, and (eventually) a **Delivery**. Features sit only at the top of the plan; they never nest inside one another. A Feature may be broken down into **Steps**, and its start, **Delivery** and **Forecast** are then derived from its Steps. It may keep its own **Original Estimate**, the promise its Steps are the plan to meet; without one, that is derived from its Steps too. It still carries its own **Status**, **Problem**, **Countermeasure** and **Learning**, because those are judgements. Shown as one collapsible row whose Steps unfold beneath it.
 _Avoid_: task, ticket, story, epic, deliverable
 
 **Step**:
@@ -21,7 +21,7 @@ The planned number of **Weeks** a **Step** needs, at least one. Only Steps have 
 _Avoid_: effort, estimate, size, length
 
 **Original Estimate**:
-The first committed delivery week for a **Feature** or a **Step**. The immovable baseline against which on-time vs. late is judged. Rendered `◯` while unmet. A Feature authors it; a Step's follows from its **Duration**.
+The first committed delivery week for a **Feature** or a **Step**. The immovable baseline against which on-time vs. late is judged. Rendered `◯` while unmet. A Feature authors it, even once broken into Steps: breaking a Feature down never moves its promise. A Step's follows from its **Duration**.
 _Avoid_: target, deadline, due date
 
 **Re-estimate**:
@@ -119,7 +119,7 @@ _Avoid_: schema version, file version, app version
 
 - A **Macroplan** contains an author-ordered list of **Features** (typically ordered by start **Week**) and many **Milestones**. Features may be grouped into **Areas**; grouping is the only arrangement concept — nothing nests inside an Area but Features, and Areas do not nest.
 - The **Library** holds many **Macroplans**, exactly one of which is active (shown in the editor and grid). Each is identified internally by a stable id and labelled by its **title**. In a shared Library, the active Macroplan is chosen by each **Colleague** for themselves: two Colleagues may have different ones open, and two Colleagues with the same one open edit the same text.
-- A **Feature** has zero or more **Steps**, and a Step has zero or more Steps of its own, to any depth. Siblings come in a fixed order where each depends on the one before (it cannot start until its predecessor ends). The order is a plan, not a law: a Step delivered before its predecessor is still recorded as it happened, and flagged rather than refused. A Step that authors its own start week has no predecessor. A Feature or Step broken into Steps starts with its earliest Step, its **Original Estimate** is the latest of its Steps' Original Estimates, and it is delivered once every Step is.
+- A **Feature** has zero or more **Steps**, and a Step has zero or more Steps of its own, to any depth. Siblings come in a fixed order where each depends on the one before (it cannot start until its predecessor ends). The order is a plan, not a law: a Step delivered before its predecessor is still recorded as it happened, and flagged rather than refused. A Step that authors its own start week has no predecessor. A Feature or Step broken into Steps starts with its earliest Step, its **Original Estimate** is the latest of its Steps' Original Estimates (unless the Feature authors its own), and it is delivered once every Step is. When a Feature's Steps are forecast past its own Original Estimate, it is slipping, and the breakdown is the cause unless a Step moved.
 - A **Feature** or **Step** has exactly one **Original Estimate**, zero or more **Re-estimates**, at most one **Delivery**, and at most one **Learning**.
 - While in-flight, a **Feature** or **Step** has at most one **Status**, at most one **Problem** and at most one **Countermeasure**. An on-track one carries neither text. An at-risk one always has a Countermeasure and may state its Problem. An off-track one never has a Countermeasure and may state its Problem. Once delivered, all three are dropped and the **Learning** takes over.
 - A **Feature** belongs to at most one **Area**; its **Steps** sit in its Area and never name one of their own. Feature names are unique across the whole Macroplan, so a **Milestone** can name Features across Areas. Step names are unique only within their Feature: _Payments → Design_ and _Onboarding → Design_ are different Steps.

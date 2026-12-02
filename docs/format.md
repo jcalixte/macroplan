@@ -84,22 +84,25 @@ A main deliverable, read left-to-right as a story: where it started, what was
 first promised, every slip, and when it shipped. A Feature is dated, never sized
 in weeks, and never nests: a Feature broken down has [Steps](#steps).
 
-| Key              | Required     | Type                                         | Default | Meaning                                                                                                                                    |
-| ---------------- | ------------ | -------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`           | **yes**      | non-empty string                             | —       | Identifies the feature; the **join key** for a milestone's `requires`.                                                                     |
-| `start`          | see _Steps_  | date                                         | —       | The week work began. Required on a Feature without Steps.                                                                                  |
-| `original`       | see _Steps_  | date                                         | —       | The **Original Estimate** — the immovable baseline all lateness is judged against ([ADR-0001](adr/0001-original-estimate-as-baseline.md)). |
-| `reestimates`    | no           | array of dates                               | `[]`    | Each later week the estimate slipped to (a slip, `△`). Order-independent.                                                                  |
-| `delivered`      | no           | date                                         | —       | The week the feature actually shipped. Absent → still in flight.                                                                           |
-| `learning`       | no           | string                                       | —       | A post-delivery takeaway.                                                                                                                  |
-| `status`         | no           | `"on-track"` \| `"at-risk"` \| `"off-track"` | —       | In-flight confidence. Meaningful only while undelivered.                                                                                   |
-| `problem`        | see _Status_ | non-empty string                             | —       | Why the feature is in trouble, stated as fact. At-risk or off-track only (v3+).                                                            |
-| `countermeasure` | see _Status_ | non-empty string                             | —       | The action that answers the Problem. Required when at-risk; forbidden otherwise (v3+).                                                     |
-| `area`           | no           | non-empty string                             | —       | The **Area** this feature belongs to — a named group of features sharing a discipline or owner. Absent → ungrouped. Its Steps sit in it.   |
+| Key              | Required     | Type                                         | Default | Meaning                                                                                                                                                                                                                                                                   |
+| ---------------- | ------------ | -------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`           | **yes**      | non-empty string                             | —       | Identifies the feature; the **join key** for a milestone's `requires`.                                                                                                                                                                                                    |
+| `start`          | see _Steps_  | date                                         | —       | The week work began. Required on a Feature without Steps.                                                                                                                                                                                                                 |
+| `original`       | see _Steps_  | date                                         | —       | The **Original Estimate** — the immovable baseline all lateness is judged against ([ADR-0001](adr/0001-original-estimate-as-baseline.md)). Required on a Feature without Steps; optional with Steps ([ADR-0008](adr/0008-a-feature-keeps-its-promise-over-its-steps.md)). |
+| `reestimates`    | no           | array of dates                               | `[]`    | Each later week the estimate slipped to (a slip, `△`). Order-independent.                                                                                                                                                                                                 |
+| `delivered`      | no           | date                                         | —       | The week the feature actually shipped. Absent → still in flight.                                                                                                                                                                                                          |
+| `learning`       | no           | string                                       | —       | A post-delivery takeaway.                                                                                                                                                                                                                                                 |
+| `status`         | no           | `"on-track"` \| `"at-risk"` \| `"off-track"` | —       | In-flight confidence. Meaningful only while undelivered.                                                                                                                                                                                                                  |
+| `problem`        | see _Status_ | non-empty string                             | —       | Why the feature is in trouble, stated as fact. At-risk or off-track only (v3+).                                                                                                                                                                                           |
+| `countermeasure` | see _Status_ | non-empty string                             | —       | The action that answers the Problem. Required when at-risk; forbidden otherwise (v3+).                                                                                                                                                                                    |
+| `area`           | no           | non-empty string                             | —       | The **Area** this feature belongs to — a named group of features sharing a discipline or owner. Absent → ungrouped. Its Steps sit in it.                                                                                                                                  |
 
-**A Feature with Steps** carries no `start`, `original`, `reestimates` or
-`delivered`: they are derived from its Steps. It keeps `status`, `problem`,
-`countermeasure`, `learning` and `area`, because those are judgements.
+**A Feature with Steps** carries no `start`, `reestimates` or `delivered`:
+they are derived from its Steps. It may keep `original`, the promise its Steps
+are the plan to meet; without it, its Original Estimate is derived from its
+Steps too ([ADR-0008](adr/0008-a-feature-keeps-its-promise-over-its-steps.md)).
+It keeps `status`, `problem`, `countermeasure`, `learning` and `area`, because
+those are judgements.
 
 **Constraint — unique names:** feature `name` values MUST be unique within a
 plan. Because milestone `requires` resolves by name, a duplicate would make a
@@ -232,13 +235,13 @@ A Step carries:
 
 **Which keys a block may carry depends on where it sits:**
 
-| Position                                       | Carries                                                                   | Must not carry                                                  |
-| ---------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Feature without Steps                          | `start`, `original` (both required), `reestimates`, `delivered`           | `weeks`, `reestimate_weeks`, `parent`                           |
-| Feature with Steps                             | `status`, `problem`, `countermeasure`, `learning`, `area`                 | `start`, `original`, `reestimates`, `delivered` — all derived   |
-| Step without Steps                             | `weeks` (required), `reestimate_weeks`, `delivered`; `start` to unlink    | `original`, `reestimates`, `area`                               |
-| Step with Steps                                | `status`, `problem`, `countermeasure`, `learning`                         | `start`, `delivered`, `weeks`, `reestimate_weeks` — all derived |
-| First leaf Step of a Feature, in reading order | as a Step without Steps, plus `start` (required): the anchor of the chain | —                                                               |
+| Position                                       | Carries                                                                          | Must not carry                                                  |
+| ---------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Feature without Steps                          | `start`, `original` (both required), `reestimates`, `delivered`                  | `weeks`, `reestimate_weeks`, `parent`                           |
+| Feature with Steps                             | `original` (optional), `status`, `problem`, `countermeasure`, `learning`, `area` | `start`, `reestimates`, `delivered` — all derived               |
+| Step without Steps                             | `weeks` (required), `reestimate_weeks`, `delivered`; `start` to unlink           | `original`, `reestimates`, `area`                               |
+| Step with Steps                                | `status`, `problem`, `countermeasure`, `learning`                                | `start`, `delivered`, `weeks`, `reestimate_weeks` — all derived |
+| First leaf Step of a Feature, in reading order | as a Step without Steps, plus `start` (required): the anchor of the chain        | —                                                               |
 
 - **A Step's Feature and parent resolve by name.** `feature` names a
   `[[feature]]`. `parent`, when present, names a Step of that same Feature; when
@@ -365,9 +368,12 @@ a part of the format as the fields:
      as recorded, and flagged.
 10. **Features and Steps with Steps.** Its start is its earliest Step's start,
     its Original Estimate is the latest of its Steps', and its forecast is the
-    latest of its Steps'. It is delivered once **every** Step is, in the week
+    latest of its Steps'. A Feature that authors `original` keeps that as its
+    Original Estimate instead: when its forecast lands after it, it is
+    slipping, and the cause is the Step that moved or, when none did, the
+    breakdown itself. It is delivered once **every** Step is, in the week
     the last of them was delivered, and is judged on-time/late against its own
-    derived Original Estimate (rule 1). It never draws `△`. A Milestone
+    Original Estimate (rule 1). It never draws `△`. A Milestone
     requires Features only; requiring a Feature with Steps means requiring its
     derived delivery.
 11. **Folding.** A renderer may fold a Feature's Steps. Fold state is a view
