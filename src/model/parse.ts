@@ -411,6 +411,9 @@ function labelOf(f: RawFeature, version: number): string {
 
 const BLOCKS = ["feature", "step", "milestone", "break"]
 
+const DERIVED_ON_STEP = ["start", "original", "delivered", "weeks"] as const
+const DERIVED_ON_FEATURE = ["start", "delivered", "weeks"] as const
+
 /** A misspelled block header (`[[brake]]`) would otherwise vanish without a
  *  trace — the whole block is just an unknown key. Unknown scalar keys are
  *  still tolerated (docs/format.md, "Unknown keys"). */
@@ -509,7 +512,10 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
     const kids = v4 ? "its Steps" : "its children"
 
     if (isParent) {
-      for (const key of ["start", "original", "delivered", "weeks"] as const) {
+      // A Feature may keep its own Original Estimate: the promise its Steps
+      // are the plan to meet (ADR-0008). Everything else is derived.
+      const derived = f.kind === "feature" ? DERIVED_ON_FEATURE : DERIVED_ON_STEP
+      for (const key of derived) {
         if (f[key] != null) fail(`\`${key}\` is derived from ${kids} — remove it`)
       }
       if (f.reestimates.length) {

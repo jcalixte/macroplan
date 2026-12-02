@@ -413,7 +413,7 @@ describe("F12 — malformed nesting is rejected with a message naming the fix", 
       /cycle/,
     ))
   it("a date authored on a parent", () =>
-    rejects(`[[feature]]\nname = "P"\noriginal = 2026-06-08\n` + anchor, /`original` is derived/))
+    rejects(`[[feature]]\nname = "P"\ndelivered = 2026-06-08\n` + anchor, /`delivered` is derived/))
   it("`reestimates` on a parent", () =>
     rejects(
       `[[feature]]\nname = "P"\nreestimates = [2026-06-08]\n` + anchor,

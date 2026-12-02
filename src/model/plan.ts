@@ -240,16 +240,19 @@ function buildTree(
       : undefined
     const last = built.reduce((a, b) => (b.end >= a.end ? b : a))
     const end = last.end
+    // A Feature's own Original Estimate is its promise; its Steps are the plan.
+    const promise = f.kind === "feature" && f.original != null ? mondayOf(f.original) : undefined
     const row = finishRow(
       f,
       {
         startWeek: kidRows.map((r) => r.startWeek).reduce(earliest),
-        originalWeek: plannedEnd.get(f.id)!,
+        originalWeek: promise ?? plannedEnd.get(f.id)!,
         reestimates: [], // a parent never records a decision — its children's slips are its Forecast
         deliveredWeek,
         forecast: end,
         outOfOrder: false,
-        pushedBy: last.cause, // a parent's slip is always its children's
+        pushedBy: last.cause, // a parent's slip is always its children's…
+        breakdown: promise != null && last.cause == null, // …or, past a promise, their plan's
       },
       place,
       nowWeek,
@@ -273,6 +276,7 @@ interface Timing {
   forecast?: WeekId // undefined once delivered
   outOfOrder: boolean
   pushedBy?: string // the cause of a slip the chain carried here
+  breakdown?: boolean // with no pushedBy: the Steps were planned past the promise
 }
 
 function finishRow(f: RawFeature, t: Timing, place: Place, nowWeek: WeekId): FeatureRow {
@@ -339,6 +343,7 @@ function finishRow(f: RawFeature, t: Timing, place: Place, nowWeek: WeekId): Fea
         ? {
             weeks: weeksBetween(committedEndWeek, forecastWeek),
             ...(t.pushedBy != null && { pushedBy: t.pushedBy }),
+            ...(t.pushedBy == null && t.breakdown && { breakdown: true as const }),
           }
         : undefined,
   }

@@ -25,7 +25,11 @@ export default {
               ? "en cours"
               : "prévue",
   cause: (c: SlipCause): string =>
-    c.kind === "pushed" ? `repoussée par ${c.by}` : "échéance dépassée",
+    c.kind === "pushed"
+      ? `repoussée par ${c.by}`
+      : c.kind === "breakdown"
+        ? "Étapes prévues après l’estimation"
+        : "échéance dépassée",
   below: (count: number, lvl: StatusLevel): string =>
     `${count} ${plural("fr", count, "Étape", "Étapes")} ${level[lvl]}`,
   outOfOrder: "Livrée avant une Étape antérieure de sa chaîne",

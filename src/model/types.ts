@@ -7,7 +7,8 @@ export type StatusLevel = "on-track" | "at-risk" | "off-track"
 // A Feature and a Step share this shape; `kind` tells them apart and
 // `validateNesting` (parse.ts) enforces the positional rules:
 //   top-level Feature with no Steps → start + original (+ reestimates)
-//   Feature with Steps              → no dates at all, derived from its Steps
+//   Feature with Steps              → only an optional `original`, its promise
+//                                     (ADR-0008); every other date is derived
 //   leaf Step                       → weeks (+ reestimate_weeks); the first leaf
 //                                     under a Feature carries `start`, the chain's
 //                                     anchor, and a later one may carry one to
@@ -104,6 +105,9 @@ export interface Slip {
   /** The id of the Feature or Step this slip comes from, when the chain pushed it here. Absent →
    *  the slip is this Feature's own: it is overdue, and is itself a cause. */
   pushedBy?: string
+  /** No Step moved: the Feature's Steps were planned past its own Original
+   *  Estimate (ADR-0008). Only ever set without `pushedBy`. */
+  breakdown?: true
 }
 
 /** A contiguous run of rows sharing an Area — one labelled band in the grid.

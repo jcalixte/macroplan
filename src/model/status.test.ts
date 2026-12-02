@@ -44,6 +44,9 @@ describe("a Feature's state, as every view reads it", () => {
       by: "Auth",
     })
     expect(slipCause({ ...base, slip: { weeks: 1 } })).toEqual({ kind: "overdue" })
+    expect(slipCause({ ...base, slip: { weeks: 1, breakdown: true } })).toEqual({
+      kind: "breakdown",
+    })
     expect(slipCause({ ...base, slip: undefined })).toBeNull()
     expect(slipCause({ ...row("Notifications"), slip: { weeks: 1 } })).toBeNull()
   })

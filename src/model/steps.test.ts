@@ -145,6 +145,60 @@ describe("[[step]] blocks", () => {
   })
 })
 
+describe("a Feature's own Original Estimate over its Steps (ADR-0008)", () => {
+  // Payments' Steps plan Design 06-01…06-08, then Build 06-15…06-29.
+  const promised = (original: string, steps = payments.slice(feature("Payments").length)) =>
+    feature("Payments", `original = ${original}`) + steps
+  const marks = (r: FeatureRow) => r.markers.map((m) => `${m.kind}@${m.week}`).sort()
+
+  it("keeps an authored promise as the Feature's Original Estimate", () => {
+    const p = row(onPlan(promised("2026-07-13")), "Payments")
+    expect(marks(p)).toEqual(["forecast@2026-06-29", "original@2026-07-13"])
+    expect(p.slip).toBeUndefined()
+  })
+
+  it("leaves the Steps' own baselines alone", () => {
+    expect(marks(row(onPlan(promised("2026-06-22")), "Payments › Build"))).toEqual([
+      "original@2026-06-29",
+    ])
+  })
+
+  it("shows Steps planned past the promise as a slip caused by the breakdown", () => {
+    const p = row(onPlan(promised("2026-06-22")), "Payments")
+    expect(p.forecastWeek).toBe("2026-06-29")
+    expect(p.committedEndWeek).toBe("2026-06-22")
+    expect(p.slip).toEqual({ weeks: 1, breakdown: true })
+  })
+
+  it("names the Step that moved when one pushed past the promise", () => {
+    // Today 06-17: Design (due 06-08) is open, so Build is forecast 06-22…07-06.
+    const p = row(build(promised("2026-06-29")), "Payments")
+    expect(p.slip).toEqual({ weeks: 1, pushedBy: "Payments › Design" })
+  })
+
+  it("judges the Delivery against the promise, not the Steps' plan", () => {
+    const steps =
+      step("Payments", "Design", "start = 2026-06-01\nweeks = 2\ndelivered = 2026-06-08") +
+      step("Payments", "Build", "weeks = 3\ndelivered = 2026-06-29")
+    expect(row(build(feature("Payments") + steps), "Payments").onTime).toBe(true)
+    const p = row(build(promised("2026-06-22", steps)), "Payments")
+    expect(p.onTime).toBe(false)
+    expect(marks(p)).toEqual(["delivered-late@2026-06-29", "original@2026-06-22"])
+  })
+
+  it("still derives start, reestimates and delivered", () => {
+    for (const key of [
+      "start = 2026-06-01",
+      "reestimates = [2026-07-20]",
+      "delivered = 2026-06-29",
+    ]) {
+      expect(() => parseMacroplan(promised(`2026-07-13\n${key}`))).toThrow(
+        /is derived from its Steps/,
+      )
+    }
+  })
+})
+
 describe("versions", () => {
   const legacy = `[[feature]]\nname = "Root"\n[[feature]]\nname = "Child"\nparent = "Root"\nstart = 2026-06-01\nweeks = 1\n`
 

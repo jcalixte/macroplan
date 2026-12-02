@@ -22,7 +22,12 @@ export default {
             : s.kind === "in-flight"
               ? "in flight"
               : "planned",
-  cause: (c: SlipCause): string => (c.kind === "pushed" ? `pushed by ${c.by}` : "overdue"),
+  cause: (c: SlipCause): string =>
+    c.kind === "pushed"
+      ? `pushed by ${c.by}`
+      : c.kind === "breakdown"
+        ? "Steps planned past the estimate"
+        : "overdue",
   /** Trouble hidden in a folded Feature or Step, e.g. "2 off track below". */
   below: (count: number, lvl: StatusLevel): string => `${count} ${level[lvl]} below`,
   outOfOrder: "Delivered before an earlier Step in its chain",

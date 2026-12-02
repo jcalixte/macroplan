@@ -18,14 +18,16 @@ export function trouble(row: FeatureRow): "at-risk" | "off-track" | null {
   return row.status === "at-risk" || row.status === "off-track" ? row.status : null
 }
 
-/** Where an unjudged slip comes from: the cause it was pushed by, or overdue
+/** Where an unjudged slip comes from: the cause it was pushed by, the
+ *  breakdown when a Feature's Steps were planned past its promise, or overdue
  *  when the Feature is the cause itself. Null when the chip is not a slip — an
  *  authored Status speaks for itself. */
-export type SlipCause = { kind: "pushed"; by: string } | { kind: "overdue" }
+export type SlipCause = { kind: "pushed"; by: string } | { kind: "breakdown" } | { kind: "overdue" }
 
 export function slipCause(row: FeatureRow): SlipCause | null {
   if (row.delivered || row.status || !row.slip) return null
-  return row.slip.pushedBy ? { kind: "pushed", by: row.slip.pushedBy } : { kind: "overdue" }
+  if (row.slip.pushedBy) return { kind: "pushed", by: row.slip.pushedBy }
+  return row.slip.breakdown ? { kind: "breakdown" } : { kind: "overdue" }
 }
 
 /** The Feature's state, as its chip reads it; the words are the reader's language's. */
