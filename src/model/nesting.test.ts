@@ -1,14 +1,14 @@
 import { describe, it, expect } from "vitest"
 import { PlanParseError } from "./parse"
-import { parseLegacy as parseMacroplan } from "./legacy.testutil"
+import { parseAsV3 } from "./legacy.testutil"
 import { buildPlan, troubleBelow, visibleRows } from "./plan"
 import type { FeatureRow, Plan } from "./types"
 
 const TODAY = "2026-06-17" // week of Mon 2026-06-15
 
-const build = (source: string): Plan => buildPlan(parseMacroplan(source), TODAY)
+const build = (source: string): Plan => buildPlan(parseAsV3(source), TODAY)
 // Today at the plan's first week: nothing is overdue yet, so the chain is on plan.
-const onPlan = (source: string): Plan => buildPlan(parseMacroplan(source), "2026-06-01")
+const onPlan = (source: string): Plan => buildPlan(parseAsV3(source), "2026-06-01")
 const row = (plan: Plan, name: string): FeatureRow => {
   const r = plan.rows.find((x) => x.name === name)
   if (!r) throw new Error(`no row ${name}`)
@@ -310,7 +310,7 @@ describe("a slip names its cause: the Feature it comes from", () => {
   it("a re-estimated Feature that is now overdue owns that slip", () => {
     // Integration re-estimated to 4 weeks from its pushed start: 06-22…07-13. Now is 07-20.
     const plan = buildPlan(
-      parseMacroplan(chain("delivered = 2026-06-15", "reestimate_weeks = [4]")),
+      parseAsV3(chain("delivered = 2026-06-15", "reestimate_weeks = [4]")),
       "2026-07-22",
     )
     expect(row(plan, "Integration").slip).toEqual({ weeks: 1 })
@@ -394,12 +394,12 @@ describe("F12 — malformed nesting is rejected with a message naming the fix", 
     `[[feature]]\nname = "${name}"\nparent = "P"\n${extra}\n`
   const anchor = kid("A", "start = 2026-06-01\nweeks = 2")
   const rejects = (source: string, message: RegExp) => {
-    expect(() => parseMacroplan(source)).toThrow(PlanParseError)
-    expect(() => parseMacroplan(source)).toThrow(message)
+    expect(() => parseAsV3(source)).toThrow(PlanParseError)
+    expect(() => parseAsV3(source)).toThrow(message)
   }
 
   it("accepts a well-formed tree", () => {
-    expect(() => parseMacroplan(top + anchor + kid("B", "weeks = 1"))).not.toThrow()
+    expect(() => parseAsV3(top + anchor + kid("B", "weeks = 1"))).not.toThrow()
   })
   it("a parent that names no feature", () =>
     rejects(
@@ -450,7 +450,7 @@ describe("F12 — malformed nesting is rejected with a message naming the fix", 
   it("a declared version 1 that uses `parent`", () =>
     rejects(`macroplan_version = 1\n` + top + anchor, /macroplan_version = 2/))
   it("accepts version 2, or no version, with `parent`", () => {
-    expect(() => parseMacroplan(`macroplan_version = 2\n` + top + anchor)).not.toThrow()
-    expect(() => parseMacroplan(top + anchor)).not.toThrow()
+    expect(() => parseAsV3(`macroplan_version = 2\n` + top + anchor)).not.toThrow()
+    expect(() => parseAsV3(top + anchor)).not.toThrow()
   })
 })

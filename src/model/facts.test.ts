@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest"
-import { parseLegacy as parseMacroplan } from "./legacy.testutil"
-import { parseMacroplan as parseCurrent } from "./parse"
+import { parseAsV3 } from "./legacy.testutil"
+import { parseMacroplan } from "./parse"
 import { buildPlan } from "./plan"
 import { featureFacts } from "./facts"
 import { SAMPLE_PLAN } from "../data/sample"
 
-const plan = buildPlan(parseMacroplan(SAMPLE_PLAN), "2026-06-17")
+const plan = buildPlan(parseAsV3(SAMPLE_PLAN), "2026-06-17")
 const facts = (name: string) => featureFacts(plan, name)!
 
 describe("featureFacts — everything a reader needs about one Feature", () => {
@@ -50,7 +50,7 @@ describe("featureFacts — everything a reader needs about one Feature", () => {
 
   it("counts trouble below a parent, and none for a leaf", () => {
     const nested = buildPlan(
-      parseMacroplan(`
+      parseAsV3(`
 title = "N"
 [[feature]]
 name = "Epic"
@@ -76,7 +76,7 @@ countermeasure = "Pair on it."
 
 describe("featureFacts — Steps are looked up by id", () => {
   const twoDesigns = buildPlan(
-    parseCurrent(
+    parseMacroplan(
       `[[feature]]\nname = "A"\n[[feature]]\nname = "B"\n` +
         `[[step]]\nfeature = "A"\nname = "Design"\nstart = 2026-06-01\nweeks = 1\nstatus = "off-track"\n` +
         `[[step]]\nfeature = "B"\nname = "Design"\nstart = 2026-06-08\nweeks = 2\n` +

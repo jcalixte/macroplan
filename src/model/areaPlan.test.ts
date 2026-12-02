@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { parseMacroplan } from "./parse"
-import { parseLegacy } from "./legacy.testutil"
+import { parseAsV3 } from "./legacy.testutil"
 import { buildPlan } from "./plan"
 import { areaPlan } from "./areaPlan"
 
@@ -128,7 +128,7 @@ delivered = 2026-05-25
 
   it("keeps a pre-v4 Milestone that requires a nested item of the Area", () => {
     const p = buildPlan(
-      parseLegacy(`title = "T"
+      parseAsV3(`title = "T"
 
 [[feature]]
 name = "Ops"

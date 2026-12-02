@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest"
 import exampleToml from "../../docs/macroplan.example.toml?raw"
-import { PlanParseError, FORMAT_VERSION, parseMacroplan as parseCurrent } from "./parse"
-import { parseLegacy as parseMacroplan } from "./legacy.testutil"
+import { PlanParseError, FORMAT_VERSION, parseMacroplan } from "./parse"
+import { parseAsV3 } from "./legacy.testutil"
 import { buildPlan, tallyPlan } from "./plan"
 import { mondayOf, weekRange } from "./week"
 import type { FeatureRow } from "./types"
@@ -10,7 +10,7 @@ import { SAMPLE_PLAN } from "../data/sample"
 const TODAY = "2026-06-17" // a Wednesday → week of Mon 2026-06-15
 
 function rowOf(source: string, name: string): FeatureRow {
-  const plan = buildPlan(parseMacroplan(source), TODAY)
+  const plan = buildPlan(parseAsV3(source), TODAY)
   const row = plan.rows.find((r) => r.name === name)
   if (!row) throw new Error(`no row ${name}`)
   return row
@@ -109,7 +109,7 @@ describe("bar extent relative to now", () => {
 
 describe("plan derivation", () => {
   it("derives a contiguous week range and places the now line", () => {
-    const plan = buildPlan(parseMacroplan(SAMPLE_PLAN), TODAY)
+    const plan = buildPlan(parseAsV3(SAMPLE_PLAN), TODAY)
     expect(plan.weeks[0]).toBe("2026-05-25") // authored span start (lead-in before earliest Feature)
     expect(plan.weeks.at(-1)).toBe("2026-08-03") // authored span end (trailing past last marker)
     // contiguous, weekly
@@ -119,7 +119,7 @@ describe("plan derivation", () => {
   })
 
   it("flags a Milestone’s unmet required Features (undelivered or delivered after the milestone)", () => {
-    const plan = buildPlan(parseMacroplan(SAMPLE_PLAN), TODAY)
+    const plan = buildPlan(parseAsV3(SAMPLE_PLAN), TODAY)
     const mvp = plan.milestones.find((m) => m.name === "MVP go-live")!
     expect(mvp.week).toBe("2026-07-06")
     // Auth delivered 06-15 (met); Payments delivered 07-20 > 07-06 (unmet); Dashboard undelivered (unmet)
@@ -132,64 +132,60 @@ describe("authored plan span (start / end)", () => {
     '[[feature]]\nname="X"\nstart=2026-06-08\noriginal=2026-06-15\ndelivered=2026-06-15\n'
 
   it("extends the range earlier to `start` and later to `end`", () => {
-    const plan = buildPlan(parseMacroplan(`start = 2026-06-01\nend = 2026-06-29\n${body}`), TODAY)
+    const plan = buildPlan(parseAsV3(`start = 2026-06-01\nend = 2026-06-29\n${body}`), TODAY)
     expect(plan.weeks).toEqual(weekRange("2026-06-01", "2026-06-29"))
     expect(plan.weeks[0]).toBe("2026-06-01") // before the earliest Feature week (06-08)
     expect(plan.weeks.at(-1)).toBe("2026-06-29") // after the last marker (06-15)
   })
 
   it("snaps authored bounds to their Monday", () => {
-    const plan = buildPlan(parseMacroplan(`start = 2026-06-03\nend = 2026-06-24\n${body}`), TODAY)
+    const plan = buildPlan(parseAsV3(`start = 2026-06-03\nend = 2026-06-24\n${body}`), TODAY)
     expect(plan.weeks[0]).toBe("2026-06-01") // Wed 06-03 → Mon 06-01
     expect(plan.weeks.at(-1)).toBe("2026-06-22") // Wed 06-24 → Mon 06-22
   })
 
   it("only extends — a marker outside the authored bounds is never clipped", () => {
     // end 06-08 is before the Feature's 06-15 delivery → the range still includes it
-    const plan = buildPlan(parseMacroplan(`start = 2026-06-08\nend = 2026-06-08\n${body}`), TODAY)
+    const plan = buildPlan(parseAsV3(`start = 2026-06-08\nend = 2026-06-08\n${body}`), TODAY)
     expect(plan.weeks[0]).toBe("2026-06-08")
     expect(plan.weeks.at(-1)).toBe("2026-06-15")
   })
 
   it("renders an empty plan across the authored bounds when there are no Features", () => {
-    const plan = buildPlan(parseMacroplan("start = 2026-06-01\nend = 2026-06-22\n"), TODAY)
+    const plan = buildPlan(parseAsV3("start = 2026-06-01\nend = 2026-06-22\n"), TODAY)
     expect(plan.rows).toHaveLength(0)
     expect(plan.weeks).toEqual(weekRange("2026-06-01", "2026-06-22"))
   })
 
   it("rejects a non-date span bound", () => {
-    expect(() => parseMacroplan("start = 123\n")).toThrow(/start/)
+    expect(() => parseAsV3("start = 123\n")).toThrow(/start/)
   })
 
   it("rejects `end` before `start`", () => {
-    expect(() => parseMacroplan("start = 2026-11-30\nend = 2026-03-01\n")).toThrow(
+    expect(() => parseAsV3("start = 2026-11-30\nend = 2026-03-01\n")).toThrow(
       /plan: `end` is before `start`/,
     )
   })
 
   it("accepts `start` and `end` in the same week", () => {
-    const plan = buildPlan(parseMacroplan("start = 2026-06-03\nend = 2026-06-01\n"), TODAY)
+    const plan = buildPlan(parseAsV3("start = 2026-06-03\nend = 2026-06-01\n"), TODAY)
     expect(plan.weeks).toEqual(["2026-06-01"])
   })
 })
 
 describe("parse validation", () => {
   it("rejects a feature missing its Original Estimate", () => {
-    expect(() => parseMacroplan('[[feature]]\nname = "A"\nstart = 2026-06-01\n')).toThrow(
-      PlanParseError,
-    )
+    expect(() => parseAsV3('[[feature]]\nname = "A"\nstart = 2026-06-01\n')).toThrow(PlanParseError)
   })
 
   it("rejects an invalid status", () => {
     expect(() =>
-      parseMacroplan(
-        '[[feature]]\nname="A"\nstart=2026-06-01\noriginal=2026-06-08\nstatus="blue"\n',
-      ),
+      parseAsV3('[[feature]]\nname="A"\nstart=2026-06-01\noriginal=2026-06-08\nstatus="blue"\n'),
     ).toThrow(/status/)
   })
 
   it("parses the bundled sample without error", () => {
-    const raw = parseMacroplan(SAMPLE_PLAN)
+    const raw = parseAsV3(SAMPLE_PLAN)
     expect(raw.features).toHaveLength(5)
     expect(raw.milestones).toHaveLength(3)
   })
@@ -199,11 +195,11 @@ describe("format version (macroplan_version)", () => {
   const feature = '[[feature]]\nname = "A"\nstart = 2026-06-01\noriginal = 2026-06-08\n'
 
   it("accepts an explicit current version", () => {
-    expect(() => parseMacroplan(`macroplan_version = 1\n${feature}`)).not.toThrow()
+    expect(() => parseAsV3(`macroplan_version = 1\n${feature}`)).not.toThrow()
   })
 
   it("accepts an absent version (defaults to current, v4)", () => {
-    const raw = parseCurrent(
+    const raw = parseMacroplan(
       feature +
         '[[feature]]\nname = "B"\n[[step]]\nfeature = "B"\nname = "S"\nstart = 2026-06-01\nweeks = 1\n',
     )
@@ -213,11 +209,11 @@ describe("format version (macroplan_version)", () => {
   })
 
   it("rejects a future/unsupported version rather than mis-rendering it", () => {
-    expect(() => parseMacroplan(`macroplan_version = 5\n${feature}`)).toThrow(/unsupported/)
+    expect(() => parseAsV3(`macroplan_version = 5\n${feature}`)).toThrow(/unsupported/)
   })
 
   it("rejects a non-integer version", () => {
-    expect(() => parseMacroplan(`macroplan_version = 1.5\n${feature}`)).toThrow(/macroplan_version/)
+    expect(() => parseAsV3(`macroplan_version = 1.5\n${feature}`)).toThrow(/macroplan_version/)
   })
 })
 
@@ -226,21 +222,21 @@ describe("feature-name uniqueness", () => {
     const dup =
       '[[feature]]\nname = "A"\nstart = 2026-06-01\noriginal = 2026-06-08\n' +
       '[[feature]]\nname = "A"\nstart = 2026-06-01\noriginal = 2026-06-15\n'
-    expect(() => parseMacroplan(dup)).toThrow(/duplicate/)
-    expect(() => parseMacroplan(dup)).toThrow(PlanParseError)
+    expect(() => parseAsV3(dup)).toThrow(/duplicate/)
+    expect(() => parseAsV3(dup)).toThrow(PlanParseError)
   })
 })
 
 describe("reference example (docs/macroplan.example.toml)", () => {
   it("conforms to the format the parser implements", () => {
-    const raw = parseMacroplan(exampleToml)
+    const raw = parseAsV3(exampleToml)
     expect(raw.title).toBe("Q3 — Checkout revamp")
     expect(raw.features).toHaveLength(12)
     expect(raw.milestones).toHaveLength(3)
   })
 
   it("bands the reference plan: ungrouped first, then Areas by first appearance", () => {
-    const plan = buildPlan(parseMacroplan(exampleToml), TODAY)
+    const plan = buildPlan(parseAsV3(exampleToml), TODAY)
     expect(plan.rows.map((r) => r.name)).toEqual([
       "Notifications", // no `area` → leading unlabelled band
       "Auth",
@@ -263,7 +259,7 @@ describe("reference example (docs/macroplan.example.toml)", () => {
   })
 
   it("derives the reference chain: Forecast after the unmoved ◯, △ from the real start", () => {
-    const plan = buildPlan(parseMacroplan(exampleToml), TODAY)
+    const plan = buildPlan(parseAsV3(exampleToml), TODAY)
     const at = (name: string) =>
       plan.rows
         .find((r) => r.name === name)!
@@ -286,7 +282,7 @@ describe("F8 — Area banding", () => {
     `[[feature]]\nname = "${name}"\nstart = 2026-06-01\noriginal = 2026-06-15\n` +
     (area === undefined ? "" : `area = ${JSON.stringify(area)}\n`)
 
-  const bandsOf = (source: string) => buildPlan(parseMacroplan(source), TODAY)
+  const bandsOf = (source: string) => buildPlan(parseAsV3(source), TODAY)
   const names = (source: string) => bandsOf(source).rows.map((r) => r.name)
 
   it("a plan with no Areas is one unlabelled band in authored order", () => {
@@ -362,7 +358,7 @@ describe("Breaks — drawn only", () => {
 
   it("snaps from/to to Mondays, and defaults `to` to the week of `from`", () => {
     const plan = buildPlan(
-      parseMacroplan(leaf + off("from = 2026-06-10\nto = 2026-06-19") + off("from = 2026-06-24")),
+      parseAsV3(leaf + off("from = 2026-06-10\nto = 2026-06-19") + off("from = 2026-06-24")),
       TODAY,
     )
     expect(plan.breaks).toEqual([
@@ -372,37 +368,34 @@ describe("Breaks — drawn only", () => {
   })
 
   it("moves no date and never widens the span", () => {
-    const plain = buildPlan(parseMacroplan(leaf), TODAY)
-    const withOff = buildPlan(
-      parseMacroplan(leaf + off("from = 2026-06-08\nto = 2026-09-28")),
-      TODAY,
-    )
+    const plain = buildPlan(parseAsV3(leaf), TODAY)
+    const withOff = buildPlan(parseAsV3(leaf + off("from = 2026-06-08\nto = 2026-09-28")), TODAY)
     expect(withOff.rows).toEqual(plain.rows)
     expect(withOff.weeks).toEqual(plain.weeks)
   })
 
   it("rejects `to` before `from`, and a missing `from`", () => {
-    expect(() => parseMacroplan(off("from = 2026-06-15\nto = 2026-06-08"))).toThrow(
+    expect(() => parseAsV3(off("from = 2026-06-15\nto = 2026-06-08"))).toThrow(
       /break "Break": `to` is before `from`/,
     )
-    expect(() => parseMacroplan(off(""))).toThrow(/missing `from`/)
+    expect(() => parseAsV3(off(""))).toThrow(/missing `from`/)
   })
 
   it("rejects a misspelled block header instead of dropping it", () => {
-    expect(() => parseMacroplan(`[[brake]]\nname = "Break"\nfrom = 2026-06-15\n`)).toThrow(
+    expect(() => parseAsV3(`[[brake]]\nname = "Break"\nfrom = 2026-06-15\n`)).toThrow(
       /unknown block \[\[brake\]\]/,
     )
-    expect(() => parseMacroplan(`dates = [2026-06-15]\n${leaf}`)).not.toThrow()
+    expect(() => parseAsV3(`dates = [2026-06-15]\n${leaf}`)).not.toThrow()
   })
 
   it("accepts `to` in the same week as `from`", () => {
-    expect(() => parseMacroplan(off("from = 2026-06-19\nto = 2026-06-15"))).not.toThrow()
+    expect(() => parseAsV3(off("from = 2026-06-19\nto = 2026-06-15"))).not.toThrow()
   })
 })
 
 describe("tallyPlan — the at-a-glance readout above the grid", () => {
   it("counts every Feature of the sample by state, and milestones with unmet requirements", () => {
-    const t = tallyPlan(buildPlan(parseMacroplan(SAMPLE_PLAN), TODAY))
+    const t = tallyPlan(buildPlan(parseAsV3(SAMPLE_PLAN), TODAY))
     expect(t).toEqual({
       features: 5,
       onTime: 1,
@@ -435,7 +428,7 @@ weeks = 1
 status = "at-risk"
 countermeasure = "Pair on the vendor API"
 `
-    const t = tallyPlan(buildPlan(parseMacroplan(src), TODAY))
+    const t = tallyPlan(buildPlan(parseAsV3(src), TODAY))
     expect(t.features).toBe(2)
     expect(t.slipping).toBe(1) // Cart, due 06-08, is overdue
     expect(t.atRisk).toBe(1)
@@ -455,10 +448,12 @@ name = "Build"
 weeks = 2
 delivered = 2026-06-15
 `
-    const derived = tallyPlan(buildPlan(parseCurrent(`[[feature]]\nname = "Pay"\n` + steps), TODAY))
+    const derived = tallyPlan(
+      buildPlan(parseMacroplan(`[[feature]]\nname = "Pay"\n` + steps), TODAY),
+    )
     expect(derived).toMatchObject({ features: 2, onTime: 2, late: 0 })
     const promised = `[[feature]]\nname = "Pay"\noriginal = 2026-06-08\n` + steps
-    const t = tallyPlan(buildPlan(parseCurrent(promised), TODAY))
+    const t = tallyPlan(buildPlan(parseMacroplan(promised), TODAY))
     expect(t).toMatchObject({ features: 3, onTime: 2, late: 1 })
   })
 
@@ -473,7 +468,7 @@ name = "Build"
 start = 2026-06-15
 weeks = 3
 `
-    const t = tallyPlan(buildPlan(parseCurrent(src), TODAY))
+    const t = tallyPlan(buildPlan(parseMacroplan(src), TODAY))
     expect(t).toMatchObject({ features: 2, inFlight: 1, slipping: 1, slipCauses: 1 })
   })
 
@@ -504,7 +499,7 @@ start = 2026-07-06
 original = 2026-07-13
 `
     // Now is 06-15: Cart (due 06-01) is overdue and pushes Pay and Receipt.
-    const t = tallyPlan(buildPlan(parseMacroplan(src), TODAY))
+    const t = tallyPlan(buildPlan(parseAsV3(src), TODAY))
     expect(t).toMatchObject({ planned: 1, inFlight: 1, slipping: 3, slipCauses: 1 })
   })
 })
