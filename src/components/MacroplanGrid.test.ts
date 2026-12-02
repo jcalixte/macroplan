@@ -371,6 +371,23 @@ describe("MacroplanGrid — nested Features (F10, F11)", () => {
   })
 })
 
+describe("MacroplanGrid — one-week bar", () => {
+  const source = `[[feature]]
+name = "Quick"
+start = 2026-06-01
+original = 2026-06-01
+`
+  const w = mount(MacroplanGrid, {
+    props: { plan: buildPlan(parseMacroplan(source), "2026-06-03") },
+  })
+
+  it("draws a short ┣━ stub before the glyph when start and end share a week", () => {
+    const cell = w.findAll(".cell").find((c) => c.find(".glyph").exists())!
+    expect(cell.find(".riser.stub").exists()).toBe(true)
+    expect(cell.find(".bar.stub").exists()).toBe(true)
+  })
+})
+
 describe("MacroplanGrid — Breaks", () => {
   const source = `[[feature]]
 name = "X"

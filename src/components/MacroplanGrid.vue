@@ -166,6 +166,9 @@ interface Cell {
   line: "none" | "right" | "left" | "full"
   dashed: boolean // past the latest estimate, up to the Forecast
   isStart: boolean
+  // the start week also holds a glyph (a one-week bar, say): its halo would
+  // hide the riser, so the riser steps left of it with a short line in
+  stub: boolean
   glyph: string
   glyphCls: string
   slipForecast: boolean // a Forecast after the latest estimate: a dashed △, not ◌
@@ -191,10 +194,12 @@ const matrix = computed<Cell[][]>(() =>
         row.forecastWeek != null &&
         w > row.committedEndWeek &&
         w <= row.forecastWeek
+      const isStart = inBar && w === row.startWeek
       return {
         line,
         dashed,
-        isStart: inBar && w === row.startWeek,
+        isStart,
+        stub: isStart && m != null,
         glyph: m ? GLYPH[m] : "",
         glyphCls: m ? MARKER_CLASS[m] : "",
         slipForecast: m === "forecast" && w === row.forecastWeek,
@@ -472,7 +477,16 @@ const bandStyle = computed(() => ({
             class="lead"
             :class="[cell.lead, TONE_TEXT[tone(row)]]"
           ></i>
-          <i v-if="cell.isStart" class="riser" :class="TONE_TEXT[tone(row)]"></i>
+          <i
+            v-if="cell.stub"
+            class="bar stub"
+            :class="[TONE_TEXT[tone(row)], { dashed: cell.dashed }]"
+          ></i>
+          <i
+            v-if="cell.isStart"
+            class="riser"
+            :class="[TONE_TEXT[tone(row)], { stub: cell.stub }]"
+          ></i>
           <span v-if="cell.slipForecast" class="glyph" :class="cell.glyphCls"
             ><svg class="tri-dash" viewBox="0 0 12 12" role="img" :aria-label="t.grid.forecastSlip">
               <path d="M6 1.6 L11 10.4 H1 Z" /></svg
@@ -584,6 +598,8 @@ const bandStyle = computed(() => ({
 .macroplan {
   --name-w: 16rem;
   --wk: 3.5rem;
+  /* how far a stub riser sits left of centre: just clear of a glyph's halo */
+  --stub: 1.05rem;
   --area-w: 0rem; /* set inline: 2rem or more once any Feature has an Area */
 }
 /* A phone: NAME_W / WK in the script follow these. 2.75rem keeps a Week a
@@ -988,6 +1004,11 @@ const bandStyle = computed(() => ({
   left: 50%;
   right: 0;
 } /* starts at the first glyph, runs right */
+/* The riser's way in when a glyph sits on the start week: ┣━ before the symbol. */
+.bar.stub {
+  left: calc(50% - var(--stub));
+  right: 50%;
+}
 /* Past the latest estimate, up to the Forecast: computed, not committed. */
 .bar.dashed {
   background: repeating-linear-gradient(to right, currentColor 0 4px, transparent 4px 7px);
@@ -1020,6 +1041,9 @@ const bandStyle = computed(() => ({
   transform: translate(-50%, -50%);
   background: currentColor;
   opacity: 0.55;
+}
+.riser.stub {
+  left: calc(50% - var(--stub));
 }
 .glyph {
   position: relative;
