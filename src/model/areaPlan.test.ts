@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest"
 import { parseMacroplan } from "./parse"
 import { parseAsV3 } from "./legacy.testutil"
 import { buildPlan } from "./plan"
-import { areaPlan } from "./areaPlan"
+import { areaPlan, areasPlan, matchAreas } from "./areaPlan"
 
 const TODAY = "2026-06-17"
 
@@ -190,5 +190,63 @@ delivered = 2026-03-09
     expect(areaPlan(plan, "Nope")).toBeNull()
     expect(areaPlan(plan, "")).toBeNull()
     expect(plan.bands[0].area).toBeUndefined()
+  })
+})
+
+describe("areasPlan", () => {
+  const plan = build()
+
+  it("keeps the chosen bands in plan order, renumbered", () => {
+    const p = areasPlan(plan, ["Comms", "Training"], "Training, Comms")!
+    expect(p.bands).toEqual([
+      { area: "Training", start: 0, span: 4 },
+      { area: "Comms", start: 4, span: 1 },
+    ])
+    expect(p.rows.map((r) => r.id)).toEqual(["Course", "Coach", "Coach › A", "Coach › B", "Pitch"])
+  })
+
+  it("keeps a Milestone's Features from every chosen Area", () => {
+    const p = areasPlan(plan, ["Training", "Comms"], "x")!
+    expect(p.milestones[0].requires).toEqual(["Course", "Pitch"])
+  })
+
+  it("keeps the Area-less band, unlabelled", () => {
+    const p = areasPlan(plan, [null], "No Area")!
+    expect(p.bands).toEqual([{ start: 0, span: 1 }])
+    expect(p.rows.map((r) => r.id)).toEqual(["Loose"])
+    expect(p.weeks[0]).toBe("2026-05-04")
+    expect(p.milestones).toEqual([])
+  })
+
+  it("spans the union of the chosen Areas' rows", () => {
+    const p = areasPlan(plan, [null, "Comms"], "x")!
+    expect(p.weeks[0]).toBe("2026-05-04")
+    expect(p.weeks.at(-1)).toBe("2026-07-06")
+  })
+
+  it("titles it Plan · label", () =>
+    expect(areasPlan(plan, ["Comms"], "Comms")!.title).toBe("Rollout · Comms"))
+
+  it("is null when no key names a band", () => expect(areasPlan(plan, ["Nope"], "x")).toBeNull())
+
+  it("leaves areaPlan unchanged", () =>
+    expect(areaPlan(plan, "Training")).toEqual(areasPlan(plan, ["Training"], "Training")))
+})
+
+describe("matchAreas", () => {
+  const plan = build()
+
+  it("matches ignoring case and space, in plan order", () =>
+    expect(matchAreas(plan, [" comms ", "TRAINING"])).toEqual(["Training", "Comms"]))
+
+  it("reads an empty name as the Area-less band", () =>
+    expect(matchAreas(plan, [""])).toEqual([null]))
+
+  it("drops unknown names and duplicates", () =>
+    expect(matchAreas(plan, ["Nope", "Comms", "comms"])).toEqual(["Comms"]))
+
+  it("drops an empty name when every Feature has an Area", () => {
+    const p = areasPlan(plan, ["Comms"], "x")!
+    expect(matchAreas(p, [""])).toEqual([])
   })
 })
