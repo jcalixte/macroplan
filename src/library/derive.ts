@@ -1,5 +1,5 @@
 import { shallowRef, computed, watch, type Ref } from "vue"
-import { parseMacroplan } from "../model/parse"
+import { PlanParseError, parseMacroplan } from "../model/parse"
 import { buildPlan } from "../model/plan"
 import { longTextHints, versionHint } from "../model/hints"
 import type { Plan } from "../model/types"
@@ -13,12 +13,21 @@ import type { Plan } from "../model/types"
 export function useDerivedPlan(source: Ref<string>) {
   const lastGood = shallowRef<Plan | null>(null)
 
-  const parsed = computed<{ plan: Plan | null; error: string | null; version?: number }>(() => {
+  const parsed = computed<{
+    plan: Plan | null
+    error: string | null
+    errorLines: number[]
+    version?: number
+  }>(() => {
     try {
       const raw = parseMacroplan(source.value)
-      return { plan: buildPlan(raw), error: null, version: raw.version }
+      return { plan: buildPlan(raw), error: null, errorLines: [], version: raw.version }
     } catch (e) {
-      return { plan: null, error: e instanceof Error ? e.message : String(e) }
+      return {
+        plan: null,
+        error: e instanceof Error ? e.message : String(e),
+        errorLines: e instanceof PlanParseError ? e.lines : [],
+      }
     }
   })
 
@@ -33,6 +42,7 @@ export function useDerivedPlan(source: Ref<string>) {
   return {
     plan: computed(() => parsed.value.plan ?? lastGood.value),
     error: computed(() => parsed.value.error),
+    errorLines: computed(() => parsed.value.errorLines),
     hints: computed(() => (parsed.value.plan ? longTextHints(parsed.value.plan) : [])),
     versionHint: computed(() => (parsed.value.plan ? versionHint(parsed.value.version) : null)),
     resetLastGood: () => {

@@ -1,6 +1,8 @@
 export default {
   sourceLabel: "Macroplan TOML source",
   cantParse: "Can’t parse:",
+  goToLine: (line: number) => `Line ${line}`,
+  moreLines: (count: number) => `and ${count} more`,
   tooLong: "Too long for one line:",
   longText: (id: string, field: string, length: number, limit: number) =>
     `${id}: \`${field}\` is ${length} characters, keep it within ${limit}`,

@@ -148,6 +148,7 @@ export function useMacroplan(): Library {
     source,
     plan: derived.plan,
     error: derived.error,
+    errorLines: derived.errorLines,
     hints: derived.hints,
     versionHint: derived.versionHint,
     expanded: computed<ReadonlySet<string>>(() => new Set(active.value.expanded ?? [])),

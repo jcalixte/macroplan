@@ -224,6 +224,43 @@ describe("PlanEditor length hints", () => {
   })
 })
 
+describe("PlanEditor error lines", () => {
+  const source = "a = 1\nb = 2\nc = 3\nd = 4\n"
+
+  it("marks the lines the error points at in the gutter", async () => {
+    const w = mountEditor(source)
+    await w.setProps({ error: "boom", errorLines: [2, 4] })
+    const wrong = w.findAll(".gutter-line.wrong").map((l) => l.text())
+    expect(wrong).toEqual(["2", "4"])
+    expect(w.findAll(".wrong-line")).toHaveLength(2)
+  })
+
+  it("names them in the error bar, and a click puts the caret on the line", async () => {
+    const w = mountEditor(source)
+    await w.setProps({ error: "boom", errorLines: [3] })
+    const button = w.find(".editor-error .error-line")
+    expect(button.text()).toBe("Line 3")
+    await button.trigger("click")
+    const el = w.find("textarea").element as HTMLTextAreaElement
+    expect(el.selectionStart).toBe(source.indexOf("c = 3"))
+    expect(w.find(".gutter-line.current").text()).toBe("3")
+  })
+
+  it("lists a handful and counts the rest", async () => {
+    const w = mountEditor("\n".repeat(10))
+    await w.setProps({ error: "boom", errorLines: [1, 2, 3, 4, 5, 6, 7] })
+    expect(w.findAll(".editor-error .error-line")).toHaveLength(5)
+    expect(w.find(".editor-error").text()).toContain("and 2 more")
+  })
+
+  it("marks nothing once the error is gone", async () => {
+    const w = mountEditor(source)
+    await w.setProps({ error: null, errorLines: [2] })
+    expect(w.find(".gutter-line.wrong").exists()).toBe(false)
+    expect(w.find(".wrong-line").exists()).toBe(false)
+  })
+})
+
 describe("PlanEditor version hint", () => {
   const hint: VersionHint = { kind: "undeclared", latest: 3 }
 

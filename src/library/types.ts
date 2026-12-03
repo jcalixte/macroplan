@@ -49,6 +49,8 @@ export interface Library {
   source: WritableComputedRef<string>
   plan: ComputedRef<Plan | null>
   error: ComputedRef<string | null>
+  /** The 1-based source lines the parse error points at. */
+  errorLines: ComputedRef<number[]>
   hints: ComputedRef<LongTextHint[]>
   versionHint: ComputedRef<VersionHint | null>
   expanded: ComputedRef<ReadonlySet<string>>

@@ -16,6 +16,8 @@ const props = withDefaults(
   defineProps<{
     modelValue: string
     error: string | null
+    /** The 1-based lines the error points at: marked, and listed to jump to. */
+    errorLines?: number[]
     hints?: LongTextHint[]
     versionHint?: VersionHint | null
     readonly?: boolean
@@ -25,7 +27,14 @@ const props = withDefaults(
     /** Other Colleagues' carets in a shared plan. */
     carets?: RemoteCaret[]
   }>(),
-  { hints: () => [], versionHint: null, readonly: false, history: "native", carets: () => [] },
+  {
+    errorLines: () => [],
+    hints: () => [],
+    versionHint: null,
+    readonly: false,
+    history: "native",
+    carets: () => [],
+  },
 )
 const emit = defineEmits<{
   "update:modelValue": [value: string]
@@ -343,6 +352,27 @@ watch(
   () => nextTick(trackCaret),
 )
 
+// ── Error lines ──────────────────────────────────────────────────────────────
+// Listed in the error bar up to this many; every one is marked in the gutter.
+const LISTED_LINES = 5
+const wrongLines = computed(() => new Set(props.errorLines))
+const listedLines = computed(() => props.errorLines.slice(0, LISTED_LINES))
+
+/** Put the caret at the start of `line` (1-based) and bring it into view. */
+function goToLine(line: number) {
+  const el = textarea.value
+  if (!el) return
+  const at = starts.value[Math.min(line, starts.value.length) - 1] ?? 0
+  el.focus()
+  el.setSelectionRange(at, at)
+  const top = metrics.value.padTop + (line - 1) * metrics.value.lineHeight
+  if (top < el.scrollTop || top + metrics.value.lineHeight > el.scrollTop + el.clientHeight) {
+    el.scrollTop = Math.max(0, top - el.clientHeight / 3)
+  }
+  syncScroll()
+  trackCaret()
+}
+
 // ── Remote carets ────────────────────────────────────────────────────────────
 // The name flag shows for a while after a caret moves, then folds to a tab.
 const NAME_SHOWN_MS = 2000
@@ -398,7 +428,7 @@ const remote = computed(() =>
             v-for="n in lineTotal"
             :key="n"
             class="gutter-line"
-            :class="{ current: n - 1 === caretLine }"
+            :class="{ current: n - 1 === caretLine, wrong: error && wrongLines.has(n) }"
           >
             {{ n }}
           </div>
@@ -406,6 +436,14 @@ const remote = computed(() =>
       </div>
       <div class="surface">
         <div ref="backdrop" class="backdrop" aria-hidden="true" v-html="highlighted" />
+        <div v-if="error && errorLines.length" class="wrong-lines" aria-hidden="true">
+          <div
+            v-for="n in errorLines"
+            :key="n"
+            class="wrong-line"
+            :style="{ top: metrics.padTop + (n - 1) * metrics.lineHeight - scroll.top + 'px' }"
+          />
+        </div>
         <div v-if="remote.length" class="remote" aria-hidden="true">
           <div
             class="remote-content"
@@ -484,6 +522,20 @@ const remote = computed(() =>
     </div>
     <div v-if="error" class="editor-error" role="alert">
       <span class="font-semibold">{{ t.editor.cantParse }}</span> {{ error }}
+      <span v-if="listedLines.length" class="error-lines">
+        <button
+          v-for="n in listedLines"
+          :key="n"
+          type="button"
+          class="error-line"
+          @click="goToLine(n)"
+        >
+          {{ t.editor.goToLine(n) }}
+        </button>
+        <span v-if="errorLines.length > listedLines.length">{{
+          t.editor.moreLines(errorLines.length - listedLines.length)
+        }}</span>
+      </span>
     </div>
     <template v-else>
       <div v-if="hintLines.length" class="editor-hint" role="status">
@@ -543,6 +595,16 @@ const remote = computed(() =>
 .code:focus-within .gutter-line.current {
   color: var(--color-base-content);
 }
+/* A line the parse error points at: the number in error ink, on the tint
+   .wrong-line carries across the text. */
+.gutter-line.wrong,
+.code:focus-within .gutter-line.wrong {
+  margin-right: -0.5rem;
+  padding-right: 0.5rem;
+  color: var(--color-ink-error);
+  font-weight: 700;
+  background: color-mix(in oklch, var(--color-error) 16%, transparent);
+}
 .surface {
   position: relative;
   min-width: 0;
@@ -584,6 +646,21 @@ const remote = computed(() =>
    and the system one alike. */
 .backdrop :deep(pre.shiki span) {
   color: light-dark(var(--shiki-light), var(--shiki-dark));
+}
+/* Over the highlighted copy, under the transparent input. */
+.wrong-lines {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.wrong-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--code-line);
+  background: color-mix(in oklch, var(--color-error) 12%, transparent);
 }
 /* Other Colleagues' carets: above the highlighted copy, under the transparent
    input, and never in the way of the pointer. */
@@ -744,6 +821,30 @@ const remote = computed(() =>
   background: var(--color-base-200);
   color: color-mix(in oklch, var(--color-base-content) 70%, transparent);
   border-top: 1px solid var(--color-base-300);
+}
+.editor-error .error-lines {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  margin-left: 0.5rem;
+}
+.editor-error .error-line {
+  padding: 0 0.35rem;
+  border: 1px solid color-mix(in oklch, currentColor 45%, transparent);
+  border-radius: 0.25rem;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.editor-error .error-line:hover {
+  background: color-mix(in oklch, currentColor 14%, transparent);
+}
+.editor-error .error-line:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
 }
 .editor-error {
   padding: 0.6rem 1rem;

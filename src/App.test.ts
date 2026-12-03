@@ -856,6 +856,7 @@ describe("App — the shared Library", () => {
       source: computed({ get: () => source.value, set: (v) => (source.value = v) }),
       plan: derived.plan,
       error: derived.error,
+      errorLines: derived.errorLines,
       hints: derived.hints,
       versionHint: derived.versionHint,
       expanded: computed(() => new Set<string>()),

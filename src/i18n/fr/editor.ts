@@ -5,6 +5,8 @@ import type en from "../en/editor"
 export default {
   sourceLabel: "Source TOML du Macroplan",
   cantParse: "Lecture impossible :",
+  goToLine: (line: number) => `Ligne ${line}`,
+  moreLines: (count: number) => `et ${count} de plus`,
   tooLong: "Trop long pour une ligne :",
   longText: (id: string, field: string, length: number, limit: number) =>
     `${id} : \`${field}\` fait ${length} caractères, restez sous ${limit}`,

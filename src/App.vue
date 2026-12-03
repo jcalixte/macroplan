@@ -59,6 +59,7 @@ const {
   source,
   plan,
   error,
+  errorLines,
   hints,
   versionHint,
   expanded,
@@ -948,6 +949,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           :readonly="readonly"
           :history="synced ? 'custom' : 'native'"
           :error="error"
+          :error-lines="errorLines"
           :hints="hints"
           :version-hint="versionHint"
           :carets="presenceCarets"

@@ -560,6 +560,7 @@ export async function createSharedLibrary(
     source,
     plan: derived.plan,
     error: derived.error,
+    errorLines: derived.errorLines,
     hints: derived.hints,
     versionHint: derived.versionHint,
     expanded,
