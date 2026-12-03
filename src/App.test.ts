@@ -568,6 +568,83 @@ describe("App — Area filter", () => {
     expect(commandIds(w).some((id) => id.startsWith("show-"))).toBe(false)
   })
 
+  describe("exports", () => {
+    const TITLED = 'title = "Rollout"\n' + MIXED
+    function stubClipboard() {
+      const write = vi.fn(async (items: ClipboardItem[]) => {
+        await items[0].getType("image/png")
+      })
+      vi.stubGlobal("navigator", { ...navigator, clipboard: { write } })
+      vi.stubGlobal(
+        "ClipboardItem",
+        class {
+          items: Record<string, Promise<Blob>>
+          constructor(items: Record<string, Promise<Blob>>) {
+            this.items = items
+          }
+          getType(t: string) {
+            return this.items[t]
+          }
+        },
+      )
+    }
+    afterEach(() => vi.unstubAllGlobals())
+
+    // The title of what the renderer was handed, and whether the hidden host was up.
+    function capture() {
+      const seen = { title: "", host: false }
+      vi.mocked(toBlob).mockImplementationOnce(async (node) => {
+        seen.title = (node as HTMLElement).querySelector(".plan-title")?.textContent ?? ""
+        seen.host = !!document.querySelector(".area-host")
+        return new Blob(["png"])
+      })
+      return seen
+    }
+    const copyButton = (w: W) =>
+      w.find('button[title="Copy the rendered plan to the clipboard as a PNG"]')
+    const menuItems = (w: W) => w.find(".area-menu").findAll("li button")
+
+    it("Copy PNG exports the whole plan while filtered", async () => {
+      const w = mountAt("/?area=Comms", TITLED)
+      stubClipboard()
+      const seen = capture()
+      await copyButton(w).trigger("click")
+      await flushPromises()
+      expect(seen).toEqual({ title: "Rollout", host: true })
+      expect(w.find(".area-host").exists()).toBe(false)
+    })
+
+    it("Download PNG exports the whole plan while filtered", async () => {
+      const w = mountAt("/?area=Comms", TITLED)
+      const seen = capture()
+      await (w.findComponent({ name: "CommandPalette" }).props("commands") as Command[])
+        .find((c) => c.id === "download-png")!
+        .run()
+      expect(seen.title).toBe("Rollout")
+    })
+
+    it("the Area menu keeps every Area while filtered", () => {
+      const w = mountAt("/?area=Comms", TITLED)
+      expect(menuItems(w).map((b) => b.text())).toEqual(["Current selection", "Training", "Comms"])
+      expect(menuItems(mountAt("/", TITLED)).map((b) => b.text())).toEqual(["Training", "Comms"])
+    })
+
+    it("Current selection copies the filtered view", async () => {
+      const w = mountAt("/?area=Comms", TITLED)
+      stubClipboard()
+      const seen = capture()
+      await menuItems(w)[0].trigger("click")
+      await flushPromises()
+      expect(seen).toEqual({ title: "Rollout · Comms", host: false })
+    })
+
+    it("offers selection commands only while filtered", () => {
+      const ids = ["copy-selection-png", "download-selection-png"]
+      expect(commandIds(mountAt("/?area=Comms", TITLED))).toEqual(expect.arrayContaining(ids))
+      expect(commandIds(mountAt("/", TITLED)).filter((id) => ids.includes(id))).toEqual([])
+    })
+  })
+
   it("folds all over the shown rows only", async () => {
     const nested =
       `[[feature]]\nname = "Payments"\narea = "Money"\nstart = 2026-06-01\n` +

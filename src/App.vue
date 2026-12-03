@@ -156,35 +156,60 @@ const canShare = touch.value && canShareFiles()
 
 function sharePlanPng() {
   const title = plan.value?.title ?? activeName.value
-  sharePng(exportRoot.value, exportFilename(title), title)
+  return exportWhole((t) => sharePng(t, exportFilename(title), title))
+}
+const copyPlanPng = () => exportWhole((t) => copyPng(t))
+const downloadPlanPng = () =>
+  exportWhole((t) => downloadPng(t, exportFilename(plan.value?.title ?? "")))
+
+// The current selection is what the Macroplan pane shows: the live export root.
+const selectionFilename = () =>
+  areaExportFilename(plan.value?.title ?? activeName.value, selectionLabel.value)
+const copySelection = () => copyPng(exportRoot.value)
+const downloadSelection = () => downloadPng(exportRoot.value, selectionFilename())
+
+function pickSelection() {
+  ;(document.activeElement as HTMLElement | null)?.blur()
+  if (!canShare) return copySelection()
+  return sharePng(exportRoot.value, selectionFilename(), shown.value?.title ?? "")
 }
 
-// One Area exports from its own Plan, drawn in a hidden host only for the length
-// of the export: the exporter clones what it is handed, but the host is ours to
+// A Plan other than the one on screen (one Area, or the whole plan while the
+// Areas are filtered) exports from a hidden host drawn only for the length of
+// the export: the exporter clones what it is handed, but the host is ours to
 // clear, whether the export worked or not.
-const areaExport = shallowRef<Plan | null>(null)
-const areaRoot = ref<HTMLElement>()
+const offscreen = shallowRef<Plan | null>(null)
+const offscreenRoot = ref<HTMLElement>()
 
-function areaTarget(area: string): () => Promise<HTMLElement> {
+function offscreenTarget(make: () => Plan | null): () => Promise<HTMLElement> {
   return async () => {
-    areaExport.value = plan.value && areaPlan(plan.value, area)
+    offscreen.value = make()
     await nextTick()
-    if (!areaRoot.value) throw new Error(`no Area “${area}” to export`)
-    return areaRoot.value
+    if (!offscreenRoot.value) throw new Error("nothing to export")
+    return offscreenRoot.value
   }
 }
+
+type Run = (target: ExportTarget | undefined) => Promise<void>
 
 // The export call starts before any await, so a copy stays inside Safari's
 // user-gesture window. While one export runs, a second is refused here: its
 // cleanup would pull the host out from under the first.
-async function exportArea(area: string, run: (target: ExportTarget) => Promise<void>) {
+async function exportOffscreen(make: () => Plan | null, run: Run) {
   if (busy.value) return
   try {
-    await run(areaTarget(area))
+    await run(offscreenTarget(make))
   } finally {
-    areaExport.value = null
+    offscreen.value = null
   }
 }
+
+const exportArea = (area: string, run: Run) =>
+  exportOffscreen(() => plan.value && areaPlan(plan.value, area), run)
+
+// The whole plan, whatever the Area filter shows.
+const exportWhole = (run: Run) =>
+  filter.active.value ? exportOffscreen(() => plan.value, run) : run(exportRoot.value)
 
 function areaFilename(area: string) {
   return areaExportFilename(plan.value?.title ?? activeName.value, area)
@@ -612,16 +637,32 @@ const commands = computed<Command[]>(() => {
         group: g.Export,
         label: cmd.copyPng,
         chord: { key: "c" },
-        run: () => copyPng(exportRoot.value),
+        run: copyPlanPng,
       },
       {
         id: "download-png",
         group: g.Export,
         label: cmd.downloadPng,
         chord: { key: "d" },
-        run: () => downloadPng(exportRoot.value, exportFilename(plan.value?.title ?? "")),
+        run: downloadPlanPng,
       },
     )
+    if (filter.active.value) {
+      list.push(
+        {
+          id: "copy-selection-png",
+          group: g.Export,
+          label: cmd.copySelection,
+          run: copySelection,
+        },
+        {
+          id: "download-selection-png",
+          group: g.Export,
+          label: cmd.downloadSelection,
+          run: downloadSelection,
+        },
+      )
+    }
     for (const { area } of plan.value.bands) {
       if (!area) continue
       list.push(
@@ -1013,7 +1054,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
                 class="btn btn-ghost btn-sm join-item"
                 :disabled="busy"
                 :title="t.app.copyTitle"
-                @click="copyPng(exportRoot)"
+                @click="copyPlanPng"
               >
                 <span v-if="busy" class="loading loading-spinner loading-xs"></span>
                 <svg v-else class="size-4" viewBox="0 0 24 24" aria-hidden="true">
@@ -1041,6 +1082,9 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
                   class="menu dropdown-content z-50 mt-1 w-56 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
                 >
                   <li class="menu-title">{{ areaMenuLabel }}</li>
+                  <li v-if="filter.active.value">
+                    <button @click="pickSelection">{{ t.app.currentSelection }}</button>
+                  </li>
                   <li v-for="area in areas" :key="area">
                     <button :title="t.grid.areaExport(area)" @click="pickArea(area)">
                       <span class="truncate">{{ area }}</span>
@@ -1053,7 +1097,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
               class="btn btn-ghost btn-sm"
               :disabled="busy"
               :title="t.app.downloadTitle"
-              @click="downloadPng(exportRoot, exportFilename(plan?.title ?? ''))"
+              @click="downloadPlanPng"
             >
               <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" />
@@ -1093,10 +1137,10 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
 
     <!-- The offscreen position stays on this wrapper: the renderer copies the
          captured root's computed style, so a root placed off screen draws blank. -->
-    <div v-if="areaExport" class="area-host" aria-hidden="true" inert>
-      <div ref="areaRoot" class="export-root">
-        <PlanHeader :plan="areaExport" />
-        <MacroplanGrid :plan="areaExport" :expanded="expanded" />
+    <div v-if="offscreen" class="area-host" aria-hidden="true" inert>
+      <div ref="offscreenRoot" class="export-root">
+        <PlanHeader :plan="offscreen" />
+        <MacroplanGrid :plan="offscreen" :expanded="expanded" />
       </div>
     </div>
 
