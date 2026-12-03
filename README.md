@@ -37,6 +37,7 @@ Dashboard                       ┣━━━━━━━━━━━━━━━
 - Keep a **library** of named plans in localStorage and switch between them; **export** any plan as a `.toml` file, or the rendered view as a **PNG** to share into Slack or a deck.
 - Share a plan as a **link** (`⌘K` → _Copy a link to the Macroplan_, private mode only): the whole source rides in the URL fragment, which never reaches a server. Opening the link adds the plan to the Library, or switches to an identical one already there.
 - Export one **Area** as its own PNG (pick it from the ▾ menu after _Copy PNG_, or `⌘K` → _Copy “Training” as PNG_): only its rows, its own Weeks and its Milestones.
+- Show only some **Areas** (the _Areas_ menu in the Macroplan bar, or `⌘K` → _Show only “Training”_): their rows, shrunk to their Weeks and Milestones. The choice lives in the link (`?area=Training`), and exports still offer the whole plan and every Area.
 - Stack: Vite + Vue 3 + DaisyUI · `smol-toml` (parse) · `html-to-image` (export). Two modes: a static SPA with no backend, or — when the server is given a Google client ID — a **shared Library** that Colleagues sign into and edit together live (see [Deploy](#deploy)).
 
 ## Deploy

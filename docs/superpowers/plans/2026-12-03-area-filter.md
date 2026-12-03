@@ -91,7 +91,8 @@ describe("areasPlan", () => {
     expect(p.weeks.at(-1)).toBe("2026-07-06")
   })
 
-  it("titles it Plan · label", () => expect(areasPlan(plan, ["Comms"], "Comms")!.title).toBe("Rollout · Comms"))
+  it("titles it Plan · label", () =>
+    expect(areasPlan(plan, ["Comms"], "Comms")!.title).toBe("Rollout · Comms"))
 
   it("is null when no key names a band", () => expect(areasPlan(plan, ["Nope"], "x")).toBeNull())
 
@@ -103,7 +104,8 @@ describe("matchAreas", () => {
   const plan = build()
   it("matches ignoring case and space, in plan order", () =>
     expect(matchAreas(plan, [" comms ", "TRAINING"])).toEqual(["Training", "Comms"]))
-  it("reads an empty name as the Area-less band", () => expect(matchAreas(plan, [""])).toEqual([null]))
+  it("reads an empty name as the Area-less band", () =>
+    expect(matchAreas(plan, [""])).toEqual([null]))
   it("drops unknown names and duplicates", () =>
     expect(matchAreas(plan, ["Nope", "Comms", "comms"])).toEqual(["Comms"]))
   it("drops an empty name when every Feature has an Area", () => {
@@ -151,6 +153,7 @@ export function useAreaFilter(
 ```
 
 Behaviour the tests pin:
+
 - Init reads `new URLSearchParams(location.search).getAll("area")`.
 - Every change to `names` rewrites the `area` params (delete all, append each) via `history.replaceState(history.state, "", url)`; other params and the hash stay.
 - `toggle(key)`: when inactive, choose every band key except `key`; when `key` is chosen, remove it, unless it is the only one (no-op: never an empty view); otherwise add it. If the result covers every band, `clear()`. `toggle`/`only` write names from keys (`null` → `""`), which drops stale names.
@@ -229,6 +232,7 @@ UI: the live `PlanHeader` and `MacroplanGrid` get `shown` instead of `plan`. `pa
 - Produces: the hidden host generalised. `areaExport` becomes `offscreen = shallowRef<Plan | null>`; `areaTarget(area)` becomes `offscreenTarget(make: () => Plan | null): () => Promise<HTMLElement>`; `exportArea(area, run)` becomes `exportOffscreen(make, run)`, which keeps the busy guard and the `finally` clearing. Area exports pass `() => plan.value && areaPlan(plan.value, area)`.
 
 Behaviour:
+
 - `wholeTarget(): ExportTarget` — `filter.active` ? `offscreenTarget(() => plan.value)` : `exportRoot.value`. Copy PNG, Share, Download (buttons and palette `copy-png`/`download-png`/`share-png`) all use it, through `exportOffscreen` when filtered so the host is cleared.
 - Current selection = the live `exportRoot` (already the cut Plan). While `filter.active`, the Area menu gets a first entry `t.app.currentSelection` (copy, or share on `canShare`, titled `shown.title`), followed by a divider. The palette adds `copy-selection-png` (`cmd.copySelection`) and `download-selection-png` (`cmd.downloadSelection`, filename `areaExportFilename(plan.title, label)` where label is the joined `areaLabel`s).
 
