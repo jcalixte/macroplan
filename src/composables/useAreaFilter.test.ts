@@ -127,6 +127,29 @@ describe("useAreaFilter", () => {
     expect(filter.active.value).toBe(true)
   })
 
+  it("is inactive when it names every band", () => {
+    const every = new URLSearchParams([
+      ["area", ""],
+      ["area", "training"],
+      ["area", "Comms"],
+      ["area", ODD],
+    ])
+    history.replaceState(null, "", "/?" + every.toString())
+    const { filter } = setup()
+    expect(filter.active.value).toBe(false)
+    expect(filter.shows(null)).toBe(true)
+  })
+
+  it("keeps the filter across a switch it was told to carry", async () => {
+    const { planId, filter } = setup("a")
+    filter.carryOver(() => (planId.value = "b"))
+    await nextTick()
+    expect(filter.active.value).toBe(true)
+    planId.value = "c"
+    await nextTick()
+    expect(filter.active.value).toBe(false)
+  })
+
   it("clears only on a switch between two plans", async () => {
     const { planId, filter } = setup("")
     planId.value = "a"

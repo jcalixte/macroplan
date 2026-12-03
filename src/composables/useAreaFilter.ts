@@ -15,8 +15,10 @@ export function useAreaFilter(
   const names = ref<string[]>(new URLSearchParams(location.search).getAll(PARAM))
 
   const keys = computed<AreaKey[]>(() => (plan.value ? matchAreas(plan.value, names.value) : []))
-  const active = computed(() => keys.value.length > 0)
   const all = () => plan.value?.bands.map((b) => b.area ?? null) ?? []
+  // Naming every band filters nothing, and must not retitle or re-span the plan.
+  const active = computed(() => keys.value.length > 0 && keys.value.length < all().length)
+  const visible = computed<AreaKey[]>(() => (active.value ? keys.value : all()))
 
   function set(next: string[]) {
     names.value = next
@@ -34,7 +36,7 @@ export function useAreaFilter(
   const shows = (key: AreaKey) => !active.value || keys.value.includes(key)
 
   function toggle(key: AreaKey) {
-    const shown = active.value ? keys.value : all()
+    const shown = visible.value
     if (!shown.includes(key)) return choose(all().filter((k) => k === key || shown.includes(k)))
     // Never an empty view: the last shown Area stays.
     if (shown.length > 1) choose(shown.filter((k) => k !== key))
@@ -43,11 +45,37 @@ export function useAreaFilter(
   const only = (key: AreaKey) => set([key ?? ""])
   const clear = () => set([])
 
-  // Areas belong to one plan. A shared Library sets its first plan after load,
-  // which is not a switch, so the filter from the URL survives it.
-  watch(planId, (now, before) => {
-    if (before && now !== before) clear()
-  })
+  // A plan link opening carries its filter onto the plan it creates.
+  let carry = false
+  function carryOver(switchPlan: () => void) {
+    carry = true
+    try {
+      switchPlan()
+    } finally {
+      carry = false
+    }
+  }
 
-  return { names: readonly(names), keys, active, shows, toggle, only, clear }
+  // Areas belong to one plan. A shared Library sets its first plan after load,
+  // which is not a switch, so the filter from the URL survives it. Synchronous,
+  // so a carried switch is seen while it is being carried.
+  watch(
+    planId,
+    (now, before) => {
+      if (before && now !== before && !carry) clear()
+    },
+    { flush: "sync" },
+  )
+
+  return {
+    names: readonly(names),
+    keys,
+    active,
+    visible,
+    shows,
+    toggle,
+    only,
+    clear,
+    carryOver,
+  }
 }

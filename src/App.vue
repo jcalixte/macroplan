@@ -162,16 +162,18 @@ const copyPlanPng = () => exportWhole((t) => copyPng(t))
 const downloadPlanPng = () =>
   exportWhole((t) => downloadPng(t, exportFilename(plan.value?.title ?? "")))
 
-// The current selection is what the Macroplan pane shows: the live export root.
+// The current selection is what the Macroplan pane shows, drawn off-screen so
+// it exports even while only the source is open.
 const selectionFilename = () =>
   areaExportFilename(plan.value?.title ?? activeName.value, selectionLabel.value)
-const copySelection = () => copyPng(exportRoot.value)
-const downloadSelection = () => downloadPng(exportRoot.value, selectionFilename())
+const exportSelection = (run: Run) => exportOffscreen(() => shown.value, run)
+const copySelection = () => exportSelection((t) => copyPng(t))
+const downloadSelection = () => exportSelection((t) => downloadPng(t, selectionFilename()))
 
 function pickSelection() {
   ;(document.activeElement as HTMLElement | null)?.blur()
   if (!canShare) return copySelection()
-  return sharePng(exportRoot.value, selectionFilename(), shown.value?.title ?? "")
+  return exportSelection((t) => sharePng(t, selectionFilename(), shown.value?.title ?? ""))
 }
 
 // A Plan other than the one on screen (one Area, or the whole plan while the
@@ -254,7 +256,9 @@ async function openFromLink(open: (source: string) => void) {
     source = null
     flash("err", t.value.app.toast.linkBroken)
   }
-  if (source !== null) open(source)
+  if (source !== null) {
+    filter.carryOver(() => open(source))
+  }
   if (location.hash.startsWith("#plan=")) {
     history.replaceState(history.state, "", location.pathname + location.search)
   }
@@ -267,7 +271,11 @@ function openLinkNow() {
 // The clipboard write starts before any await, so it stays inside Safari's
 // user-gesture window: the link goes in as a pending ClipboardItem, like the PNG.
 async function copyLink() {
-  const link = planLink(source.value, location.origin + location.pathname)
+  // The Area filter travels with the link; the pane layout stays the reader's.
+  const areas = new URLSearchParams(
+    filter.active.value ? filter.keys.value.map((k) => ["area", k ?? ""]) : [],
+  ).toString()
+  const link = planLink(source.value, location.origin + location.pathname + (areas && `?${areas}`))
   if (canShare) {
     try {
       await navigator.share({ url: await link, title: plan.value?.title ?? activeName.value })
@@ -371,8 +379,10 @@ const allUnfolded = computed(() => parentNames.value.every((id) => expanded.valu
 const foldAllLabel = computed(() =>
   allUnfolded.value ? t.value.app.foldAllLong : t.value.app.unfoldAllLong,
 )
+// Only the shown rows: a filtered-out Area keeps its folds.
 function toggleFoldAll() {
-  setExpanded(allUnfolded.value ? [] : parentNames.value)
+  const hidden = [...expanded.value].filter((id) => !parentNames.value.includes(id))
+  setExpanded(allUnfolded.value ? hidden : [...hidden, ...parentNames.value])
 }
 
 const { theme, choice: themeChoice, choose: chooseTheme, toggle: toggleTheme } = useTheme()
@@ -478,7 +488,8 @@ const commands = computed<Command[]>(() => {
   }
 
   if (hasNamedAreas.value) {
-    const sole = filter.keys.value.length === 1 ? filter.keys.value[0] : undefined
+    const sole =
+      filter.active.value && filter.keys.value.length === 1 ? filter.keys.value[0] : undefined
     for (const key of bandKeys.value) {
       list.push({
         id: `show-only:${key ?? ""}`,
@@ -993,7 +1004,7 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
                       type="checkbox"
                       class="checkbox checkbox-sm"
                       :checked="filter.shows(key)"
-                      :disabled="filter.keys.value.length === 1 && filter.shows(key)"
+                      :disabled="filter.visible.value.length === 1 && filter.shows(key)"
                       @change="filter.toggle(key)"
                     />
                     <span class="truncate" :class="{ italic: key === null }">{{

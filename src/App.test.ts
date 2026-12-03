@@ -540,6 +540,11 @@ describe("App — Area filter", () => {
     expect(checkbox(w, "Training").attributes("disabled")).toBeUndefined()
   })
 
+  it("keeps the only Area of a plan checked", () => {
+    const w = mountAt("/", feat("A", "Solo") + feat("B", "Solo"))
+    expect(checkbox(w, "Solo").attributes("disabled")).toBeDefined()
+  })
+
   it("Show all clears the filter", async () => {
     const w = mountAt("/?area=Comms")
     await filterMenu(w).find(".area-filter-all").trigger("click")
@@ -635,7 +640,37 @@ describe("App — Area filter", () => {
       const seen = capture()
       await menuItems(w)[0].trigger("click")
       await flushPromises()
-      expect(seen).toEqual({ title: "Rollout · Comms", host: false })
+      expect(seen).toEqual({ title: "Rollout · Comms", host: true })
+    })
+
+    it("exports the selection from the Source-only view too", async () => {
+      const w = mountAt("/?view=source&area=Comms", TITLED)
+      const seen = capture()
+      await (w.findComponent({ name: "CommandPalette" }).props("commands") as Command[])
+        .find((c) => c.id === "download-selection-png")!
+        .run()
+      expect(seen.title).toBe("Rollout · Comms")
+    })
+
+    it("copies a plan link that keeps the filter", async () => {
+      const write = vi.fn(async (_: ClipboardItem[]) => {})
+      stubClipboard()
+      vi.stubGlobal("navigator", { ...navigator, clipboard: { write } })
+      const w = mountAt("/?view=macroplan&area=Comms", TITLED)
+      void (w.findComponent({ name: "CommandPalette" }).props("commands") as Command[])
+        .find((c) => c.id === "copy-link")!
+        .run()
+      const link = await (await write.mock.calls[0][0][0].getType("text/plain")).text()
+      expect(link).toContain("?area=Comms#plan=1.")
+      expect(link).not.toContain("view=")
+    })
+
+    it("opens a plan link on its filter", async () => {
+      const w = mountAt("/?area=Comms" + (await planLink(TITLED, "")))
+      await vi.waitFor(() => expect(location.hash).toBe(""))
+      await flushPromises()
+      expect(title(w)).toBe("Rollout · Comms")
+      expect(urlAreas()).toEqual(["Comms"])
     })
 
     it("offers selection commands only while filtered", () => {
@@ -643,6 +678,31 @@ describe("App — Area filter", () => {
       expect(commandIds(mountAt("/?area=Comms", TITLED))).toEqual(expect.arrayContaining(ids))
       expect(commandIds(mountAt("/", TITLED)).filter((id) => ids.includes(id))).toEqual([])
     })
+  })
+
+  it("leaves the hidden Areas' folds alone", async () => {
+    const nested =
+      `[[feature]]\nname = "Payments"\narea = "Money"\nstart = 2026-06-01\n` +
+      `[[step]]\nname = "Contract"\nfeature = "Payments"\nweeks = 1\n` +
+      `[[feature]]\nname = "Search"\narea = "Find"\nstart = 2026-06-01\n` +
+      `[[step]]\nname = "Index"\nfeature = "Search"\nweeks = 2\n`
+    happyDOM.setURL("http://localhost:3000/?area=Money")
+    localStorage.setItem(
+      "macroplan:library",
+      JSON.stringify({
+        version: 1,
+        activeId: "p",
+        plans: [{ id: "p", name: "Areas", source: nested, expanded: ["Search"] }],
+      }),
+    )
+    const w = mount(App, { global: { stubs }, attachTo: document.body })
+    await w.find('[aria-keyshortcuts="F"]').trigger("click")
+    expect([...(liveGrid(w).props("expanded") as Set<string>)].sort()).toEqual([
+      "Payments",
+      "Search",
+    ])
+    await w.find('[aria-keyshortcuts="F"]').trigger("click")
+    expect([...(liveGrid(w).props("expanded") as Set<string>)]).toEqual(["Search"])
   })
 
   it("folds all over the shown rows only", async () => {
