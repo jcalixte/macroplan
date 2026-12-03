@@ -31,11 +31,12 @@ import CommandPalette, { type Command } from "./components/CommandPalette.vue"
 import FeatureSheet from "./components/FeatureSheet.vue"
 import FormatReference from "./components/FormatReference.vue"
 import { featureFacts } from "./model/facts"
-import { areaPlan } from "./model/areaPlan"
+import { areaPlan, areasPlan, type AreaKey } from "./model/areaPlan"
 import type { Plan } from "./model/types"
 import { useMedia, NARROW, TOUCH } from "./composables/useMedia"
 import { useTheme } from "./composables/useTheme"
 import { useZoom } from "./composables/useZoom"
+import { useAreaFilter } from "./composables/useAreaFilter"
 import { useSplitPane } from "./composables/useSplitPane"
 import {
   matches,
@@ -78,6 +79,21 @@ const { busy, toast, flash, holdToast, releaseToast, copyPng, downloadPng, share
   usePngExport()
 
 const exportRoot = ref<HTMLElement>()
+
+// ── Area filter ──────────────────────────────────────────────────────────────
+// The Macroplan pane draws only the chosen Areas, cut like an Area export.
+const filter = useAreaFilter(plan, activeId)
+const bandKeys = computed<AreaKey[]>(() => plan.value?.bands.map((b) => b.area ?? null) ?? [])
+const hasNamedAreas = computed(() => bandKeys.value.some((k) => k !== null))
+const areaLabel = (key: AreaKey) => key ?? t.value.app.noArea
+const selectionLabel = computed(() => filter.keys.value.map(areaLabel).join(", "))
+const shown = computed<Plan | null>(() => {
+  if (!plan.value || !filter.active.value) return plan.value
+  return areasPlan(plan.value, filter.keys.value, selectionLabel.value) ?? plan.value
+})
+const filterLabel = computed(() =>
+  filter.active.value ? `${t.value.app.areas} · ${filter.keys.value.length}` : t.value.app.areas,
+)
 // A trailing newline closes the last line rather than opening an empty one.
 const lineCount = computed(() => {
   const text = source.value.replace(/\n$/, "")
@@ -324,7 +340,7 @@ function cyclePlan(delta: number) {
 }
 
 const parentNames = computed(() =>
-  (plan.value?.rows ?? []).filter((r) => r.childCount > 0).map((r) => r.id),
+  (shown.value?.rows ?? []).filter((r) => r.childCount > 0).map((r) => r.id),
 )
 const allUnfolded = computed(() => parentNames.value.every((id) => expanded.value.has(id)))
 const foldAllLabel = computed(() =>
@@ -434,6 +450,22 @@ const commands = computed<Command[]>(() => {
       chord: { key: "f" },
       run: toggleFoldAll,
     })
+  }
+
+  if (hasNamedAreas.value) {
+    const sole = filter.keys.value.length === 1 ? filter.keys.value[0] : undefined
+    for (const key of bandKeys.value) {
+      list.push({
+        id: `show-only:${key ?? ""}`,
+        group: g.View,
+        label: cmd.showOnly(areaLabel(key)),
+        current: sole === key,
+        run: () => filter.only(key),
+      })
+    }
+    if (filter.active.value) {
+      list.push({ id: "show-all-areas", group: g.View, label: cmd.showAllAreas, run: filter.clear })
+    }
   }
 
   list.push({
@@ -899,6 +931,46 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
           </span>
           <span class="flex-1"></span>
           <template v-if="plan">
+            <div v-if="hasNamedAreas" class="area-filter dropdown dropdown-end">
+              <div
+                tabindex="0"
+                role="button"
+                class="btn btn-ghost btn-sm"
+                :class="{ 'btn-active': filter.active.value }"
+                :title="t.app.areasTitle"
+                :aria-label="filterLabel"
+              >
+                {{ filterLabel }}
+              </div>
+              <ul
+                tabindex="-1"
+                class="menu dropdown-content z-50 mt-1 w-56 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
+              >
+                <li v-for="key in bandKeys" :key="key ?? ''">
+                  <label class="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      class="checkbox checkbox-sm"
+                      :checked="filter.shows(key)"
+                      :disabled="filter.keys.value.length === 1 && filter.shows(key)"
+                      @change="filter.toggle(key)"
+                    />
+                    <span class="truncate" :class="{ italic: key === null }">{{
+                      areaLabel(key)
+                    }}</span>
+                  </label>
+                </li>
+                <li>
+                  <button
+                    class="area-filter-all"
+                    :disabled="!filter.active.value"
+                    @click="filter.clear()"
+                  >
+                    {{ t.app.showAll }}
+                  </button>
+                </li>
+              </ul>
+            </div>
             <button
               v-if="parentNames.length"
               class="btn btn-ghost btn-sm"
@@ -995,10 +1067,10 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
 
         <div class="min-h-0 flex-1 overflow-auto px-4 pb-4">
           <div v-if="plan" ref="exportRoot" class="export-root">
-            <PlanHeader :plan="plan" />
+            <PlanHeader :plan="shown!" />
             <MacroplanGrid
               :key="activeId"
-              :plan="plan"
+              :plan="shown!"
               :expanded="expanded"
               :presence="presenceByRow"
               :compact="narrow"
@@ -1192,7 +1264,8 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
 }
 /* DaisyUI's `join` gives its focused child `z-index: 1`, which traps the open
    menu in a layer below the grid's sticky header (20) and corner (30). */
-.area-menu {
+.area-menu,
+.area-filter {
   z-index: 40;
 }
 .pane-label {

@@ -17,6 +17,7 @@ import App from "./App.vue"
 import appSource from "./App.vue?raw"
 import { toBlob } from "html-to-image"
 import type { Command } from "./components/CommandPalette.vue"
+import type { Plan } from "./model/types"
 import { downloadSource } from "./composables/useSourceExport"
 import { SAMPLE_PLAN } from "./data/sample"
 import { useDerivedPlan } from "./library/derive"
@@ -468,6 +469,114 @@ describe("App — Area export", () => {
     await copyButton(w).trigger("click")
     await flushPromises()
     expect(host()).toBeNull()
+  })
+})
+
+describe("App — Area filter", () => {
+  const feat = (name: string, area?: string, start = "2026-06-01") =>
+    `[[feature]]\nname = "${name}"\nstart = ${start}\noriginal = 2026-06-15\n` +
+    (area ? `area = ${JSON.stringify(area)}\n` : "")
+  const MIXED = feat("Loose") + feat("Course", "Training") + feat("Pitch", "Comms", "2026-06-08")
+
+  // An earlier download can leave the page on about:blank, where a relative
+  // replaceState is ignored: set the address outright.
+  const happyDOM = (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM
+  function mountAt(url: string, source = MIXED) {
+    happyDOM.setURL(new URL(url, "http://localhost:3000/").href)
+    localStorage.setItem(
+      "macroplan:library",
+      JSON.stringify({
+        version: 1,
+        activeId: "p",
+        plans: [{ id: "p", name: "Areas", source, expanded: [] }],
+      }),
+    )
+    return mount(App, { global: { stubs }, attachTo: document.body })
+  }
+  afterEach(() => history.replaceState(null, "", "/"))
+
+  type W = ReturnType<typeof mountAt>
+  const liveGrid = (w: W) => w.findAllComponents({ name: "MacroplanGrid" })[0]
+  const rows = (w: W) => (liveGrid(w).props("plan") as Plan).rows.map((r) => r.id)
+  const title = (w: W) =>
+    (w.findAllComponents({ name: "PlanHeader" })[0].props("plan") as Plan).title
+  const filterMenu = (w: W) => w.find(".area-filter")
+  const filterButton = (w: W) => filterMenu(w).find('[role="button"]')
+  const checkbox = (w: W, label: string) =>
+    filterMenu(w)
+      .findAll("label")
+      .find((l) => l.text() === label)!
+      .find("input")
+  const urlAreas = () => new URLSearchParams(location.search).getAll("area")
+  const commandIds = (w: W) =>
+    (w.findComponent({ name: "CommandPalette" }).props("commands") as Command[]).map((c) => c.id)
+
+  it("draws only the Areas in ?area", () => {
+    const w = mountAt("/?area=comms")
+    expect(rows(w)).toEqual(["Pitch"])
+    expect(title(w)).toMatch(/· Comms$/)
+    expect((liveGrid(w).props("plan") as Plan).weeks[0]).toBe("2026-06-08")
+  })
+
+  it("shows the whole plan when no name matches", () => {
+    const w = mountAt("/?area=nope")
+    expect(rows(w)).toEqual(["Loose", "Course", "Pitch"])
+    expect(filterButton(w).text()).toBe("Areas")
+  })
+
+  it("unchecking an Area in the menu hides it and writes the URL", async () => {
+    const w = mountAt("/")
+    expect(checkbox(w, "Training").element).toHaveProperty("checked", true)
+    await checkbox(w, "Training").setValue(false)
+    expect(rows(w)).toEqual(["Loose", "Pitch"])
+    expect(urlAreas()).toEqual(["", "Comms"])
+    expect(filterButton(w).text()).toBe("Areas · 2")
+    expect(checkbox(w, "No Area").element).toHaveProperty("checked", true)
+  })
+
+  it("keeps the last shown Area checked", () => {
+    const w = mountAt("/?area=Comms")
+    expect(checkbox(w, "Comms").attributes("disabled")).toBeDefined()
+    expect(checkbox(w, "Training").attributes("disabled")).toBeUndefined()
+  })
+
+  it("Show all clears the filter", async () => {
+    const w = mountAt("/?area=Comms")
+    await filterMenu(w).find(".area-filter-all").trigger("click")
+    expect(rows(w)).toEqual(["Loose", "Course", "Pitch"])
+    expect(urlAreas()).toEqual([])
+  })
+
+  it("offers Show only per Area, No Area included", async () => {
+    const w = mountAt("/")
+    expect(commandIds(w).filter((id) => id.startsWith("show-"))).toEqual([
+      "show-only:",
+      "show-only:Training",
+      "show-only:Comms",
+    ])
+    const cmds = w.findComponent({ name: "CommandPalette" }).props("commands") as Command[]
+    expect(cmds.find((c) => c.id === "show-only:")!.label).toBe("Show only “No Area”")
+    await cmds.find((c) => c.id === "show-only:Training")!.run()
+    await nextTick()
+    expect(rows(w)).toEqual(["Course"])
+    expect(commandIds(w)).toContain("show-all-areas")
+  })
+
+  it("has no filter for a plan without Areas", () => {
+    const w = mountAt("/", feat("A") + feat("B"))
+    expect(filterMenu(w).exists()).toBe(false)
+    expect(commandIds(w).some((id) => id.startsWith("show-"))).toBe(false)
+  })
+
+  it("folds all over the shown rows only", async () => {
+    const nested =
+      `[[feature]]\nname = "Payments"\narea = "Money"\nstart = 2026-06-01\n` +
+      `[[step]]\nname = "Contract"\nfeature = "Payments"\nweeks = 1\n` +
+      `[[feature]]\nname = "Search"\narea = "Find"\nstart = 2026-06-01\n` +
+      `[[step]]\nname = "Index"\nfeature = "Search"\nweeks = 2\n`
+    const w = mountAt("/?area=Money", nested)
+    await w.find('[aria-keyshortcuts="F"]').trigger("click")
+    expect([...(liveGrid(w).props("expanded") as Set<string>)]).toEqual(["Payments"])
   })
 })
 
