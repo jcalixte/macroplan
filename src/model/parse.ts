@@ -1,15 +1,39 @@
 import * as v from "valibot"
 import { parse as parseToml } from "smol-toml"
 import { mondayOf, toYmd } from "./week"
+import { locate, type Spot } from "./locate"
 import type { RawFeature, RawPlan, StatusLevel } from "./types"
 
 /** Thrown for any malformed source — message is safe to show the author. */
 export class PlanParseError extends Error {
-  constructor(message: string) {
+  /** What the error is about, in the parsed document. */
+  readonly at: Spot | readonly Spot[]
+  /** The 1-based source lines to fix, filled in by `parseMacroplan`. */
+  lines: number[] = []
+  constructor(message: string, at: Spot | readonly Spot[] = []) {
     super(message)
     this.name = "PlanParseError"
+    this.at = at
   }
 }
+
+// Spots for the blocks and keys an error is about (see ./locate).
+const top = (...keys: string[]): Spot => ({ top: keys })
+const nth = (block: string, i: number, ...keys: string[]): Spot => ({ block, which: i, keys })
+const allOf = (block: string, ...keys: string[]): Spot => ({ block, which: () => true, keys })
+const featureNamed = (name: string, ...keys: string[]): Spot => ({
+  block: "feature",
+  which: (b) => b.name === name,
+  keys,
+})
+const stepWithId = (id: string, ...keys: string[]): Spot => ({
+  block: "step",
+  which: (b) => typeof b.feature === "string" && stepId(b.feature, String(b.name)) === id,
+  keys,
+})
+/** The block `f` was read from — mirrors `labelOf`. */
+const spotOf = (f: RawFeature, version: number, ...keys: string[]): Spot =>
+  f.kind === "step" && version >= 4 ? stepWithId(f.id, ...keys) : featureNamed(f.name, ...keys)
 
 const STATUSES = ["on-track", "at-risk", "off-track"] as const satisfies readonly StatusLevel[]
 
@@ -110,15 +134,34 @@ export function stepId(feature: string, name: string): string {
   return `${feature} › ${name}`
 }
 
-/** Parse + validate a Macroplan TOML source into the raw model. */
+/** Parse + validate a Macroplan TOML source into the raw model. Every
+ *  PlanParseError it throws carries the source `lines` to fix. */
 export function parseMacroplan(source: string): RawPlan {
   let data: Record<string, unknown>
   try {
     data = parseToml(source) as Record<string, unknown>
   } catch (e) {
-    throw new PlanParseError(e instanceof Error ? e.message : String(e))
+    throw tomlError(e)
   }
+  try {
+    return readPlan(data)
+  } catch (e) {
+    if (e instanceof PlanParseError) e.lines = locate(source, data, e.at)
+    throw e
+  }
+}
 
+/** smol-toml's message ends with a code excerpt; the editor marks the line
+ *  instead, so keep the sentence. */
+function tomlError(e: unknown): PlanParseError {
+  const message = e instanceof Error ? e.message : String(e)
+  const line = (e as { line?: unknown }).line
+  const error = new PlanParseError(message.split(/\n\s*\n/)[0])
+  if (typeof line === "number") error.lines = [line]
+  return error
+}
+
+function readPlan(data: Record<string, unknown>): RawPlan {
   const version = checkVersion(data.macroplan_version)
   const effective = version ?? FORMAT_VERSION
   rejectUnknownBlocks(data)
@@ -128,11 +171,16 @@ export function parseMacroplan(source: string): RawPlan {
   if (stepBlocks.length && effective < 4) {
     throw new PlanParseError(
       "`[[step]]` needs macroplan_version = 4 — raise the version or remove the blocks",
+      [top("macroplan_version"), allOf("step")],
     )
   }
 
   const parsed = featureBlocks.map((f, i) =>
-    readTexts(check(FeatureSchema, f, blockWhere("feature", f, i)), effective),
+    readTexts(
+      check(FeatureSchema, f, blockWhere("feature", f, i), nth("feature", i)),
+      effective,
+      i,
+    ),
   )
   requireUniqueFeatureNames(parsed)
   const features =
@@ -145,10 +193,11 @@ export function parseMacroplan(source: string): RawPlan {
   validateTrouble(features, effective)
   if (effective < 5) liftAnchorStarts(features)
 
-  const start = data.start != null ? check(Ymd, data.start, "plan", "start") : undefined
-  const end = data.end != null ? check(Ymd, data.end, "plan", "end") : undefined
+  const start =
+    data.start != null ? check(Ymd, data.start, "plan", top("start"), "start") : undefined
+  const end = data.end != null ? check(Ymd, data.end, "plan", top("end"), "end") : undefined
   if (start != null && end != null && mondayOf(end) < mondayOf(start)) {
-    throw new PlanParseError("plan: `end` is before `start`")
+    throw new PlanParseError("plan: `end` is before `start`", top("start", "end"))
   }
 
   const featureNames = new Set(parsed.map((f) => f.name))
@@ -160,12 +209,13 @@ export function parseMacroplan(source: string): RawPlan {
     features,
     milestones: asBlocks(data.milestone, "milestone").map((m, i) => {
       const where = blockWhere("milestone", m, i)
-      const milestone = check(MilestoneSchema, m, where)
+      const milestone = check(MilestoneSchema, m, where, nth("milestone", i))
       if (effective >= 4) {
         for (const name of milestone.requires) {
           if (!featureNames.has(name)) {
             throw new PlanParseError(
               `${where}: \`requires\` "${name}" names no Feature — a Milestone requires Features, not Steps`,
+              nth("milestone", i, "requires"),
             )
           }
         }
@@ -176,9 +226,12 @@ export function parseMacroplan(source: string): RawPlan {
     }),
     breaks: asBlocks(data.break, "break").map((u, i) => {
       const where = blockWhere("break", u, i)
-      const period = check(BreakSchema, u, where)
+      const period = check(BreakSchema, u, where, nth("break", i))
       if (period.to != null && mondayOf(period.to) < mondayOf(period.from)) {
-        throw new PlanParseError(`${where}: \`to\` is before \`from\``)
+        throw new PlanParseError(
+          `${where}: \`to\` is before \`from\``,
+          nth("break", i, "from", "to"),
+        )
       }
       return period
     }),
@@ -203,18 +256,20 @@ function readFeaturesV4(features: readonly TextFeature[]): RawFeature[] {
     }
     return node.name
   }
-  return features.map((f) => {
+  return features.map((f, i) => {
     const where = `feature "${f.name}"`
     if (f.parent != null) {
       throw new PlanParseError(
         `${where}: \`parent\` is gone in macroplan_version 4 — write this block as [[step]] ` +
           `with feature = "${rootNameOf(f)}", or declare macroplan_version = 3 ` +
           `(a file without macroplan_version is read as ${FORMAT_VERSION})`,
+        nth("feature", i, "parent"),
       )
     }
     if (f.weeks != null || f.reestimateWeeks.length) {
       throw new PlanParseError(
         `${where}: a Feature is dated, never sized in weeks — use \`original\` / \`reestimates\``,
+        nth("feature", i, "weeks", "reestimate_weeks"),
       )
     }
     return { ...f, id: f.name, kind: "feature" }
@@ -231,26 +286,37 @@ function readSteps(blocks: readonly unknown[], features: readonly TextFeature[])
       typeof raw.feature === "string" && raw.name != null && raw.name !== ""
         ? `step "${stepId(raw.feature, String(raw.name))}"`
         : blockWhere("step", b, i)
-    const s = check(StepSchema, b, label)
+    const s = check(StepSchema, b, label, nth("step", i))
     const where = `step "${stepId(s.feature, s.name)}"`
     if (!featureNames.has(s.feature)) {
-      throw new PlanParseError(`${where}: \`feature\` "${s.feature}" names no Feature`)
+      throw new PlanParseError(
+        `${where}: \`feature\` "${s.feature}" names no Feature`,
+        nth("step", i, "feature"),
+      )
     }
     if (raw.original != null) {
       throw new PlanParseError(
         `${where}: a Step plans its Duration — use \`weeks\`, not \`original\``,
+        nth("step", i, "original"),
       )
     }
     if (raw.reestimates != null) {
       throw new PlanParseError(
         `${where}: a Step re-estimates its Duration — use \`reestimate_weeks\`, not \`reestimates\``,
+        nth("step", i, "reestimates"),
       )
     }
     if (raw.note != null) {
-      throw new PlanParseError(`${where}: \`note\` is gone — write the \`problem\``)
+      throw new PlanParseError(
+        `${where}: \`note\` is gone — write the \`problem\``,
+        nth("step", i, "note"),
+      )
     }
     if (raw.area != null) {
-      throw new PlanParseError(`${where}: a Step sits in its Feature's Area — remove \`area\``)
+      throw new PlanParseError(
+        `${where}: a Step sits in its Feature's Area — remove \`area\``,
+        nth("step", i, "area"),
+      )
     }
     const { feature, reestimate_weeks, parent, with: withName, ...rest } = s
     return {
@@ -270,22 +336,31 @@ function readSteps(blocks: readonly unknown[], features: readonly TextFeature[])
   })
 
   const ids = new Set(steps.map((s) => s.step.id))
-  for (const { step, feature, parentName, withName } of steps) {
+  for (const [i, { step, feature, parentName, withName }] of steps.entries()) {
     const where = `step "${step.id}"`
     if (withName != null) {
       if (withName === step.name) {
-        throw new PlanParseError(`${where}: \`with\` names the Step itself`)
+        throw new PlanParseError(`${where}: \`with\` names the Step itself`, nth("step", i, "with"))
       }
       if (!ids.has(step.with!)) {
-        throw new PlanParseError(`${where}: \`with\` "${withName}" names no Step of "${feature}"`)
+        throw new PlanParseError(
+          `${where}: \`with\` "${withName}" names no Step of "${feature}"`,
+          nth("step", i, "with"),
+        )
       }
     }
     if (parentName == null) continue
     if (parentName === step.name) {
-      throw new PlanParseError(`${where}: \`parent\` names the Step itself`)
+      throw new PlanParseError(
+        `${where}: \`parent\` names the Step itself`,
+        nth("step", i, "parent"),
+      )
     }
     if (!ids.has(step.parent!)) {
-      throw new PlanParseError(`${where}: \`parent\` "${parentName}" names no Step of "${feature}"`)
+      throw new PlanParseError(
+        `${where}: \`parent\` "${parentName}" names no Step of "${feature}"`,
+        nth("step", i, "parent"),
+      )
     }
   }
   return steps.map((s) => s.step)
@@ -327,6 +402,7 @@ function requireUniqueIds(features: readonly RawFeature[]): void {
       const owner = step.id.slice(0, step.id.length - step.name.length - " › ".length)
       throw new PlanParseError(
         `feature "${feature.name}": its name collides with Step "${step.name}" of "${owner}" — rename one`,
+        [featureNamed(feature.name, "name"), stepWithId(step.id, "name")],
       )
     }
     seen.set(f.id, f)
@@ -340,7 +416,10 @@ function requireUniqueStepNames(features: readonly RawFeature[]): void {
     if (f.kind !== "step") continue
     if (seen.has(f.id)) {
       const feature = f.id.slice(0, f.id.length - f.name.length - " › ".length)
-      throw new PlanParseError(`duplicate step name "${f.name}" in "${feature}"`)
+      throw new PlanParseError(
+        `duplicate step name "${f.name}" in "${feature}"`,
+        stepWithId(f.id, "name"),
+      )
     }
     seen.add(f.id)
   }
@@ -349,7 +428,7 @@ function requireUniqueStepNames(features: readonly RawFeature[]): void {
 /** Map a block onto the raw model, reconciling the in-flight texts with the
  *  file's version (ADR-0005): v3 has `problem` and `countermeasure`; v1/v2
  *  had a single `note`, which is read as the Problem. */
-function readTexts(f: ParsedFeature, version: number): TextFeature {
+function readTexts(f: ParsedFeature, version: number, i: number): TextFeature {
   const { reestimate_weeks, note, ...rest } = f
   const where = `feature "${f.name}"`
   if (version < 3) {
@@ -357,6 +436,7 @@ function readTexts(f: ParsedFeature, version: number): TextFeature {
       if (f[key] != null) {
         throw new PlanParseError(
           `${where}: \`${key}\` needs macroplan_version = 3 — raise the version or remove the marker`,
+          [top("macroplan_version"), nth("feature", i, key)],
         )
       }
     }
@@ -367,6 +447,7 @@ function readTexts(f: ParsedFeature, version: number): TextFeature {
     throw new PlanParseError(
       `${where}: \`note\` was replaced in macroplan_version 3 — write the \`problem\` ` +
         `(and a \`countermeasure\` when at-risk), or declare macroplan_version = 2`,
+      nth("feature", i, "note"),
     )
   }
   return { ...rest, reestimateWeeks: reestimate_weeks }
@@ -393,25 +474,29 @@ function validateTrouble(features: readonly RawFeature[], version: number): void
   for (const f of features) {
     if (delivered(f)) continue
     const noun = f.kind === "step" && version >= 4 ? "Step" : "Feature"
-    const fail = (msg: string) => {
-      throw new PlanParseError(`${labelOf(f, version)}: ${msg}`)
+    const fail = (msg: string, ...keys: string[]) => {
+      throw new PlanParseError(`${labelOf(f, version)}: ${msg}`, spotOf(f, version, ...keys))
     }
     const inTrouble = f.status === "at-risk" || f.status === "off-track"
     if (f.problem != null && !inTrouble) {
       fail(
         `\`problem\` needs \`status\` at-risk or off-track — an on-track ${noun} carries no Problem`,
+        "problem",
+        "status",
       )
     }
     if (f.status === "at-risk" && f.countermeasure == null) {
-      fail(`an at-risk ${noun} needs a \`countermeasure\` — without one it is off-track`)
+      fail(`an at-risk ${noun} needs a \`countermeasure\` — without one it is off-track`, "status")
     }
     if (f.status === "off-track" && f.countermeasure != null) {
       fail(
         `an off-track ${noun} has no Countermeasure — mark it at-risk, or remove \`countermeasure\``,
+        "status",
+        "countermeasure",
       )
     }
     if (f.countermeasure != null && f.status !== "at-risk") {
-      fail('`countermeasure` needs `status = "at-risk"`')
+      fail('`countermeasure` needs `status = "at-risk"`', "countermeasure", "status")
     }
   }
 }
@@ -436,7 +521,7 @@ function rejectUnknownBlocks(data: Record<string, unknown>): void {
     if (!value.every((x) => x != null && typeof x === "object" && !Array.isArray(x))) continue
     if (value.some((x) => x instanceof Date)) continue
     const expected = BLOCKS.map((b) => `[[${b}]]`).join(", ")
-    throw new PlanParseError(`unknown block [[${key}]] — expected one of ${expected}`)
+    throw new PlanParseError(`unknown block [[${key}]] — expected one of ${expected}`, allOf(key))
   }
 }
 
@@ -446,11 +531,15 @@ function rejectUnknownBlocks(data: Record<string, unknown>): void {
 function checkVersion(value: unknown): number | undefined {
   if (value == null) return undefined
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-    throw new PlanParseError("`macroplan_version` must be a positive integer")
+    throw new PlanParseError(
+      "`macroplan_version` must be a positive integer",
+      top("macroplan_version"),
+    )
   }
   if (value > FORMAT_VERSION) {
     throw new PlanParseError(
       `unsupported macroplan_version ${value} — this build understands up to ${FORMAT_VERSION}`,
+      top("macroplan_version"),
     )
   }
   return value
@@ -472,6 +561,10 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
   if (nested && version === 1) {
     throw new PlanParseError(
       "`parent` needs macroplan_version = 2 — raise the version or remove the marker",
+      [
+        top("macroplan_version"),
+        { block: "feature", which: (b) => b.parent != null, keys: ["parent"] },
+      ],
     )
   }
 
@@ -480,10 +573,16 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
     const where = labelOf(f, version ?? FORMAT_VERSION)
     if (!v4) {
       if (f.parent === f.id) {
-        throw new PlanParseError(`${where}: \`parent\` names the feature itself`)
+        throw new PlanParseError(
+          `${where}: \`parent\` names the feature itself`,
+          featureNamed(f.name, "parent"),
+        )
       }
       if (!byId.has(f.parent)) {
-        throw new PlanParseError(`${where}: \`parent\` "${f.parent}" names no feature`)
+        throw new PlanParseError(
+          `${where}: \`parent\` "${f.parent}" names no feature`,
+          featureNamed(f.name, "parent"),
+        )
       }
     }
     childCount.set(f.parent, (childCount.get(f.parent) ?? 0) + 1)
@@ -499,6 +598,7 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
         const path = [...seen, node.id].map((id) => byId.get(id)!.name).join(" → ")
         throw new PlanParseError(
           `${labelOf(f, version ?? FORMAT_VERSION)}: \`parent\` forms a cycle (${path})`,
+          [...seen].map((id) => spotOf(byId.get(id)!, version ?? FORMAT_VERSION, "parent")),
         )
       }
       seen.add(node.id)
@@ -526,8 +626,9 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
   anchorOf.forEach((_, root) => index(root))
 
   for (const f of features) {
-    const fail = (msg: string) => {
-      throw new PlanParseError(`${labelOf(f, version ?? FORMAT_VERSION)}: ${msg}`)
+    const fail = (msg: string, ...keys: string[]) => {
+      const effective = version ?? FORMAT_VERSION
+      throw new PlanParseError(`${labelOf(f, effective)}: ${msg}`, spotOf(f, effective, ...keys))
     }
     const isParent = childCount.has(f.id)
     const isChild = f.parent != null
@@ -540,7 +641,7 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
       const derived =
         f.kind === "step" ? DERIVED_ON_STEP : v5 ? DERIVED_ON_FEATURE : DERIVED_ON_FEATURE_V4
       for (const key of derived) {
-        if (f[key] != null) fail(`\`${key}\` is derived from ${kids} — remove it`)
+        if (f[key] != null) fail(`\`${key}\` is derived from ${kids} — remove it`, key)
       }
       // A v4 file still anchored on its first Step: the Step's error says what to move.
       const anchoredOnStep = byId.get(anchorOf.get(f.id) ?? "")?.start != null
@@ -548,29 +649,37 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
         fail("missing `start` — its Steps start there")
       }
       if (f.with != null) {
-        fail(`\`with\` goes on a Step without Steps — set it on the first Step inside "${f.name}"`)
+        fail(
+          `\`with\` goes on a Step without Steps — set it on the first Step inside "${f.name}"`,
+          "with",
+        )
       }
       if (f.reestimates.length) {
         fail(
           `\`reestimates\` is derived from ${kids} — re-estimate ${v4 ? "a Step" : "a child"} instead`,
+          "reestimates",
         )
       }
       if (f.reestimateWeeks.length) {
         fail(
           `\`reestimate_weeks\` is derived from ${kids} — re-estimate ${v4 ? "a Step" : "a child"} instead`,
+          "reestimate_weeks",
         )
       }
     }
 
     if (isChild) {
-      if (!v4 && f.area != null) fail("a child Feature sits in its parent's Area — remove `area`")
+      if (!v4 && f.area != null) {
+        fail("a child Feature sits in its parent's Area — remove `area`", "area")
+      }
       if (!isParent) {
         if (!v4) {
           if (f.original != null)
-            fail("a child Feature plans its Duration — use `weeks`, not `original`")
+            fail("a child Feature plans its Duration — use `weeks`, not `original`", "original")
           if (f.reestimates.length) {
             fail(
               "a child Feature re-estimates its Duration — use `reestimate_weeks`, not `reestimates`",
+              "reestimates",
             )
           }
         }
@@ -585,22 +694,26 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
         const isAnchor = anchorOf.get(root.id) === f.id
         if (f.with != null) {
           const withName = byId.get(f.with)!.name
-          if (f.start != null) fail("`with` and `start` both set where this Step starts — keep one")
+          if (f.start != null) {
+            fail("`with` and `start` both set where this Step starts — keep one", "with", "start")
+          }
           if (isAnchor) {
             fail(
               v5
                 ? `the first Step under "${root.name}" starts at the Feature's \`start\` — it has no earlier Step to start \`with\``
                 : `the first Step under "${root.name}" anchors the chain with \`start\` — it has no earlier Step to start \`with\``,
+              "with",
             )
           }
           if (leafIndex.get(firstLeaf(f.with))! >= leafIndex.get(f.id)!) {
-            fail(`\`with\` "${withName}" must name a Step that starts before this one`)
+            fail(`\`with\` "${withName}" must name a Step that starts before this one`, "with")
           }
         }
         if (v5 && isAnchor && f.start != null) {
           fail(
             `the first Step starts at its Feature's \`start\` — move \`start\` to feature "${root.name}", ` +
               `or declare macroplan_version = 4`,
+            "start",
           )
         }
         if (
@@ -609,7 +722,7 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
           root.start != null &&
           mondayOf(f.start) < mondayOf(root.start)
         ) {
-          fail(`\`start\` is before its Feature's \`start\` (${root.start})`)
+          fail(`\`start\` is before its Feature's \`start\` (${root.start})`, "start")
         }
         if (!v5 && isAnchor && f.start == null) {
           fail(
@@ -623,6 +736,7 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
           if (w <= previous) {
             fail(
               "each `reestimate_weeks` value must be longer than the one before — a Re-estimate is a slip",
+              "reestimate_weeks",
             )
           }
           previous = w
@@ -630,10 +744,13 @@ function validateNesting(features: readonly RawFeature[], version: number | unde
       }
     } else if (!isParent) {
       if (!v4 && f.weeks != null) {
-        fail("`weeks` is for a child Feature — a top-level Feature uses `original`")
+        fail("`weeks` is for a child Feature — a top-level Feature uses `original`", "weeks")
       }
       if (!v4 && f.reestimateWeeks.length) {
-        fail("`reestimate_weeks` is for a child Feature — a top-level Feature uses `reestimates`")
+        fail(
+          "`reestimate_weeks` is for a child Feature — a top-level Feature uses `reestimates`",
+          "reestimate_weeks",
+        )
       }
       if (f.start == null) fail("missing `start`")
       if (f.original == null) fail("missing `original`")
@@ -663,7 +780,10 @@ function requireUniqueFeatureNames(features: readonly { name: string }[]): void 
   const seen = new Set<string>()
   for (const f of features) {
     if (seen.has(f.name)) {
-      throw new PlanParseError(`duplicate feature name "${f.name}" — feature names must be unique`)
+      throw new PlanParseError(
+        `duplicate feature name "${f.name}" — feature names must be unique`,
+        featureNamed(f.name, "name"),
+      )
     }
     seen.add(f.name)
   }
@@ -672,7 +792,7 @@ function requireUniqueFeatureNames(features: readonly { name: string }[]): void 
 function asBlocks(value: unknown, key: string): unknown[] {
   if (value == null) return []
   if (!Array.isArray(value)) {
-    throw new PlanParseError(`\`${key}\` must be written as [[${key}]] blocks`)
+    throw new PlanParseError(`\`${key}\` must be written as [[${key}]] blocks`, top(key))
   }
   return value
 }
@@ -686,16 +806,21 @@ function blockWhere(kind: string, block: unknown, i: number): string {
   return name != null && name !== "" ? `${kind} "${String(name)}"` : `${kind} #${i + 1}`
 }
 
-/** Validate `value` against `schema`, raising a contextual PlanParseError. */
+/** Validate `value` against `schema`, raising a contextual PlanParseError
+ *  pointed at `at` — narrowed to the offending key when the block has it. */
 function check<S extends v.GenericSchema>(
   schema: S,
   value: unknown,
   where: string,
+  at: Spot,
   field?: string,
 ): v.InferOutput<S> {
   const result = v.safeParse(schema, value)
   if (!result.success) {
-    throw new PlanParseError(`${where}: ${friendly(result.issues[0], field)}`)
+    const issue = result.issues[0]
+    const key = issue.path?.[0]?.key
+    const spot = "which" in at && typeof key === "string" ? { ...at, keys: [key] } : at
+    throw new PlanParseError(`${where}: ${friendly(issue, field)}`, spot)
   }
   return result.output
 }
