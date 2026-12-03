@@ -1,0 +1,53 @@
+import { computed, readonly, ref, watch, type Ref } from "vue"
+import { matchAreas, type AreaKey } from "../model/areaPlan"
+import type { Plan } from "../model/types"
+
+const PARAM = "area"
+
+// The Areas the Macroplan pane shows, kept in the URL (?area=…, once per Area,
+// empty for the Features with no Area) so a filtered view is a link to share.
+// Names are kept as written, never pruned by an edit: renaming an Area shows
+// the whole plan, and renaming it back brings the filter back.
+export function useAreaFilter(
+  plan: Readonly<Ref<Plan | null | undefined>>,
+  planId: Readonly<Ref<string>>,
+) {
+  const names = ref<string[]>(new URLSearchParams(location.search).getAll(PARAM))
+
+  const keys = computed<AreaKey[]>(() => (plan.value ? matchAreas(plan.value, names.value) : []))
+  const active = computed(() => keys.value.length > 0)
+  const all = () => plan.value?.bands.map((b) => b.area ?? null) ?? []
+
+  function set(next: string[]) {
+    names.value = next
+    const url = new URL(location.href)
+    url.searchParams.delete(PARAM)
+    for (const n of next) url.searchParams.append(PARAM, n)
+    history.replaceState(history.state, "", url)
+  }
+
+  function choose(chosen: AreaKey[]) {
+    if (all().every((k) => chosen.includes(k))) return set([])
+    set(chosen.map((k) => k ?? ""))
+  }
+
+  const shows = (key: AreaKey) => !active.value || keys.value.includes(key)
+
+  function toggle(key: AreaKey) {
+    const shown = active.value ? keys.value : all()
+    if (!shown.includes(key)) return choose(all().filter((k) => k === key || shown.includes(k)))
+    // Never an empty view: the last shown Area stays.
+    if (shown.length > 1) choose(shown.filter((k) => k !== key))
+  }
+
+  const only = (key: AreaKey) => set([key ?? ""])
+  const clear = () => set([])
+
+  // Areas belong to one plan. A shared Library sets its first plan after load,
+  // which is not a switch, so the filter from the URL survives it.
+  watch(planId, (now, before) => {
+    if (before && now !== before) clear()
+  })
+
+  return { names: readonly(names), keys, active, shows, toggle, only, clear }
+}
