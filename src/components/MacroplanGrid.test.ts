@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 import { mount } from "@vue/test-utils"
 import MacroplanGrid from "./MacroplanGrid.vue"
 import { parseMacroplan } from "../model/parse"
@@ -453,6 +453,50 @@ describe("MacroplanGrid — reading on a phone", () => {
     const w = mount(MacroplanGrid, { props: { plan, compact: true } })
     expect(w.find(".macroplan").classes()).toContain("compact")
     expect(mountGrid().find(".macroplan").classes()).not.toContain("compact")
+  })
+
+  it("widens the Feature column to fit its longest name, up to a cap", () => {
+    const nameW = (src: string, compact = false) => {
+      const p = buildPlan(parseMacroplan(src), "2026-06-17")
+      const w = mount(MacroplanGrid, { props: { plan: p, compact } })
+      return (w.find(".macroplan").element as HTMLElement).style.getPropertyValue("--name-w")
+    }
+    const feature = (name: string) =>
+      `[[feature]]\nname = "${name}"\nstart = 2026-06-01\noriginal = 2026-06-15\n`
+    const short = nameW(feature("Auth"))
+    const long = nameW(feature("Retail · incrémentation des compteurs"))
+    const huge = nameW(feature("x".repeat(200)))
+    expect(short).toBe("16rem")
+    expect(parseFloat(long)).toBeGreaterThan(16)
+    expect(parseFloat(long)).toBeLessThan(30)
+    expect(huge).toBe("30rem")
+    expect(nameW(feature("x".repeat(200)), true)).toBe("9rem")
+  })
+
+  it("never widens the Feature column past the room left in view", async () => {
+    const src = `[[feature]]\nname = "${"x".repeat(200)}"\nstart = 2026-06-01\noriginal = 2026-06-15\n`
+    const p = buildPlan(parseMacroplan(src), "2026-06-17") // 3 Weeks: 10.5rem
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const clientWidth = vi.spyOn(HTMLElement.prototype, "clientWidth", "get")
+    const nameW = async (px: number) => {
+      clientWidth.mockReturnValue(px)
+      const w = mount(MacroplanGrid, { props: { plan: p } })
+      await w.vm.$nextTick()
+      return (w.find(".macroplan").element as HTMLElement).style.getPropertyValue("--name-w")
+    }
+    try {
+      expect(await nameW(600)).toBe("18rem") // 37.5 − 10.5 Weeks − 9 Status
+      expect(await nameW(400)).toBe("16rem") // no room to spare: the floor holds
+    } finally {
+      clientWidth.mockRestore()
+      vi.unstubAllGlobals()
+    }
   })
 
   it("scrolls the now week into view, one past week before it", () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, useId, watch } from "vue"
+import { computed, ref, onMounted, onBeforeUnmount, useId, watch } from "vue"
 import type { Plan, FeatureRow, MarkerKind } from "../model/types"
 import { GLYPH, MARKER_CLASS, TONE_TEXT, TONE_CHIP, chipClass } from "./glyphs"
 import { rowTone as tone, trouble, rowState, slipCause, type Tone } from "../model/status"
@@ -77,7 +77,38 @@ const TONE_BORDER: Record<Tone, string> = {
 // Layout constants (must match the CSS vars --name-w / --wk / --area-w) for
 // stacking math. Grid column 1 is the Area gutter, 2 the Feature name, then
 // one column per Week — so a Week's 1-based column is its index + 3.
-const NAME_W = computed(() => (props.compact ? 9 : 16) * 16)
+// The name column fits the longest row's name (folded rows too, so unfolding
+// never shifts the Weeks), from NAME_MIN up to NAME_MAX, and never wider than
+// the room the Weeks and the Status column leave in view: a long name must not
+// cost a horizontal scrollbar. A phone keeps 9rem.
+const NAME_MIN = 16
+const NAME_MAX = 30
+const STATUS_MIN = 9 // the Status column's minmax() floor in gridStyle
+const NAME_CHAR = 0.48 // Fira Code's 0.6em advance at the 0.8rem name size
+const COUNT_CHAR = 0.45 // … at the 0.75rem child count
+// Tone border, padding (one rem per indent step), name, then the disclosure,
+// child count and trouble dot of a row with Steps, plus slack for a fallback font.
+const nameRem = (row: FeatureRow) =>
+  0.25 +
+  1.2 +
+  row.depth +
+  [...row.name].length * NAME_CHAR +
+  (row.childCount ? 2.2 + (String(row.childCount).length + 2) * COUNT_CHAR : 0) +
+  0.5
+// The scroller's width in its own unzoomed px; null until measured.
+const viewW = ref<number | null>(null)
+const nameW = computed(() => {
+  if (props.compact) return 9
+  const widest = Math.ceil(Math.max(0, ...props.plan.rows.map(nameRem)))
+  const room =
+    viewW.value == null
+      ? Infinity
+      : Math.floor(
+          viewW.value / 16 - areaRem.value - weeks.value.length * (WK.value / 16) - STATUS_MIN,
+        )
+  return Math.max(NAME_MIN, Math.min(NAME_MAX, widest, room))
+})
+const NAME_W = computed(() => nameW.value * 16)
 const WK = computed(() => (props.compact ? 2.75 : 3.5) * 16)
 const WEEK_COL_1 = 3 // grid column of the first Week
 const BAND_CHAR = 6.6 // ≈ Fira Code advance (px) at the band font size
@@ -127,6 +158,7 @@ const areaRem = computed(() => {
 // the scroll-to-now math (in the root's own unzoomed px) stay right.
 const rootStyle = computed(() => ({
   "--area-w": `${areaRem.value}rem`,
+  "--name-w": `${nameW.value}rem`,
   ...(props.zoom !== 1 && { zoom: String(props.zoom) }),
 }))
 const leadW = computed(() => areaRem.value * 16 + NAME_W.value)
@@ -314,6 +346,17 @@ const flagAnchor = (i: number) => `--flag-${i}`
 // sit off to the right: a reader's first question is "where are we now?". The
 // grid remounts per plan, so this runs once per plan, never while typing.
 const root = ref<HTMLElement>()
+let resize: ResizeObserver | undefined
+onMounted(() => {
+  const el = root.value
+  if (el && typeof ResizeObserver !== "undefined") {
+    const measure = () => (viewW.value = el.clientWidth || null)
+    measure()
+    resize = new ResizeObserver(measure)
+    resize.observe(el)
+  }
+})
+onBeforeUnmount(() => resize?.disconnect())
 onMounted(() => {
   const el = root.value
   const now = weeks.value.indexOf(props.plan.nowWeek)
@@ -610,7 +653,7 @@ const bandStyle = computed(() => ({
 
 <style scoped>
 .macroplan {
-  --name-w: 16rem;
+  --name-w: 16rem; /* set inline: fits the longest name, 16rem to 30rem */
   --wk: 3.5rem;
   /* how far a stub riser sits left of centre: just clear of a glyph's halo */
   --stub: 1.05rem;
