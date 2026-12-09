@@ -1446,6 +1446,13 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
      not the one the reader's window left it. Beats the inline on-screen width. */
   --name-w: var(--name-fit) !important;
 }
+/* The image is as wide as its widest part: the legend, laid out on one line,
+   would stretch the Status column into a blank strip. Sized out of that
+   measure, it wraps to the grid's width instead. */
+.export-root.exporting :deep(.legend) {
+  width: 0;
+  min-width: 100%;
+}
 /* Who is in the plan right now is live presence, not part of the Macroplan. */
 .export-root.exporting :deep(.presence-chip) {
   display: none;
