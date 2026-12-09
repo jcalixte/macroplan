@@ -1442,6 +1442,9 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
 }
 .export-root.exporting :deep(.macroplan) {
   overflow: visible;
+  /* An image has no scrollbar to spare: every name gets the width it asks for,
+     not the one the reader's window left it. Beats the inline on-screen width. */
+  --name-w: var(--name-fit) !important;
 }
 /* Who is in the plan right now is live presence, not part of the Macroplan. */
 .export-root.exporting :deep(.presence-chip) {

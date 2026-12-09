@@ -488,11 +488,13 @@ describe("MacroplanGrid — reading on a phone", () => {
       clientWidth.mockReturnValue(px)
       const w = mount(MacroplanGrid, { props: { plan: p } })
       await w.vm.$nextTick()
-      return (w.find(".macroplan").element as HTMLElement).style.getPropertyValue("--name-w")
+      const style = (w.find(".macroplan").element as HTMLElement).style
+      return [style.getPropertyValue("--name-w"), style.getPropertyValue("--name-fit")]
     }
     try {
-      expect(await nameW(600)).toBe("18rem") // 37.5 − 10.5 Weeks − 9 Status
-      expect(await nameW(400)).toBe("16rem") // no room to spare: the floor holds
+      // 37.5 − 10.5 Weeks − 9 Status; the export still gets the full fit
+      expect(await nameW(600)).toEqual(["18rem", "30rem"])
+      expect(await nameW(400)).toEqual(["16rem", "30rem"]) // no room to spare: the floor holds
     } finally {
       clientWidth.mockRestore()
       vi.unstubAllGlobals()

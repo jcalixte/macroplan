@@ -97,16 +97,25 @@ const nameRem = (row: FeatureRow) =>
   0.5
 // The scroller's width in its own unzoomed px; null until measured.
 const viewW = ref<number | null>(null)
+// The width the longest name asks for, before the room in view caps it. An
+// exported image has no scrollbar to spare, so it takes this one.
+const nameFit = computed(() =>
+  props.compact
+    ? 9
+    : Math.max(
+        NAME_MIN,
+        Math.min(NAME_MAX, Math.ceil(Math.max(0, ...props.plan.rows.map(nameRem)))),
+      ),
+)
 const nameW = computed(() => {
   if (props.compact) return 9
-  const widest = Math.ceil(Math.max(0, ...props.plan.rows.map(nameRem)))
   const room =
     viewW.value == null
       ? Infinity
       : Math.floor(
           viewW.value / 16 - areaRem.value - weeks.value.length * (WK.value / 16) - STATUS_MIN,
         )
-  return Math.max(NAME_MIN, Math.min(NAME_MAX, widest, room))
+  return Math.max(NAME_MIN, Math.min(nameFit.value, room))
 })
 const NAME_W = computed(() => nameW.value * 16)
 const WK = computed(() => (props.compact ? 2.75 : 3.5) * 16)
@@ -159,6 +168,7 @@ const areaRem = computed(() => {
 const rootStyle = computed(() => ({
   "--area-w": `${areaRem.value}rem`,
   "--name-w": `${nameW.value}rem`,
+  "--name-fit": `${nameFit.value}rem`,
   ...(props.zoom !== 1 && { zoom: String(props.zoom) }),
 }))
 const leadW = computed(() => areaRem.value * 16 + NAME_W.value)
