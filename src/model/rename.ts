@@ -1,10 +1,22 @@
 /**
- * Renaming a Feature in the source: its own `name`, and every place that names
- * it — a Step's `feature`, a Milestone's `requires`, a v1–v3 Feature's
- * `parent`. Works on the text, so comments, layout and quoting survive.
+ * Renaming a name in the source, along with every place that refers to it:
+ * - a Feature: its `name`, its Steps' `feature`, Milestones' `requires`, and a
+ *   v1–v3 Feature's `parent`;
+ * - a Step: its `name`, and the `parent` and `with` of its Feature's Steps;
+ * - an Area: every Feature's `area` that spells it, whatever the case;
+ * - a Milestone or a Break: its `name` alone, since nothing refers to it.
+ * Works on the text, so comments, layout and quoting survive.
  */
 import { parse as parseToml } from "smol-toml"
 import { multilineStringLines, scan, type Section } from "./locate"
+
+/** A name that F2 can rename. Milestones and Breaks need not be uniquely
+ *  named, so they are found by their place among their kind. */
+export type Target =
+  | { readonly kind: "feature"; readonly name: string }
+  | { readonly kind: "step"; readonly feature: string; readonly name: string }
+  | { readonly kind: "area"; readonly name: string }
+  | { readonly kind: "milestone" | "break"; readonly name: string; readonly index: number }
 
 /** Replace source[from..to] with `insert`. */
 export interface Replacement {
@@ -22,51 +34,113 @@ interface Token {
 }
 
 /** Which keys of which blocks name a Feature. */
-const REFERENCES: Record<string, readonly string[]> = {
+const FEATURE_REFERENCES: Record<string, readonly string[]> = {
   feature: ["name", "parent"],
   step: ["feature"],
   milestone: ["requires"],
 }
 
-/** The Feature the caret at `offset` is in: its own block, one of its Steps, or
- *  its name in a Milestone's `requires`. */
-export function featureAt(source: string, offset: number): string | null {
+/** Which keys of a Step name a Step of its Feature. */
+const STEP_REFERENCES = ["name", "parent", "with"] as const
+
+/** Two spellings that differ only in case or surrounding space are one Area. */
+const areaKey = (area: string) => area.trim().toLowerCase()
+
+/** What the caret at `offset` names: the name on its line when that line names
+ *  something else (a Step's `feature`, `parent` or `with`, a Feature's `area`
+ *  or `parent`, a string in `requires`), else its block's own. */
+export function targetAt(source: string, offset: number): Target | null {
   const doc = read(source)
   const line = doc.lineAt(offset)
-  const section = doc.sections.find(
-    (s) => s.array && s.header && s.header <= line && line <= s.last,
-  )
-  if (!section) return null
-  if (section.kind === "feature") return doc.values(section, "name")[0]?.value ?? null
-  if (section.kind === "step") return doc.values(section, "feature")[0]?.value ?? null
-  if (section.kind === "milestone") {
-    const hit = doc.values(section, "requires").find((t) => t.from <= offset && offset <= t.to)
-    return hit?.value ?? null
+  const s = doc.sections.find((s) => s.array && s.header && s.header <= line && line <= s.last)
+  if (!s) return null
+  const key = line === s.header ? null : doc.keyAt(s, line)
+  const one = (k: string) => doc.values(s, k)[0]?.value
+  const own = one("name")
+  switch (s.kind) {
+    case "feature": {
+      const area = one("area")
+      if (key === "area" && area?.trim()) return { kind: "area", name: area }
+      const parent = one("parent")
+      if (key === "parent" && parent) return { kind: "feature", name: parent }
+      return own == null ? null : { kind: "feature", name: own }
+    }
+    case "step": {
+      const feature = one("feature")
+      if (feature == null) return null
+      if (key === "feature") return { kind: "feature", name: feature }
+      const named = key === "parent" || key === "with" ? one(key) : undefined
+      if (named) return { kind: "step", feature, name: named }
+      return own == null ? null : { kind: "step", feature, name: own }
+    }
+    case "milestone":
+    case "break": {
+      if (s.kind === "milestone" && key === "requires") {
+        const hit = doc.values(s, "requires").find((t) => t.from <= offset && offset <= t.to)
+        if (hit) return { kind: "feature", name: hit.value }
+      }
+      const index = doc.blocks(s.kind).indexOf(s)
+      return own == null ? null : { kind: s.kind, name: own, index }
+    }
   }
   return null
 }
 
-/** Every Feature's name, in source order. */
-export function featureNames(source: string): string[] {
-  const doc = read(source)
-  return doc.sections
-    .filter((s) => s.array && s.kind === "feature")
-    .flatMap((s) => doc.values(s, "name").map((t) => t.value))
-}
-
-/** The edits that rename Feature `from` to `to`, in source order. */
-export function renameFeature(source: string, from: string, to: string): Replacement[] {
+/** The edits that rename `target` to `to`, in source order. */
+export function renameEdits(source: string, target: Target, to: string): Replacement[] {
   const doc = read(source)
   const out: Replacement[] = []
-  for (const s of doc.sections) {
-    const keys = s.array && s.kind ? REFERENCES[s.kind] : undefined
-    for (const key of keys ?? []) {
-      for (const t of doc.values(s, key)) {
-        if (t.value === from) out.push({ from: t.from, to: t.to, insert: quote(to, t.literal) })
+  const rewrite = (tokens: Token[], match: (value: string) => boolean) => {
+    for (const t of tokens) {
+      if (match(t.value)) out.push({ from: t.from, to: t.to, insert: quote(to, t.literal) })
+    }
+  }
+  switch (target.kind) {
+    case "feature":
+      for (const s of doc.sections) {
+        const keys = s.array && s.kind ? FEATURE_REFERENCES[s.kind] : undefined
+        for (const key of keys ?? []) rewrite(doc.values(s, key), (v) => v === target.name)
       }
+      break
+    case "step":
+      for (const s of doc.stepsOf(target.feature)) {
+        for (const key of STEP_REFERENCES) rewrite(doc.values(s, key), (v) => v === target.name)
+      }
+      break
+    case "area":
+      for (const s of doc.blocks("feature")) {
+        rewrite(doc.values(s, "area"), (v) => areaKey(v) === areaKey(target.name))
+      }
+      break
+    case "milestone":
+    case "break": {
+      const s = doc.blocks(target.kind)[target.index]
+      if (s) rewrite(doc.values(s, "name"), (v) => v === target.name)
     }
   }
   return out.sort((a, b) => a.from - b.from)
+}
+
+/** Whether `to` already names another thing of `target`'s kind, in its scope:
+ *  the plan for a Feature or an Area, its Feature for a Step. */
+export function isTaken(source: string, target: Target, to: string): boolean {
+  const doc = read(source)
+  const names = (blocks: Section[]) => blocks.flatMap((s) => doc.values(s, "name"))
+  switch (target.kind) {
+    case "feature":
+      return to !== target.name && names(doc.blocks("feature")).some((t) => t.value === to)
+    case "step":
+      return to !== target.name && names(doc.stepsOf(target.feature)).some((t) => t.value === to)
+    case "area":
+      return (
+        areaKey(to) !== areaKey(target.name) &&
+        doc
+          .blocks("feature")
+          .some((s) => doc.values(s, "area").some((t) => areaKey(t.value) === areaKey(to)))
+      )
+    default:
+      return false
+  }
 }
 
 export function applyReplacements(source: string, edits: readonly Replacement[]): string {
@@ -129,8 +203,27 @@ function read(source: string) {
     return []
   }
 
-  return { sections, lineAt, values }
+  /** The key whose value the 1-based `line` holds: the last `key =` at or above
+   *  it in section `s`, so a line inside a multi-line array counts as its key's. */
+  const keyAt = (s: Section, line: number): string | null => {
+    for (let n = Math.min(line, s.last); n >= s.first; n--) {
+      if (inString[n - 1]) continue
+      const m = KEY.exec(lines[n - 1])
+      if (m) return m[1].replace(/^["']|["']$/g, "")
+    }
+    return null
+  }
+
+  const blocks = (kind: string) => sections.filter((s) => s.array && s.kind === kind)
+
+  /** The `[[step]]` blocks of Feature `feature`. */
+  const stepsOf = (feature: string) =>
+    blocks("step").filter((s) => values(s, "feature")[0]?.value === feature)
+
+  return { sections, lineAt, values, keyAt, blocks, stepsOf }
 }
+
+const KEY = /^\s*([A-Za-z0-9_-]+|"[^"\n]*"|'[^'\n]*')\s*=/
 
 /** The single-line string starting at `at`, if one does. */
 function readString(source: string, at: number): Token | null {

@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, useId } from "vue"
 import { t } from "../i18n"
+import { stepId } from "../model/parse"
+import type { Target } from "../model/rename"
 
-// Names a Feature anew. The source edit happens in the editor; this only asks
-// for a name that is not blank and not another Feature's.
+// Gives a name anew. The source edit happens in the editor; this only asks for
+// a name that is not blank and not another's of the same kind.
 const props = defineProps<{
-  /** The Feature being renamed; null while closed. */
-  name: string | null
-  /** Every Feature's name, the renamed one included. */
-  taken: readonly string[]
+  /** What is being renamed; null while closed. */
+  target: Target | null
+  /** Whether a name already belongs to another of the target's kind. */
+  taken: (to: string) => boolean
 }>()
 const emit = defineEmits<{ rename: [to: string]; close: [] }>()
 
@@ -20,9 +22,17 @@ const draft = ref("")
 // The error waits for a first submit, so it doesn't scold mid-word.
 const tried = ref(false)
 
+const name = computed(() => props.target?.name ?? null)
+// A Step is named within its Feature, so it is shown with it.
+const shown = computed(() => {
+  const target = props.target
+  return target?.kind === "step" ? stepId(target.feature, target.name) : target?.name
+})
+
 watch(
-  () => props.name,
-  async (name) => {
+  () => props.target,
+  async (target) => {
+    const name = target?.name ?? null
     await nextTick()
     const d = dialog.value
     if (!d) return
@@ -40,9 +50,11 @@ watch(
 )
 
 const error = computed(() => {
+  const m = t.value.app.rename
   const to = draft.value.trim()
-  if (!to) return t.value.app.rename.empty
-  if (to !== props.name && props.taken.includes(to)) return t.value.app.rename.taken(to)
+  const kind = props.target?.kind
+  if (!to) return m.empty
+  if (kind && kind !== "milestone" && kind !== "break" && props.taken(to)) return m.taken[kind](to)
   return null
 })
 
@@ -50,7 +62,7 @@ function submit() {
   tried.value = true
   if (error.value) return
   const to = draft.value.trim()
-  if (to === props.name) emit("close")
+  if (to === name.value) emit("close")
   else emit("rename", to)
 }
 
@@ -70,8 +82,8 @@ function onDialogClick(e: MouseEvent) {
   >
     <form class="panel" novalidate @submit.prevent="submit">
       <header>
-        <h3 :id="titleId" class="title">{{ t.app.rename.title }}</h3>
-        <p class="from">{{ name }}</p>
+        <h3 :id="titleId" class="title">{{ target && t.app.rename.title[target.kind] }}</h3>
+        <p class="from">{{ shown }}</p>
       </header>
       <label class="field">
         <span class="label-text">{{ t.app.rename.label }}</span>
@@ -88,7 +100,7 @@ function onDialogClick(e: MouseEvent) {
         />
       </label>
       <p v-if="tried && error" :id="errorId" class="error" role="alert">{{ error }}</p>
-      <p v-else class="hint">{{ t.app.rename.hint }}</p>
+      <p v-else-if="target" class="hint">{{ t.app.rename.hint[target.kind] }}</p>
       <footer class="actions">
         <button type="button" class="btn btn-ghost" @click="emit('close')">
           {{ t.app.rename.cancel }}

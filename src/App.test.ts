@@ -17,6 +17,7 @@ import App from "./App.vue"
 import appSource from "./App.vue?raw"
 import { toBlob } from "html-to-image"
 import type { Command } from "./components/CommandPalette.vue"
+import type { Target } from "./model/rename"
 import type { Plan } from "./model/types"
 import { downloadSource } from "./composables/useSourceExport"
 import { SAMPLE_PLAN } from "./data/sample"
@@ -227,13 +228,13 @@ describe("App — keyboard layer", () => {
   })
 })
 
-describe("App — rename a Feature", () => {
-  const featureAtCaret = vi.fn<() => string | null>()
-  const renameFeature = vi.fn<(from: string, to: string) => boolean>()
+describe("App — rename", () => {
+  const targetAtCaret = vi.fn<() => Target | null>()
+  const rename = vi.fn<(target: Target, to: string) => boolean>()
   // A stand-in editor: a textarea, and the two calls the rename goes through.
   const EditorStub = defineComponent({
     setup(_, { expose }) {
-      expose({ focus: () => {}, featureAtCaret, renameFeature })
+      expose({ focus: () => {}, targetAtCaret, rename })
       return () => h("textarea", { class: "editor-stub" })
     },
   })
@@ -246,39 +247,61 @@ describe("App — rename a Feature", () => {
     target.dispatchEvent(
       new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }),
     )
+  const CADRAGE: Target = { kind: "feature", name: "Canada · Cadrage" }
 
   beforeEach(() => {
-    featureAtCaret.mockReset()
-    renameFeature.mockReset()
+    targetAtCaret.mockReset()
+    rename.mockReset().mockReturnValue(true)
   })
 
   it("asks for a new name on F2, even mid-typing, and renames through the editor", async () => {
-    featureAtCaret.mockReturnValue("Canada · Cadrage")
+    targetAtCaret.mockReturnValue(CADRAGE)
     const w = mountWithEditor()
     f2(w.find(".editor-stub").element)
     await nextTick()
     const dialog = w.findComponent({ name: "RenameDialog" })
-    expect(dialog.props("name")).toBe("Canada · Cadrage")
+    expect(dialog.props("target")).toEqual(CADRAGE)
     dialog.vm.$emit("rename", "Canada · Discovery")
     await nextTick()
     await nextTick()
-    expect(renameFeature).toHaveBeenCalledWith("Canada · Cadrage", "Canada · Discovery")
-    expect(dialog.props("name")).toBeNull()
+    expect(rename).toHaveBeenCalledWith(CADRAGE, "Canada · Discovery")
+    expect(dialog.props("target")).toBeNull()
   })
 
-  it("says where to put the caret when it is in no Feature", async () => {
-    featureAtCaret.mockReturnValue(null)
+  it("keeps a renamed Feature and its Steps unfolded", async () => {
+    const w = mountWithEditor()
+    const lib = w.vm as unknown as { $: { setupState: Record<string, unknown> } }
+    const state = lib.$.setupState as {
+      setExpanded: (ids: string[]) => void
+      expanded: Set<string>
+    }
+    state.setExpanded(["Canada · Cadrage", "Canada · Cadrage › Brief", "Other › Canada · Cadrage"])
+    targetAtCaret.mockReturnValue(CADRAGE)
+    f2(w.find(".editor-stub").element)
+    await nextTick()
+    w.findComponent({ name: "RenameDialog" }).vm.$emit("rename", "Discovery")
+    await nextTick()
+    await nextTick()
+    expect([...state.expanded]).toEqual([
+      "Discovery",
+      "Discovery › Brief",
+      "Other › Canada · Cadrage",
+    ])
+  })
+
+  it("says where to put the caret when it is on nothing to rename", async () => {
+    targetAtCaret.mockReturnValue(null)
     const w = mountWithEditor()
     f2(w.find(".editor-stub").element)
     await nextTick()
-    expect(w.findComponent({ name: "RenameDialog" }).props("name")).toBeNull()
-    expect(w.find(".toast").text()).toContain("Put the caret in a Feature")
+    expect(w.findComponent({ name: "RenameDialog" }).props("target")).toBeNull()
+    expect(w.find(".toast").text()).toContain("Put the caret on a Feature, a Step, an Area")
   })
 
   it("offers the command in the palette", () => {
     const w = mountWithEditor()
     const commands = w.findComponent({ name: "CommandPalette" }).props("commands") as Command[]
-    expect(commands.find((c) => c.id === "rename-feature")?.chord).toEqual({ key: "F2" })
+    expect(commands.find((c) => c.id === "rename")?.chord).toEqual({ key: "F2" })
   })
 })
 

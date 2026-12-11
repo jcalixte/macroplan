@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { applyReplacements, featureAt, featureNames, mapOffset, renameFeature } from "./rename"
+import { applyReplacements, isTaken, mapOffset, renameEdits, targetAt, type Target } from "./rename"
 import { parseMacroplan } from "./parse"
 
 const PLAN = `macroplan_version = 5
@@ -38,39 +38,90 @@ requires = [
 ]
 `
 
-const rename = (source: string, from: string, to: string) =>
-  applyReplacements(source, renameFeature(source, from, to))
+const rename = (source: string, target: Target, to: string) =>
+  applyReplacements(source, renameEdits(source, target, to))
+const feature = (name: string): Target => ({ kind: "feature", name })
 
-describe("featureAt", () => {
+describe("targetAt", () => {
   it("names the Feature whose block holds the caret", () => {
-    expect(featureAt(PLAN, PLAN.indexOf("area ="))).toBe("Canada · Cadrage")
-    expect(featureAt(PLAN, PLAN.indexOf("[[feature]]"))).toBe("Canada · Cadrage")
+    expect(targetAt(PLAN, PLAN.indexOf("start = 2026-12-07"))).toEqual(feature("Canada · Cadrage"))
+    expect(targetAt(PLAN, PLAN.indexOf("[[feature]]"))).toEqual(feature("Canada · Cadrage"))
   })
 
-  it("names a Step's Feature", () => {
-    expect(featureAt(PLAN, PLAN.indexOf("Ateliers"))).toBe("Canada · Cadrage")
+  it("names the Area on a Feature's `area` line", () => {
+    expect(targetAt(PLAN, PLAN.indexOf("area ="))).toEqual({ kind: "area", name: "B2B2C Canada" })
   })
 
-  it("names the Feature a Milestone's `requires` string holds under the caret", () => {
+  it("names the Step whose block holds the caret, and its Feature on its `feature` line", () => {
+    expect(targetAt(PLAN, PLAN.indexOf("weeks = 2"))).toEqual({
+      kind: "step",
+      feature: "Canada · Cadrage",
+      name: "Ateliers",
+    })
+    expect(targetAt(PLAN, PLAN.indexOf('feature = "Canada · Build"'))).toEqual(
+      feature("Canada · Build"),
+    )
+  })
+
+  it("names the Step a `parent` or `with` line points at", () => {
+    const src = `[[step]]\nfeature = "F"\nname = "B"\nwith = "A"\nparent = "P"\nweeks = 1\n`
+    expect(targetAt(src, src.indexOf("with"))).toEqual({ kind: "step", feature: "F", name: "A" })
+    expect(targetAt(src, src.indexOf("parent"))).toEqual({ kind: "step", feature: "F", name: "P" })
+  })
+
+  it("names the Feature under the caret in `requires`, else the Milestone", () => {
     const at = PLAN.indexOf('"Canada · Cadrage",') + 3
-    expect(featureAt(PLAN, at)).toBe("Canada · Cadrage")
-    expect(featureAt(PLAN, PLAN.indexOf('name = "Go"'))).toBeNull()
+    expect(targetAt(PLAN, at)).toEqual(feature("Canada · Cadrage"))
+    expect(targetAt(PLAN, PLAN.indexOf('name = "Go"'))).toEqual({
+      kind: "milestone",
+      name: "Go",
+      index: 0,
+    })
+  })
+
+  it("names a Break by its place among Breaks", () => {
+    const src = `[[break]]\nname = "Noël"\nfrom = 2026-12-21\n\n[[break]]\nname = "Noël"\nfrom = 2027-12-20\n`
+    expect(targetAt(src, src.lastIndexOf("from"))).toEqual({
+      kind: "break",
+      name: "Noël",
+      index: 1,
+    })
   })
 
   it("is null above the first block", () => {
-    expect(featureAt(PLAN, 0)).toBeNull()
+    expect(targetAt(PLAN, 0)).toBeNull()
   })
 })
 
-describe("featureNames", () => {
-  it("lists every Feature's name", () => {
-    expect(featureNames(PLAN)).toEqual(["Canada · Cadrage", "Canada · Build"])
+describe("isTaken", () => {
+  it("checks Feature names across the plan", () => {
+    expect(isTaken(PLAN, feature("Canada · Cadrage"), "Canada · Build")).toBe(true)
+    expect(isTaken(PLAN, feature("Canada · Cadrage"), "Canada · Cadrage")).toBe(false)
+    expect(isTaken(PLAN, feature("Canada · Cadrage"), "Ateliers")).toBe(false)
+  })
+
+  it("checks Step names within their Feature only", () => {
+    const step = { kind: "step", feature: "Canada · Cadrage", name: "Ateliers" } as const
+    expect(isTaken(PLAN, step, "Brief métier")).toBe(true)
+    // "Canada · Cadrage" is a Step of Canada · Build, not of Canada · Cadrage.
+    expect(isTaken(PLAN, step, "Canada · Cadrage")).toBe(false)
+  })
+
+  it("checks Areas whatever the case, but lets an Area change its own case", () => {
+    const src = `[[feature]]\nname = "A"\narea = "training"\n\n[[feature]]\nname = "B"\narea = "Comms"\n`
+    const area = { kind: "area", name: "training" } as const
+    expect(isTaken(src, area, "COMMS")).toBe(true)
+    expect(isTaken(src, area, "Training")).toBe(false)
+  })
+
+  it("never refuses a Milestone or Break name", () => {
+    expect(isTaken(PLAN, { kind: "milestone", name: "Go", index: 0 }, "Canada · Build")).toBe(false)
   })
 })
 
-describe("renameFeature", () => {
+describe("renameEdits: a Feature", () => {
   it("renames the Feature and every reference to it, and nothing else", () => {
-    const out = rename(PLAN, "Canada · Cadrage", "Canada · Discovery")
+    const out = rename(PLAN, feature("Canada · Cadrage"), "Canada · Discovery")
     expect(out).toBe(
       PLAN.replace('name = "Canada · Cadrage"\narea', 'name = "Canada · Discovery"\narea')
         .replaceAll('feature = "Canada · Cadrage"', 'feature = "Canada · Discovery"')
@@ -84,7 +135,7 @@ describe("renameFeature", () => {
   })
 
   it("keeps a trailing comment on the renamed line", () => {
-    expect(rename(PLAN, "Canada · Build", "Build")).toContain('name = "Build" # the build')
+    expect(rename(PLAN, feature("Canada · Build"), "Build")).toContain('name = "Build" # the build')
   })
 
   it("matches literal strings and escaped basic strings by value", () => {
@@ -102,7 +153,7 @@ name = "M"
 week = 2026-03-02
 requires = ['Say "hi"']
 `
-    const out = rename(src, 'Say "hi"', "Hello")
+    const out = rename(src, feature('Say "hi"'), "Hello")
     expect(out).toContain("name = 'Hello'")
     expect(out).toContain('feature = "Hello"')
     expect(out).toContain("requires = ['Hello']")
@@ -110,7 +161,7 @@ requires = ['Say "hi"']
 
   it("writes a basic string when the new name can't be a literal one", () => {
     const src = `[[feature]]\nname = 'Old'\nstart = 2026-01-05\n`
-    expect(rename(src, "Old", "It's \\ new")).toContain('name = "It\'s \\\\ new"')
+    expect(rename(src, feature("Old"), "It's \\ new")).toContain('name = "It\'s \\\\ new"')
   })
 
   it("renames a legacy Feature's `parent`", () => {
@@ -126,7 +177,7 @@ name = "Child"
 start = 2026-01-05
 original = 2026-01-12
 `
-    expect(rename(src, "Parent", "Root")).toContain('parent = "Root"')
+    expect(rename(src, feature("Parent"), "Root")).toContain('parent = "Root"')
   })
 
   it("leaves keys inside multi-line strings alone", () => {
@@ -137,17 +188,93 @@ learning = """
 feature = "Old"
 """
 `
-    expect(rename(src, "Old", "New")).toContain('learning = """\nfeature = "Old"\n"""')
+    expect(rename(src, feature("Old"), "New")).toContain('learning = """\nfeature = "Old"\n"""')
   })
 
   it("handles CRLF line endings", () => {
     const src = PLAN.replaceAll("\n", "\r\n")
-    const out = rename(src, "Canada · Cadrage", "X")
-    expect(out).toBe(rename(PLAN, "Canada · Cadrage", "X").replaceAll("\n", "\r\n"))
+    const out = rename(src, feature("Canada · Cadrage"), "X")
+    expect(out).toBe(rename(PLAN, feature("Canada · Cadrage"), "X").replaceAll("\n", "\r\n"))
   })
 
   it("changes nothing when the name is unknown", () => {
-    expect(renameFeature(PLAN, "Nope", "X")).toEqual([])
+    expect(renameEdits(PLAN, feature("Nope"), "X")).toEqual([])
+  })
+})
+
+describe("renameEdits: a Step, an Area, a Milestone, a Break", () => {
+  const SRC = `[[feature]]
+name = "Payments"
+area = "Build"
+start = 2026-01-05
+
+[[feature]]
+name = "Search"
+area = " build "
+start = 2026-01-05
+
+[[step]]
+feature = "Payments"
+name = "Design"
+
+[[step]]
+feature = "Payments"
+name = "Mockups"
+parent = "Design"
+weeks = 1
+
+[[step]]
+feature = "Payments"
+name = "Review"
+with = 'Design'
+weeks = 1
+
+[[step]]
+feature = "Search"
+name = "Design"
+weeks = 1
+
+[[milestone]]
+name = "Go"
+week = 2026-03-02
+
+[[milestone]]
+name = "Go"
+week = 2026-04-06
+
+[[break]]
+name = "Noël"
+from = 2026-12-21
+`
+
+  it("renames a Step with its Feature's `parent` and `with`, and not another Feature's Step", () => {
+    const out = rename(SRC, { kind: "step", feature: "Payments", name: "Design" }, "UX")
+    expect(out).toContain('feature = "Payments"\nname = "UX"')
+    expect(out).toContain('parent = "UX"')
+    expect(out).toContain("with = 'UX'")
+    expect(out).toContain('feature = "Search"\nname = "Design"')
+  })
+
+  it("renames every spelling of an Area", () => {
+    const out = rename(SRC, { kind: "area", name: "Build" }, "Delivery")
+    expect(out.match(/area = "Delivery"/g)).toHaveLength(2)
+  })
+
+  it("renames only the Milestone at its place", () => {
+    const out = rename(SRC, { kind: "milestone", name: "Go", index: 1 }, "Launch")
+    expect(out).toContain('name = "Go"\nweek = 2026-03-02')
+    expect(out).toContain('name = "Launch"\nweek = 2026-04-06')
+  })
+
+  it("renames a Break", () => {
+    expect(rename(SRC, { kind: "break", name: "Noël", index: 0 }, "Fêtes")).toContain(
+      'name = "Fêtes"\nfrom',
+    )
+  })
+
+  it("keeps the source a valid plan", () => {
+    const out = rename(SRC, { kind: "step", feature: "Payments", name: "Design" }, "UX")
+    expect(() => parseMacroplan(out)).not.toThrow()
   })
 })
 

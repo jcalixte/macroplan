@@ -77,16 +77,32 @@ export default {
     copyLink: "Copier un lien vers le Macroplan",
     shareLink: "Partager un lien vers le Macroplan",
     followBrowserLanguage: "Suivre la langue du navigateur",
-    renameFeature: "Renommer la Feature…",
+    rename: "Renommer ce qui est sous le curseur…",
   },
   rename: {
-    title: "Renommer la Feature",
+    title: {
+      feature: "Renommer la Feature",
+      step: "Renommer l’Étape",
+      area: "Renommer le Domaine",
+      milestone: "Renommer le Jalon",
+      break: "Renommer la Pause",
+    },
+    hint: {
+      feature: "Ses Étapes et les Jalons qui la requièrent suivent le nouveau nom.",
+      step: "Les Étapes de sa Feature qui s’y imbriquent ou démarrent avec elle suivent le nouveau nom.",
+      area: "Chaque Feature du Domaine suit le nouveau nom.",
+      milestone: "Rien ne renvoie à un Jalon : seul son nom change.",
+      break: "Rien ne renvoie à une Pause : seul son nom change.",
+    },
     label: "Nouveau nom",
-    hint: "Ses Étapes et les Jalons qui la requièrent suivent le nouveau nom.",
     submit: "Renommer",
     cancel: "Annuler",
-    empty: "Une Feature a besoin d’un nom.",
-    taken: (name: string) => `Une autre Feature s’appelle déjà « ${name} ».`,
+    empty: "Un nom ne peut pas être vide.",
+    taken: {
+      feature: (name: string) => `Une autre Feature s’appelle déjà « ${name} ».`,
+      step: (name: string) => `Une autre Étape de cette Feature s’appelle déjà « ${name} ».`,
+      area: (name: string) => `Un autre Domaine s’appelle déjà « ${name} ».`,
+    },
   },
   toast: {
     copied: "PNG copié dans le presse-papiers",
@@ -97,7 +113,7 @@ export default {
     linkCopied: "Lien copié dans le presse-papiers",
     linkCopyFailed: "Copie du lien impossible.",
     linkBroken: "Ce lien ne contient aucun Macroplan. Il est peut-être tronqué.",
-    noFeatureAtCaret:
-      "Placez le curseur dans une Feature, une de ses Étapes ou son nom dans `requires`, puis renommez.",
+    noTargetAtCaret:
+      "Placez le curseur sur une Feature, une Étape, un Domaine, un Jalon ou une Pause, puis renommez.",
   },
 } satisfies Widen<typeof en>

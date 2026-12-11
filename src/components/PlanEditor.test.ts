@@ -440,6 +440,7 @@ describe("PlanEditor line numbers", () => {
 })
 
 describe("PlanEditor rename", () => {
+  const CADRAGE = { kind: "feature", name: "Canada · Cadrage" } as const
   const SOURCE = `[[feature]]
 name = "Canada · Cadrage"
 start = 2026-12-07
@@ -456,18 +457,22 @@ weeks = 1
     return el
   }
 
-  it("names the Feature under the caret", () => {
+  it("names what the caret is on", () => {
     const wrapper = mountEditor(SOURCE)
     at(wrapper, SOURCE.indexOf("Brief"))
-    expect(wrapper.vm.featureAtCaret()).toBe("Canada · Cadrage")
+    expect(wrapper.vm.targetAtCaret()).toEqual({
+      kind: "step",
+      feature: "Canada · Cadrage",
+      name: "Brief métier",
+    })
     at(wrapper, 0)
-    expect(wrapper.vm.featureAtCaret()).toBe("Canada · Cadrage")
+    expect(wrapper.vm.targetAtCaret()).toEqual({ kind: "feature", name: "Canada · Cadrage" })
   })
 
   it("renames the Feature and its Steps' `feature` in one edit", async () => {
     const wrapper = mountEditor(SOURCE)
     const el = at(wrapper, SOURCE.indexOf("Cadrage"))
-    expect(wrapper.vm.renameFeature("Canada · Cadrage", "Canada · Discovery")).toBe(true)
+    expect(wrapper.vm.rename(CADRAGE, "Canada · Discovery")).toBe(true)
     await nextTick()
     expect(wrapper.emitted("update:modelValue")).toHaveLength(1)
     const renamed = SOURCE.replaceAll("Canada · Cadrage", "Canada · Discovery")
@@ -481,7 +486,7 @@ weeks = 1
     const wrapper = mountEditor(SOURCE)
     wrapper.setProps({ readonly: true })
     return nextTick().then(() => {
-      expect(wrapper.vm.renameFeature("Canada · Cadrage", "X")).toBe(false)
+      expect(wrapper.vm.rename(CADRAGE, "X")).toBe(false)
       expect(wrapper.emitted("update:modelValue")).toBeUndefined()
     })
   })

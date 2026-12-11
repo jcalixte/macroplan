@@ -72,16 +72,32 @@ export default {
     copyLink: "Copy a link to the Macroplan",
     shareLink: "Share a link to the Macroplan",
     followBrowserLanguage: "Follow the browser language",
-    renameFeature: "Rename Feature…",
+    rename: "Rename what’s at the caret…",
   },
   rename: {
-    title: "Rename Feature",
+    title: {
+      feature: "Rename Feature",
+      step: "Rename Step",
+      area: "Rename Area",
+      milestone: "Rename Milestone",
+      break: "Rename Break",
+    },
+    hint: {
+      feature: "Its Steps and the Milestones that require it follow the new name.",
+      step: "The Steps of its Feature that nest in it or start with it follow the new name.",
+      area: "Every Feature in it follows the new name.",
+      milestone: "Nothing refers to a Milestone: only its name changes.",
+      break: "Nothing refers to a Break: only its name changes.",
+    },
     label: "New name",
-    hint: "Its Steps and the Milestones that require it follow the new name.",
     submit: "Rename",
     cancel: "Cancel",
-    empty: "A Feature needs a name.",
-    taken: (name: string) => `Another Feature is already called “${name}”.`,
+    empty: "A name can’t be blank.",
+    taken: {
+      feature: (name: string) => `Another Feature is already called “${name}”.`,
+      step: (name: string) => `Another Step of this Feature is already called “${name}”.`,
+      area: (name: string) => `Another Area is already called “${name}”.`,
+    },
   },
   toast: {
     copied: "PNG copied to clipboard",
@@ -92,7 +108,7 @@ export default {
     linkCopied: "Link copied to clipboard",
     linkCopyFailed: "Couldn’t copy the link.",
     linkBroken: "This link holds no Macroplan. It may be cut off.",
-    noFeatureAtCaret:
-      "Put the caret in a Feature, one of its Steps, or its name in `requires`, then rename.",
+    noTargetAtCaret:
+      "Put the caret on a Feature, a Step, an Area, a Milestone or a Break, then rename.",
   },
 }

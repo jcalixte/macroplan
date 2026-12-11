@@ -31,7 +31,8 @@ import CommandPalette, { type Command } from "./components/CommandPalette.vue"
 import FeatureSheet from "./components/FeatureSheet.vue"
 import FormatReference from "./components/FormatReference.vue"
 import RenameDialog from "./components/RenameDialog.vue"
-import { featureNames } from "./model/rename"
+import { isTaken, type Target } from "./model/rename"
+import { stepId } from "./model/parse"
 import { featureFacts } from "./model/facts"
 import { areaPlan, areasPlan, type AreaKey } from "./model/areaPlan"
 import type { Plan } from "./model/types"
@@ -369,21 +370,41 @@ function focusSource() {
   nextTick(() => editor.value?.focus())
 }
 
-// ── Rename a Feature ─────────────────────────────────────────────────────────
-// The one under the editor's caret, with every Step and Milestone naming it.
-const renaming = ref<string | null>(null)
-const takenNames = computed(() => (renaming.value == null ? [] : featureNames(source.value)))
+// ── Rename ───────────────────────────────────────────────────────────────────
+// What the editor's caret is on (a Feature, Step, Area, Milestone or Break),
+// with every reference to it.
+const renaming = ref<Target | null>(null)
+const takenName = (to: string) => !!renaming.value && isTaken(source.value, renaming.value, to)
 
 function startRename() {
-  const name = editor.value?.featureAtCaret()
-  if (name) renaming.value = name
-  else flash("err", t.value.app.toast.noFeatureAtCaret)
+  const target = editor.value?.targetAtCaret()
+  if (target) renaming.value = target
+  else flash("err", t.value.app.toast.noTargetAtCaret)
 }
 
 function finishRename(to: string) {
-  const from = renaming.value
+  const target = renaming.value
   renaming.value = null
-  if (from != null) nextTick(() => editor.value?.renameFeature(from, to))
+  if (!target) return
+  nextTick(() => {
+    if (editor.value?.rename(target, to)) carryRename(target, to)
+  })
+}
+
+/** Row ids are names, so a rename would fold the rows it renames, and drop a
+ *  renamed Area from the filter: carry both over to the new name. */
+function carryRename(target: Target, to: string) {
+  if (target.kind === "area") return filter.rename(target.name, to)
+  let move: ((id: string) => string) | undefined
+  if (target.kind === "feature") {
+    const prefix = stepId(target.name, "")
+    move = (id) =>
+      id === target.name ? to : id.startsWith(prefix) ? stepId(to, id.slice(prefix.length)) : id
+  } else if (target.kind === "step") {
+    const from = stepId(target.feature, target.name)
+    move = (id) => (id === from ? stepId(target.feature, to) : id)
+  }
+  if (move) setExpanded([...expanded.value].map(move))
 }
 
 function cyclePlan(delta: number) {
@@ -601,9 +622,9 @@ const commands = computed<Command[]>(() => {
   })
   if (showSource.value && !readonly.value) {
     list.push({
-      id: "rename-feature",
+      id: "rename",
       group: g.Plan,
-      label: cmd.renameFeature,
+      label: cmd.rename,
       chord: { key: "F2" },
       run: startRename,
     })
@@ -1189,8 +1210,8 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
     <FeatureSheet :facts="inspected" @close="inspecting = null" />
     <FormatReference :open="referenceOpen" @close="referenceOpen = false" />
     <RenameDialog
-      :name="renaming"
-      :taken="takenNames"
+      :target="renaming"
+      :taken="takenName"
       @rename="finishRename"
       @close="renaming = null"
     />

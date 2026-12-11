@@ -5,7 +5,7 @@ import { fitPopup } from "./popupFit"
 import { deleteQuotePair, midString, typeQuote, type Edit } from "./quotes"
 import { deleteToLineStart } from "./lineDelete"
 import { openLineAbove } from "./lineAbove"
-import { featureAt, mapOffset, renameFeature as renameEdits } from "../model/rename"
+import { mapOffset, renameEdits, targetAt, type Target } from "../model/rename"
 import { caretBox, lineOf, lineStarts, type EditorMetrics } from "./caretGeometry"
 import { firstName, textOn, type RemoteCaret } from "../library/presenceView"
 import PersonFace from "./PersonFace.vue"
@@ -261,18 +261,18 @@ function applyEdit(el: HTMLTextAreaElement, edit: Edit, suggest = true) {
   else completion.value = null
 }
 
-/** The Feature the caret is in, if any. */
-function featureAtCaret(): string | null {
+/** The name the caret is on or in, if any. */
+function targetAtCaret(): Target | null {
   const el = textarea.value
-  return el ? featureAt(el.value, el.selectionStart) : null
+  return el ? targetAt(el.value, el.selectionStart) : null
 }
 
-/** Rename Feature `from` and every reference to it, as one edit, so a single
- *  undo takes it all back. False when nothing names it. */
-function renameFeature(from: string, to: string): boolean {
+/** Rename `target` and every reference to it, as one edit, so a single undo
+ *  takes it all back. False when nothing names it. */
+function rename(target: Target, to: string): boolean {
   const el = textarea.value
   if (!el || props.readonly) return false
-  const edits = renameEdits(el.value, from, to)
+  const edits = renameEdits(el.value, target, to)
   if (!edits.length) return false
   const first = edits[0].from
   const last = edits[edits.length - 1].to
@@ -337,7 +337,7 @@ const highlighted = computed(() => {
   return tomlToHtml(highlighter.value, code)
 })
 
-defineExpose({ focus: () => textarea.value?.focus(), textarea, featureAtCaret, renameFeature })
+defineExpose({ focus: () => textarea.value?.focus(), textarea, targetAtCaret, rename })
 
 function onInput(e: Event) {
   emit("update:modelValue", (e.target as HTMLTextAreaElement).value)
