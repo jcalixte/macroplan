@@ -93,6 +93,16 @@ describe("useAreaFilter", () => {
     expect(filter.keys.value).toEqual(["Comms"])
   })
 
+  it("carries a chosen Area over to its new name", () => {
+    const { plan, filter } = setup()
+    filter.rename("COMMS", "Marketing")
+    plan.value = build("Marketing")
+    expect(urlAreas()).toEqual(["Marketing"])
+    expect(filter.keys.value).toEqual(["Marketing"])
+    filter.rename("Training", "Learning")
+    expect(urlAreas()).toEqual(["Marketing"])
+  })
+
   it("only and clear", () => {
     const { filter } = setup()
     filter.only(null)

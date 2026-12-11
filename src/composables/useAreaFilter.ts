@@ -6,8 +6,9 @@ const PARAM = "area"
 
 // The Areas the Macroplan pane shows, kept in the URL (?area=…, once per Area,
 // empty for the Features with no Area) so a filtered view is a link to share.
-// Names are kept as written, never pruned by an edit: renaming an Area shows
-// the whole plan, and renaming it back brings the filter back.
+// Names are kept as written, never pruned by an edit: renaming an Area by hand
+// shows the whole plan, and renaming it back brings the filter back. Renaming
+// it with F2 carries the filter over to the new name.
 export function useAreaFilter(
   plan: Readonly<Ref<Plan | null | undefined>>,
   planId: Readonly<Ref<string>>,
@@ -43,6 +44,13 @@ export function useAreaFilter(
   }
 
   const only = (key: AreaKey) => set([key ?? ""])
+
+  /** Keep a renamed Area chosen under its new name. */
+  function rename(from: string, to: string) {
+    const key = from.trim().toLowerCase()
+    const same = (n: string) => n.trim().toLowerCase() === key
+    if (names.value.some(same)) set(names.value.map((n) => (same(n) ? to : n)))
+  }
   const clear = () => set([])
 
   // A plan link opening carries its filter onto the plan it creates.
@@ -75,6 +83,7 @@ export function useAreaFilter(
     shows,
     toggle,
     only,
+    rename,
     clear,
     carryOver,
   }
