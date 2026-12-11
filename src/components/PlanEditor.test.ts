@@ -482,6 +482,28 @@ weeks = 1
     expect(wrapper.find(".completion").exists()).toBe(false)
   })
 
+  it("edits the source even when focus is held elsewhere, as by a modal dialog", async () => {
+    const wrapper = mountEditor(SOURCE)
+    at(wrapper, 0)
+    const field = document.createElement("input")
+    document.body.append(field)
+    field.focus()
+    // Focus stays in the field; execCommand would edit it and report success.
+    vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(() => {})
+    const exec = vi.fn(() => true)
+    Object.defineProperty(document, "execCommand", { value: exec, configurable: true })
+    try {
+      expect(wrapper.vm.rename(CADRAGE, "Discovery")).toBe(true)
+      await nextTick()
+      expect(exec).not.toHaveBeenCalled()
+      expect(lastEmit(wrapper)).toBe(SOURCE.replaceAll("Canada · Cadrage", "Discovery"))
+    } finally {
+      vi.restoreAllMocks()
+      delete (document as { execCommand?: unknown }).execCommand
+      field.remove()
+    }
+  })
+
   it("does nothing when read-only", () => {
     const wrapper = mountEditor(SOURCE)
     wrapper.setProps({ readonly: true })

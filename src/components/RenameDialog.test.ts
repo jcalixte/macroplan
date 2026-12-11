@@ -34,10 +34,14 @@ describe("RenameDialog", () => {
     w.unmount()
   })
 
-  it("emits the trimmed new name", async () => {
+  it("closes, handing focus back, before it emits the trimmed new name", async () => {
     const w = await open()
+    const dialog = w.find("dialog").element as HTMLDialogElement
+    let openAtEmit: boolean | undefined
+    await w.setProps({ onRename: () => (openAtEmit = dialog.open) })
     await submit(w, "  Discovery ")
     expect(w.emitted("rename")).toEqual([["Discovery"]])
+    expect(openAtEmit).toBe(false)
     w.unmount()
   })
 

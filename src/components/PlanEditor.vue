@@ -247,7 +247,9 @@ function applyEdit(el: HTMLTextAreaElement, edit: Edit, suggest = true) {
     el.setSelectionRange(edit.from, edit.to)
     const command = edit.insert ? "insertText" : "delete"
     // execCommand fires `input`, and onInput emits the new value.
+    // execCommand edits whatever has focus: only the textarea will do.
     const native =
+      document.activeElement === el &&
       typeof document.execCommand === "function" &&
       document.execCommand(command, false, edit.insert)
     if (!native) {

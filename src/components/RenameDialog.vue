@@ -62,8 +62,11 @@ function submit() {
   tried.value = true
   if (error.value) return
   const to = draft.value.trim()
-  if (to === name.value) emit("close")
-  else emit("rename", to)
+  if (to === name.value) return emit("close")
+  // Close first: that hands focus back to the editor, which the rename edits.
+  // Left open, the modal keeps it in this field, where Enter left it.
+  dialog.value?.close()
+  emit("rename", to)
 }
 
 // A click on the ::backdrop lands on the <dialog> itself.
