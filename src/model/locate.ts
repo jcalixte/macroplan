@@ -16,7 +16,7 @@ export type Spot =
       readonly keys?: readonly string[]
     }
 
-interface Section {
+export interface Section {
   /** The header's name, or null for the keys before the first header. */
   readonly kind: string | null
   /** `[[kind]]` rather than `[kind]`. */
@@ -83,7 +83,7 @@ function isTable(b: unknown): b is Record<string, unknown> {
 }
 
 /** Split the source at its table headers. Section 0 is the top of the file. */
-function scan(lines: readonly string[], inString: readonly boolean[]): Section[] {
+export function scan(lines: readonly string[], inString: readonly boolean[]): Section[] {
   const sections: Section[] = []
   let open = { kind: null as string | null, array: false, header: 0, first: 1 }
   lines.forEach((text, i) => {
@@ -100,7 +100,7 @@ function scan(lines: readonly string[], inString: readonly boolean[]): Section[]
 
 /** For each line, whether it starts inside a `"""` or `'''` string — such a
  *  line is text, never a header or a key. */
-function multilineStringLines(lines: readonly string[]): boolean[] {
+export function multilineStringLines(lines: readonly string[]): boolean[] {
   let open: string | null = null
   return lines.map((text) => {
     const starts = open != null
