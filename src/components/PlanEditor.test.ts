@@ -438,3 +438,51 @@ describe("PlanEditor line numbers", () => {
     )
   })
 })
+
+describe("PlanEditor rename", () => {
+  const SOURCE = `[[feature]]
+name = "Canada · Cadrage"
+start = 2026-12-07
+
+[[step]]
+feature = "Canada · Cadrage"
+name = "Brief métier"
+weeks = 1
+`
+
+  function at(wrapper: ReturnType<typeof mountEditor>, offset: number) {
+    const el = wrapper.find("textarea").element as HTMLTextAreaElement
+    el.setSelectionRange(offset, offset)
+    return el
+  }
+
+  it("names the Feature under the caret", () => {
+    const wrapper = mountEditor(SOURCE)
+    at(wrapper, SOURCE.indexOf("Brief"))
+    expect(wrapper.vm.featureAtCaret()).toBe("Canada · Cadrage")
+    at(wrapper, 0)
+    expect(wrapper.vm.featureAtCaret()).toBe("Canada · Cadrage")
+  })
+
+  it("renames the Feature and its Steps' `feature` in one edit", async () => {
+    const wrapper = mountEditor(SOURCE)
+    const el = at(wrapper, SOURCE.indexOf("Cadrage"))
+    expect(wrapper.vm.renameFeature("Canada · Cadrage", "Canada · Discovery")).toBe(true)
+    await nextTick()
+    expect(wrapper.emitted("update:modelValue")).toHaveLength(1)
+    const renamed = SOURCE.replaceAll("Canada · Cadrage", "Canada · Discovery")
+    expect(lastEmit(wrapper)).toBe(renamed)
+    // The caret stays in the renamed value, before its closing quote.
+    expect(el.selectionStart).toBe(renamed.indexOf('"\nstart'))
+    expect(wrapper.find(".completion").exists()).toBe(false)
+  })
+
+  it("does nothing when read-only", () => {
+    const wrapper = mountEditor(SOURCE)
+    wrapper.setProps({ readonly: true })
+    return nextTick().then(() => {
+      expect(wrapper.vm.renameFeature("Canada · Cadrage", "X")).toBe(false)
+      expect(wrapper.emitted("update:modelValue")).toBeUndefined()
+    })
+  })
+})

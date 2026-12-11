@@ -30,6 +30,8 @@ import PlanHeader from "./components/PlanHeader.vue"
 import CommandPalette, { type Command } from "./components/CommandPalette.vue"
 import FeatureSheet from "./components/FeatureSheet.vue"
 import FormatReference from "./components/FormatReference.vue"
+import RenameDialog from "./components/RenameDialog.vue"
+import { featureNames } from "./model/rename"
 import { featureFacts } from "./model/facts"
 import { areaPlan, areasPlan, type AreaKey } from "./model/areaPlan"
 import type { Plan } from "./model/types"
@@ -367,6 +369,23 @@ function focusSource() {
   nextTick(() => editor.value?.focus())
 }
 
+// ── Rename a Feature ─────────────────────────────────────────────────────────
+// The one under the editor's caret, with every Step and Milestone naming it.
+const renaming = ref<string | null>(null)
+const takenNames = computed(() => (renaming.value == null ? [] : featureNames(source.value)))
+
+function startRename() {
+  const name = editor.value?.featureAtCaret()
+  if (name) renaming.value = name
+  else flash("err", t.value.app.toast.noFeatureAtCaret)
+}
+
+function finishRename(to: string) {
+  const from = renaming.value
+  renaming.value = null
+  if (from != null) nextTick(() => editor.value?.renameFeature(from, to))
+}
+
 function cyclePlan(delta: number) {
   const list = plans.value
   const i = list.findIndex((p) => p.id === activeId.value)
@@ -580,6 +599,15 @@ const commands = computed<Command[]>(() => {
     aliases: [{ key: "r" }],
     run: () => (referenceOpen.value = true),
   })
+  if (showSource.value && !readonly.value) {
+    list.push({
+      id: "rename-feature",
+      group: g.Plan,
+      label: cmd.renameFeature,
+      chord: { key: "F2" },
+      run: startRename,
+    })
+  }
   if (plans.value.length > 1) {
     list.push(
       {
@@ -724,7 +752,7 @@ const commands = computed<Command[]>(() => {
 function onKeydown(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing) return
   // Their own dialogs handle their keys.
-  if (paletteOpen.value || inspecting.value || referenceOpen.value) return
+  if (paletteOpen.value || inspecting.value || referenceOpen.value || renaming.value != null) return
   if (showPrefs.value && !matches(e, PALETTE) && !matches(e, PALETTE_FALLBACK)) return
   if (matches(e, PALETTE) || matches(e, PALETTE_FALLBACK)) {
     e.preventDefault()
@@ -745,7 +773,8 @@ function onKeydown(e: KeyboardEvent) {
   }
   for (const c of commands.value) {
     for (const chord of c.chord ? [c.chord, ...(c.aliases ?? [])] : []) {
-      const bare = !chord.mod && !chord.alt
+      // A function key types nothing, so it works mid-typing too.
+      const bare = !chord.mod && !chord.alt && !/^F\d+$/.test(chord.key ?? "")
       if (bare && typing) continue
       if (matches(e, chord)) {
         e.preventDefault()
@@ -1159,6 +1188,12 @@ const paletteAria = `${ariaChord(PALETTE)} ${ariaChord(PALETTE_FALLBACK)}`
 
     <FeatureSheet :facts="inspected" @close="inspecting = null" />
     <FormatReference :open="referenceOpen" @close="referenceOpen = false" />
+    <RenameDialog
+      :name="renaming"
+      :taken="takenNames"
+      @rename="finishRename"
+      @close="renaming = null"
+    />
 
     <CommandPalette :open="paletteOpen" :commands="commands" @close="paletteOpen = false" />
 

@@ -5,6 +5,7 @@ import { fitPopup } from "./popupFit"
 import { deleteQuotePair, midString, typeQuote, type Edit } from "./quotes"
 import { deleteToLineStart } from "./lineDelete"
 import { openLineAbove } from "./lineAbove"
+import { featureAt, mapOffset, renameFeature as renameEdits } from "../model/rename"
 import { caretBox, lineOf, lineStarts, type EditorMetrics } from "./caretGeometry"
 import { firstName, textOn, type RemoteCaret } from "../library/presenceView"
 import PersonFace from "./PersonFace.vue"
@@ -241,7 +242,7 @@ function lineAboveKey(e: KeyboardEvent): boolean {
 
 /** Apply `edit` through the browser's own editing, so its undo still steps over
  *  it, or by hand where that's unavailable. Either way v-model hears of it. */
-function applyEdit(el: HTMLTextAreaElement, edit: Edit) {
+function applyEdit(el: HTMLTextAreaElement, edit: Edit, suggest = true) {
   if (edit.from !== edit.to || edit.insert) {
     el.setSelectionRange(edit.from, edit.to)
     const command = edit.insert ? "insertText" : "delete"
@@ -256,8 +257,35 @@ function applyEdit(el: HTMLTextAreaElement, edit: Edit) {
   }
   el.setSelectionRange(edit.caret, edit.caret)
   trackCaret()
-  if (edit.insert) refresh()
+  if (edit.insert && suggest) refresh()
   else completion.value = null
+}
+
+/** The Feature the caret is in, if any. */
+function featureAtCaret(): string | null {
+  const el = textarea.value
+  return el ? featureAt(el.value, el.selectionStart) : null
+}
+
+/** Rename Feature `from` and every reference to it, as one edit, so a single
+ *  undo takes it all back. False when nothing names it. */
+function renameFeature(from: string, to: string): boolean {
+  const el = textarea.value
+  if (!el || props.readonly) return false
+  const edits = renameEdits(el.value, from, to)
+  if (!edits.length) return false
+  const first = edits[0].from
+  const last = edits[edits.length - 1].to
+  let insert = ""
+  let at = first
+  for (const e of edits) {
+    insert += el.value.slice(at, e.from) + e.insert
+    at = e.to
+  }
+  const caret = mapOffset(edits, el.selectionStart)
+  el.focus()
+  applyEdit(el, { from: first, to: last, insert, caret }, false)
+  return true
 }
 
 /** Ctrl+Space, or ⌥/Alt+Space for Macs where Ctrl+Space switches the input
@@ -309,7 +337,7 @@ const highlighted = computed(() => {
   return tomlToHtml(highlighter.value, code)
 })
 
-defineExpose({ focus: () => textarea.value?.focus(), textarea })
+defineExpose({ focus: () => textarea.value?.focus(), textarea, featureAtCaret, renameFeature })
 
 function onInput(e: Event) {
   emit("update:modelValue", (e.target as HTMLTextAreaElement).value)

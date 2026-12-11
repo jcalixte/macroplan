@@ -77,6 +77,16 @@ export default {
     copyLink: "Copier un lien vers le Macroplan",
     shareLink: "Partager un lien vers le Macroplan",
     followBrowserLanguage: "Suivre la langue du navigateur",
+    renameFeature: "Renommer la Feature…",
+  },
+  rename: {
+    title: "Renommer la Feature",
+    label: "Nouveau nom",
+    hint: "Ses Étapes et les Jalons qui la requièrent suivent le nouveau nom.",
+    submit: "Renommer",
+    cancel: "Annuler",
+    empty: "Une Feature a besoin d’un nom.",
+    taken: (name: string) => `Une autre Feature s’appelle déjà « ${name} ».`,
   },
   toast: {
     copied: "PNG copié dans le presse-papiers",
@@ -87,5 +97,7 @@ export default {
     linkCopied: "Lien copié dans le presse-papiers",
     linkCopyFailed: "Copie du lien impossible.",
     linkBroken: "Ce lien ne contient aucun Macroplan. Il est peut-être tronqué.",
+    noFeatureAtCaret:
+      "Placez le curseur dans une Feature, une de ses Étapes ou son nom dans `requires`, puis renommez.",
   },
 } satisfies Widen<typeof en>

@@ -72,6 +72,16 @@ export default {
     copyLink: "Copy a link to the Macroplan",
     shareLink: "Share a link to the Macroplan",
     followBrowserLanguage: "Follow the browser language",
+    renameFeature: "Rename Feature…",
+  },
+  rename: {
+    title: "Rename Feature",
+    label: "New name",
+    hint: "Its Steps and the Milestones that require it follow the new name.",
+    submit: "Rename",
+    cancel: "Cancel",
+    empty: "A Feature needs a name.",
+    taken: (name: string) => `Another Feature is already called “${name}”.`,
   },
   toast: {
     copied: "PNG copied to clipboard",
@@ -82,5 +92,7 @@ export default {
     linkCopied: "Link copied to clipboard",
     linkCopyFailed: "Couldn’t copy the link.",
     linkBroken: "This link holds no Macroplan. It may be cut off.",
+    noFeatureAtCaret:
+      "Put the caret in a Feature, one of its Steps, or its name in `requires`, then rename.",
   },
 }

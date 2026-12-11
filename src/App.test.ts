@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { mount, enableAutoUnmount, flushPromises } from "@vue/test-utils"
-import { computed, nextTick, ref } from "vue"
+import { computed, defineComponent, h, nextTick, ref } from "vue"
 
 // downloadSource performs a real DOM/Blob download; mock it so we can assert
 // the wiring without touching the filesystem. sourceFilename stays real.
@@ -224,6 +224,61 @@ describe("App — keyboard layer", () => {
     press({ key: "?", shiftKey: true })
     await nextTick()
     expect(palette.props("open")).toBe(true)
+  })
+})
+
+describe("App — rename a Feature", () => {
+  const featureAtCaret = vi.fn<() => string | null>()
+  const renameFeature = vi.fn<(from: string, to: string) => boolean>()
+  // A stand-in editor: a textarea, and the two calls the rename goes through.
+  const EditorStub = defineComponent({
+    setup(_, { expose }) {
+      expose({ focus: () => {}, featureAtCaret, renameFeature })
+      return () => h("textarea", { class: "editor-stub" })
+    },
+  })
+  const mountWithEditor = () =>
+    mount(App, {
+      global: { stubs: { ...stubs, PlanEditor: EditorStub } },
+      attachTo: document.body,
+    })
+  const f2 = (target: EventTarget) =>
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }),
+    )
+
+  beforeEach(() => {
+    featureAtCaret.mockReset()
+    renameFeature.mockReset()
+  })
+
+  it("asks for a new name on F2, even mid-typing, and renames through the editor", async () => {
+    featureAtCaret.mockReturnValue("Canada · Cadrage")
+    const w = mountWithEditor()
+    f2(w.find(".editor-stub").element)
+    await nextTick()
+    const dialog = w.findComponent({ name: "RenameDialog" })
+    expect(dialog.props("name")).toBe("Canada · Cadrage")
+    dialog.vm.$emit("rename", "Canada · Discovery")
+    await nextTick()
+    await nextTick()
+    expect(renameFeature).toHaveBeenCalledWith("Canada · Cadrage", "Canada · Discovery")
+    expect(dialog.props("name")).toBeNull()
+  })
+
+  it("says where to put the caret when it is in no Feature", async () => {
+    featureAtCaret.mockReturnValue(null)
+    const w = mountWithEditor()
+    f2(w.find(".editor-stub").element)
+    await nextTick()
+    expect(w.findComponent({ name: "RenameDialog" }).props("name")).toBeNull()
+    expect(w.find(".toast").text()).toContain("Put the caret in a Feature")
+  })
+
+  it("offers the command in the palette", () => {
+    const w = mountWithEditor()
+    const commands = w.findComponent({ name: "CommandPalette" }).props("commands") as Command[]
+    expect(commands.find((c) => c.id === "rename-feature")?.chord).toEqual({ key: "F2" })
   })
 })
 
