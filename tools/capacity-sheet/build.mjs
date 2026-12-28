@@ -45,6 +45,8 @@ const CAP_FIRST = 9
 const CAP_LAST = CAP_FIRST + DATA.capacity.length - 1
 const BRK_FIRST = 24
 const BRK_LAST = 31
+const FER_FIRST = 35
+const FER_LAST = 74
 
 // Named ranges: everything a formula reads from the shared tabs, under a name that says what it is.
 // Conditional formats and data validations keep plain references: Google Sheets drops them otherwise.
@@ -57,6 +59,8 @@ const NAMES = {
   Pauses_nom: `${P}!$A$${BRK_FIRST}:$A$${BRK_LAST}`,
   Pauses_du: `${P}!$E$${BRK_FIRST}:$E$${BRK_LAST}`,
   Pauses_au: `${P}!$F$${BRK_FIRST}:$F$${BRK_LAST}`,
+  Feries_nom: `${P}!$A$${FER_FIRST}:$A$${FER_LAST}`,
+  Feries_date: `${P}!$B$${FER_FIRST}:$B$${FER_LAST}`,
   Periode_debut: `${C}!$B$3`,
   Periode_fin: `${C}!$B$4`,
   Nb_semaines: `${C}!$B$5`,
@@ -220,6 +224,62 @@ for (let r = BRK_FIRST; r <= BRK_LAST; r++) {
 }
 params.getColumn("E").hidden = true
 params.getColumn("F").hidden = true
+
+// French public holidays, three years from the start of the axis. Editable: add a bridge day, remove Whit Monday…
+const easter = (y) => {
+  const a = y % 19,
+    b = Math.floor(y / 100),
+    c = y % 100,
+    d = Math.floor(b / 4),
+    e = b % 4
+  const g = Math.floor((8 * b + 13) / 25),
+    h = (19 * a + b - d - g + 15) % 30
+  const i = Math.floor(c / 4),
+    k = c % 4,
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+  const m = Math.floor((a + 11 * h + 19 * l) / 433)
+  const month = Math.floor((h + l - 7 * m + 90) / 25)
+  return new Date(Date.UTC(y, month - 1, (h + l - 7 * m + 33 * month + 19) % 32))
+}
+const plus = (date, days) => new Date(date.getTime() + days * 86400000)
+const HOLIDAYS = []
+for (let y = AXIS_START.getUTCFullYear(); y < AXIS_START.getUTCFullYear() + 3; y++) {
+  const e = easter(y)
+  const day = (m, d) => new Date(Date.UTC(y, m - 1, d))
+  HOLIDAYS.push(
+    ["Jour de l'an", day(1, 1)],
+    ["Lundi de Pâques", plus(e, 1)],
+    ["Fête du travail", day(5, 1)],
+    ["Victoire 1945", day(5, 8)],
+    ["Ascension", plus(e, 39)],
+    ["Lundi de Pentecôte", plus(e, 50)],
+    ["Fête nationale", day(7, 14)],
+    ["Assomption", day(8, 15)],
+    ["Toussaint", day(11, 1)],
+    ["Armistice", day(11, 11)],
+    ["Noël", day(12, 25)],
+  )
+}
+HOLIDAYS.sort((a, b) => a[1] - b[1])
+if (HOLIDAYS.length > FER_LAST - FER_FIRST + 1)
+  throw new Error("FER_LAST too small for the holidays")
+header(params.getCell(`A${FER_FIRST - 1}`), "Jour férié (France)")
+header(params.getCell(`B${FER_FIRST - 1}`), "Date")
+params.getCell(`D${FER_FIRST - 1}`).value =
+  "Affiché au-dessus de sa semaine dans les macroplans. Dans le consolidé, la capacité d'une semaine suit ses jours ouvrés."
+params.getCell(`D${FER_FIRST - 1}`).font = { italic: true, color: { argb: GREY_TXT }, size: 9 }
+for (let r = FER_FIRST; r <= FER_LAST; r++) {
+  for (const c of ["A", "B"]) {
+    params.getCell(`${c}${r}`).font = { color: { argb: INPUT_FONT } }
+    params.getCell(`${c}${r}`).fill = solid(INPUT_FILL)
+  }
+  params.getCell(`B${r}`).numFmt = "dd/mm/yyyy"
+  const h = HOLIDAYS[r - FER_FIRST]
+  if (h) {
+    params.getCell(`A${r}`).value = h[0]
+    params.getCell(`B${r}`).value = h[1]
+  }
+}
 
 // ---------------------------------------------------------------- Capacité
 capa.getColumn(1).width = 30
@@ -401,7 +461,7 @@ cf(
 arb.views = [{ state: "frozen", ySplit: 5 }]
 
 // ---------------------------------------------------------------- Binôme tab
-// Inputs A:O, reading P, grid Q:AT, texts AU:AX, helpers AY:BW (hidden).
+// Inputs A:O (K hidden: period and current week for formulas), reading P, grid Q:AT, texts AU:AX, helpers AY:BW (hidden).
 const FIRST = 9
 const LAST = 48
 const G0 = num("Q")
@@ -467,7 +527,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     G: 9,
     H: 10,
     I: 13,
-    J: 15,
+    J: 17,
     K: 10,
     L: 6,
     M: 6,
@@ -476,6 +536,8 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     P: 16,
   }
   for (const [c, w] of Object.entries(widths)) ws.getColumn(c).width = w
+  // K only holds the period and current week that formulas and colours read; J shows them.
+  ws.getColumn("K").hidden = true
   for (let c = G0; c <= GN; c++) ws.getColumn(c).width = 4.8
   ws.getColumn("AU").width = 36
   ws.getColumn("AV").width = 36
@@ -525,11 +587,11 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     ["Période du", f("Periode_debut"), "dd/mm/yy"],
     ["au", f("Periode_fin"), "dd/mm/yy"],
     ["Seuil charge", f("Seuil_charge"), "0%"],
-    ["Semaine courante", f("Semaine_courante"), "dd/mm/yy"],
+    ["Sem. courante", f("Semaine_courante"), "dd/mm/yy"],
   ]
   locals.forEach(([l, v, fmt], i) => {
     const r = 2 + i
-    ws.getCell(`J${r}`).value = l
+    ws.getCell(`J${r}`).value = f(`"${l} "&TEXT(K${r},"${fmt}")`)
     ws.getCell(`J${r}`).font = { size: 8, color: { argb: GREY_TXT } }
     ws.getCell(`J${r}`).alignment = { horizontal: "right" }
     ws.getCell(`K${r}`).value = v
@@ -602,6 +664,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     const labels = [
       `IF(${msRange(MS.lundi)}=${w},"◆ "&${msRange("A")},"")`,
       `IF((Pauses_du<=${w})*(Pauses_au>=${w}),"⏸ "&Pauses_nom,"")`,
+      `IF((Feries_date>=${w})*(Feries_date<=${w}+4),"Férié "&Feries_nom,"")`,
       `IF(ABS(${net})>0.001,"⇄ "&$P$${ARB_ROW0}:$P$${ARB_ROW0 + 3}&" "&IF(${net}>0,"+","")&ROUND(${net},1),"")`,
     ]
     ws.getCell(`${L}7`).value = fArray(`TRIM(TEXTJOIN(" ",TRUE,\n${labels.join(",\n")}))`, `${L}7`)
@@ -612,7 +675,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     ws.getCell(`${L}8`).numFmt = "dd"
   }
   ws.getRow(7).height = 70
-  ws.getCell("P7").value = "Jalons ◆ · pauses ⏸ · renforts ⇄ (j-h/sem.)"
+  ws.getCell("P7").value = "Jalons ◆ · pauses ⏸ · fériés · renforts ⇄ (j-h/sem.)"
   ws.getCell("P7").alignment = { wrapText: true }
   ws.getCell("P7").font = { size: 8, color: { argb: GREY_TXT } }
   ws.getCell("P7").alignment = { vertical: "bottom", horizontal: "right" }
@@ -643,7 +706,6 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     H: "Livrée (sem.)",
     I: "Scope",
     J: "Statut",
-    K: "Resp.",
     L: "BE j-h",
     M: "FE j-h",
     N: "iOS j-h",
@@ -798,7 +860,6 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       "H",
       "I",
       "J",
-      "K",
       "L",
       "M",
       "N",
@@ -884,7 +945,6 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       if (data.delivered) ws.getCell(`H${r}`).value = data.delivered
       ws.getCell(`I${r}`).value = data.scope ?? "Initial"
       if (data.status) ws.getCell(`J${r}`).value = data.status
-      if (data.resp) ws.getCell(`K${r}`).value = data.resp
       ;(data.load ?? []).forEach((v, k) => v && (ws.getCell(`${LOAD_IN[k]}${r}`).value = v))
     }
     ws.getRow(r).height = 26
@@ -1043,6 +1103,8 @@ const S3 = S2 + 4 * BLOCK + 2
 const S3_FIRST = S3 + 1
 const S3_LAST = S3 + (TAB_LAST - TAB_FIRST + 1) * 4
 const S2B = S3_LAST + 4
+// Hidden: each period week's share of the period capacity, by working days (1 for a full week, 0 outside the period).
+const WDAYS = S2B - 2
 const OFF = S2B - S2
 
 conso.getColumn("A").width = 16
@@ -1081,8 +1143,14 @@ DATA.duos.forEach((duo, i) => (conso.getCell(`A${TAB_FIRST + i}`).value = duo.ta
 cf(conso, `E${TAB_FIRST}:E${TAB_LAST}`, `LEFT($E${TAB_FIRST},1)="⚠"`, fillStyle(RED), 1)
 
 conso.getCell("G22").value = "Dans la période"
+conso.getCell(`G${WDAYS}`).value = "Part de capacité (jours ouvrés)"
+conso.getRow(WDAYS).hidden = true
 for (let c = W0; c <= WN; c++) {
   const L = col(c)
+  conso.getCell(`${L}${WDAYS}`).value = f(
+    `IF(${L}$22=0,0,NETWORKDAYS(${L}$23,${L}$23+4,Feries_date)*Nb_semaines/NETWORKDAYS(${mon("Periode_debut")},${mon("Periode_fin")}+4,Feries_date))`,
+  )
+  conso.getCell(`${L}${WDAYS}`).numFmt = "0.00"
   conso.getCell(`${L}22`).value = f(
     `IF(AND(${L}$23>=${mon("Periode_debut")},${L}$23<=${mon("Periode_fin")}),1,0)`,
   )
@@ -1163,7 +1231,7 @@ EXPERTISES.forEach((e, k) => {
     conso.getCell(`${L}${rd}`).value = f(
       `SUMIFS(${s3Weekly(L)},$C$${S3_FIRST}:$C$${S3_LAST},$A${rd})`,
     )
-    conso.getCell(`${L}${rc}`).value = f(`IF(${L}$22=1,$E${rd},"")`)
+    conso.getCell(`${L}${rc}`).value = f(`IF(${L}$22=1,$E${rd}*${L}$${WDAYS},"")`)
     conso.getCell(`${L}${rs}`).value = f(`IF(${L}${rc}="","",${L}${rc}-${L}${rd})`)
     for (const r of [rd, rc, rs]) weekCell(conso.getCell(`${L}${r}`), r === rc)
   }
@@ -1240,7 +1308,7 @@ EXPERTISES.forEach((e, k) => {
       )
       weekCell(conso.getCell(`${L}${r}`))
       conso.getCell(`${L}${rb}`).value = f(
-        `${L}$22*$D${rb}\n+${arbNet(`$A${rb}`, `$B${rb}`, `${L}$23`)}`,
+        `${L}$${WDAYS}*$D${rb}\n+${arbNet(`$A${rb}`, `$B${rb}`, `${L}$23`)}`,
       )
       conso.getCell(`${L}${rb}`).numFmt = "0.00"
     }
@@ -1336,7 +1404,7 @@ const lines = [
   ],
   ["• Consolidé : la demande de tous les binômes, semaine par semaine, comparée à la capacité."],
   [
-    "• Paramètres : début de l'axe, semaine courante, types d'étape et leur durée par défaut, pauses.",
+    "• Paramètres : début de l'axe, semaine courante, types d'étape et leur durée par défaut, pauses, jours fériés.",
   ],
   [
     "• Renforts : quand une équipe vient aider une autre (qui aide qui, quand, combien de jours, et ce que l'équipe qui aide met de côté).",

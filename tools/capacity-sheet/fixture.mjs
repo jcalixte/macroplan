@@ -9,7 +9,6 @@ const RETAIL_ROWS = [
     type: "Développement",
     start: d(2027, 1, 4),
     load: [0, 0, 30, 0],
-    resp: "Sam",
   },
   { per: "App", step: "Recette", type: "Tests", with: "Dev iOS", load: [2, 0, 0, 0] },
   { per: "App", step: "Store", type: "Tests", weeks: 2, status: "Risque (avec mesure)" },
@@ -219,6 +218,9 @@ export default function applyFixture({
 
   params.getCell("B4").value = d(2027, 1, 13)
   params.getCell("B6").value = process.env.AJOUTS ?? "Non"
+  // A bridge day inside the capacity period: its week gets 4/5 of a week's capacity.
+  params.getCell("A70").value = "Pont de test"
+  params.getCell("B70").value = d(2027, 1, 15)
   PAUSES.forEach((p, i) =>
     p.forEach((v, j) => v !== null && v !== "" && (params.getCell(24 + i, j + 1).value = v)),
   )
