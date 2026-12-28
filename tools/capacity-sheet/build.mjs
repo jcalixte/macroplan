@@ -374,6 +374,8 @@ for (let r = ARB_FIRST; r <= ARB_LAST; r++) {
       `&IF(COUNTIF(Metiers,$E${r})=0,"Équipe qui aide inconnue. ","")` +
       `&IF(COUNTIF(Metiers,$F${r})=0,"Équipe aidée inconnue. ","")` +
       `&IF(AND($E${r}<>"",$E${r}=$F${r}),"Une équipe ne peut pas s'aider elle-même. ","")` +
+      `&IF($M${r}=0,"",IFS(OR($N${r}<${mon("Periode_debut")},$M${r}>${mon("Periode_fin")}),"Hors de la période de capacité : sans effet sur les budgets. ",` +
+      `OR($M${r}<${mon("Periode_debut")},$N${r}>${mon("Periode_fin")}),"Déborde de la période de capacité : seules les semaines de la période comptent. ",TRUE,""))` +
       `&IF($I${r}="","Statut manquant. ","")` +
       `&IF(AND($I${r}="Accepté",$G${r}=""),"Dire ce que l'équipe qui aide met de côté. ","")))`,
   )
@@ -826,6 +828,15 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       allowBlank: true,
       formulae: [`"${STATUSES.join(",")}"`],
     }
+    // « Démarre avec » picks a step above this line (never the line itself); the Contrôles column checks the périmètre.
+    if (r > FIRST)
+      ws.getCell(`F${r}`).dataValidation = {
+        type: "list",
+        allowBlank: true,
+        formulae: [`$B$${FIRST}:$B$${r - 1}`],
+        showErrorMessage: true,
+        error: "Choisir une étape au-dessus de cette ligne, dans le même périmètre.",
+      }
     ws.getCell(`D${r}`).dataValidation = {
       type: "whole",
       operator: "between",
@@ -1339,7 +1350,7 @@ const lines = [
     "• Expertises en parallèle : une sous-ligne par expertise (ex. « Dev EPIC 1 – back » puis « Dev EPIC 1 – iOS » avec Démarre avec = « Dev EPIC 1 – back »). Chacune a sa durée et sa charge ; l'étape suivante attend la plus longue.",
   ],
   [
-    "• « Début » sur une étape suivante la détache de la précédente ; « Démarre avec » la fait démarrer en même temps qu'une étape précédente du périmètre.",
+    "• « Début » sur une étape suivante la détache de la précédente ; « Démarre avec » (liste des étapes au-dessus) la fait démarrer en même temps qu'une étape précédente du périmètre.",
   ],
   [
     "• L'estimation initiale (◯) découle des durées prévues et ne bouge jamais. Un retard s'écrit dans « Ré-estim. » (nouvelle durée, ex. « 3, 4 ») : on garde la trace de chaque glissement (△).",
@@ -1389,7 +1400,9 @@ const lines = [
   [
     "3. Statut « Accepté » : ces jours passent de l'équipe qui aide à l'équipe aidée pour ces semaines. Le violet disparaît, et le macroplan de chaque binôme concerné affiche ⇄ (ex. « ⇄ iOS −2 ») au-dessus de la semaine.",
   ],
-  ["4. « Refusé » : la ligne reste visible, barrée, sans effet."],
+  [
+    "4. « Refusé » : la ligne reste visible, barrée, sans effet. Un renfort hors de la période de capacité est signalé dans Contrôles : il ne change aucun budget.",
+  ],
 ]
 lines.forEach(([t, font], i) => {
   const cell = readme.getCell(`A${i + 1}`)

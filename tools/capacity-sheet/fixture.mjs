@@ -187,6 +187,7 @@ const renforts = (m) => [
   ],
   [d(2027, 2, 8), d(2027, 2, 15), "Frontend", 2, m(3), m(0), "", "", "Accepté"],
   [d(2027, 2, 15), d(2027, 3, 12), "Android", 8, "Équipe inconnue", m(7), "Rien", "", "Accepté"],
+  [d(2027, 3, 8), d(2027, 3, 15), "Backend", 2, m(6), m(7), "Après la période", "Lead", "Accepté"],
 ]
 
 export default function applyFixture({
