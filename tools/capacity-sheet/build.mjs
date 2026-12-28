@@ -90,8 +90,8 @@ const STEP_TYPES = [
   ["Ateliers métier", 2],
   ["Maquettes", 1],
   ["Specs & tickets", 1],
-  ["Développement EPIC", 2],
-  ["Tests EPIC", 1],
+  ["Développement", 2],
+  ["Tests", 1],
 ]
 
 function col(n) {
