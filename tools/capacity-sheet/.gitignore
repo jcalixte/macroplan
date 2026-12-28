@@ -1,0 +1,4 @@
+node_modules
+*.xlsx
+# Real team data: names and capacities stay off the public repo.
+team-data/local.mjs

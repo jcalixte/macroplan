@@ -1,0 +1,1403 @@
+import fs from "node:fs"
+import ExcelJS from "exceljs"
+
+// Team data: DATA=path, else the git-ignored team-data/local.mjs, else the fictional team-data/example.mjs.
+const dataUrl = process.env.DATA
+  ? new URL(process.env.DATA, `file://${process.cwd()}/`)
+  : [
+      new URL("./team-data/local.mjs", import.meta.url),
+      new URL("./team-data/example.mjs", import.meta.url),
+    ].find((u) => fs.existsSync(u))
+const DATA = (await import(dataUrl)).default
+const OUT = process.argv[2] ?? DATA.output
+
+const NAVY = "FF1E3863"
+const INPUT_FONT = "FF1F4E9A"
+const INPUT_FILL = "FFF3F7FD"
+const GREY_TXT = "FF7F7F7F"
+const GREEN = "FFB7E0CC"
+const BLUE = "FF9EC1F4"
+const ORANGE = "FFFCD699"
+const RED = "FFF4B2B2"
+const SLIP = "FFF19999"
+const PINK = "FFF5D0EE"
+const PLANNED = "FFD9D9D9"
+const NOW_FILL = "FFFFF2B3"
+const BREAK_FILL = "FFEDEDED"
+
+const EXPERTISES = ["Backend", "Frontend", "iOS", "Android"]
+const WEEKS = 30
+const AXIS_START = DATA.axisStart
+const PERIOD_START = DATA.periodStart
+const PERIOD_END = DATA.periodEnd
+
+const P = "'Paramètres'"
+const C = "'Capacité'"
+const AR = "'Renforts'"
+const ARB_FIRST = 6
+const ARB_LAST = 55
+const PURPLE = "FFE4D7F5"
+const PURPLE_TXT = "FF5B2C83"
+const LEND = "FFD9EAD3"
+const ARB_STATUSES = ["À discuter", "Accepté", "Refusé"]
+const CAP_FIRST = 9
+const CAP_LAST = CAP_FIRST + DATA.capacity.length - 1
+const BRK_FIRST = 24
+const BRK_LAST = 31
+
+// Named ranges: everything a formula reads from the shared tabs, under a name that says what it is.
+// Conditional formats and data validations keep plain references: Google Sheets drops them otherwise.
+const arbCol = (c) => `${AR}!$${c}$${ARB_FIRST}:$${c}$${ARB_LAST}`
+const NAMES = {
+  Axe_debut: `${P}!$B$3`,
+  Semaine_courante: `${P}!$B$5`,
+  Compter_ajouts_a_valider: `${P}!$B$6`,
+  Types_etape: `${P}!$A$9:$B$20`,
+  Pauses_nom: `${P}!$A$${BRK_FIRST}:$A$${BRK_LAST}`,
+  Pauses_du: `${P}!$E$${BRK_FIRST}:$E$${BRK_LAST}`,
+  Pauses_au: `${P}!$F$${BRK_FIRST}:$F$${BRK_LAST}`,
+  Periode_debut: `${C}!$B$3`,
+  Periode_fin: `${C}!$B$4`,
+  Nb_semaines: `${C}!$B$5`,
+  Seuil_charge: `${C}!$B$6`,
+  Metiers: `${C}!$A$${CAP_FIRST}:$A$${CAP_LAST}`,
+  Allocations: `${C}!$F$${CAP_FIRST}:$I$${CAP_LAST}`,
+  Renforts_expertise: arbCol("C"),
+  Renforts_equipe_qui_aide: arbCol("E"),
+  Renforts_equipe_aidee: arbCol("F"),
+  Renforts_statut: arbCol("I"),
+  Renforts_jh_sem: arbCol("K"),
+  Renforts_du: arbCol("M"),
+  Renforts_au: arbCol("N"),
+}
+
+// Accepted renforts: j-h/week received minus j-h/week given by métier m, in expertise e, during week w.
+const arbNet = (e, m, w) => {
+  const part = (team) =>
+    `SUMIFS(Renforts_jh_sem,Renforts_statut,"Accepté",Renforts_expertise,${e},${team},${m},Renforts_du,"<="&${w},Renforts_au,">="&${w})`
+  return `${part("Renforts_equipe_aidee")}\n-${part("Renforts_equipe_qui_aide")}`
+}
+
+const STATUSES = ["On track", "Risque (avec mesure)", "Risque (sans mesure)"]
+const SCOPES = ["Initial", "Ajout - à valider", "Ajout - validé", "Ajout - refusé"]
+
+const CAPACITY = DATA.capacity
+const CAP_TOTAL = CAP_LAST + 1
+
+const STEP_TYPES = [
+  ["Brief métier", 2],
+  ["Ateliers métier", 2],
+  ["Maquettes", 1],
+  ["Specs & tickets", 1],
+  ["Développement EPIC", 2],
+  ["Tests EPIC", 1],
+]
+
+function col(n) {
+  let s = ""
+  while (n > 0) {
+    const m = (n - 1) % 26
+    s = String.fromCharCode(65 + m) + s
+    n = Math.floor((n - 1) / 26)
+  }
+  return s
+}
+const num = (letters) => letters.split("").reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0)
+
+const solid = (argb) => ({
+  type: "pattern",
+  pattern: "solid",
+  fgColor: { argb },
+  bgColor: { argb },
+})
+const header = (cell, text) => {
+  cell.value = text
+  cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 9 }
+  cell.fill = solid(NAVY)
+  cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true }
+}
+const f = (formula) => ({ formula })
+// One formula over ranges: Google Sheets imports it as ARRAYFORMULA and lets it spill over `ref`.
+const fArray = (formula, ref) => ({ formula, shareType: "array", ref })
+const mon = (ref) => `(${ref}-WEEKDAY(${ref},3))`
+const DATE_FMT = "dd/mm/yy;;"
+const LOAD_FMT = '0.0;-0.0;""'
+
+const cf = (ws, ref, formula, style, priority) =>
+  ws.addConditionalFormatting({
+    ref,
+    rules: [{ type: "expression", priority, formulae: [formula], style }],
+  })
+const fillStyle = (argb, extra = {}) => ({ fill: solid(argb), ...extra })
+
+// ---------------------------------------------------------------- workbook
+const wb = new ExcelJS.Workbook()
+wb.creator = "Macroplan"
+
+const readme = wb.addWorksheet("Lisez-moi", { properties: { tabColor: { argb: NAVY } } })
+const params = wb.addWorksheet("Paramètres")
+const capa = wb.addWorksheet("Capacité")
+const arb = wb.addWorksheet("Renforts", { properties: { tabColor: { argb: "FF7030A0" } } })
+const conso = wb.addWorksheet("Consolidé", { properties: { tabColor: { argb: "FFC00000" } } })
+for (const [name, ref] of Object.entries(NAMES)) wb.definedNames.add(ref, name)
+
+// ---------------------------------------------------------------- Paramètres
+params.getColumn(1).width = 46
+params.getColumn(2).width = 16
+params.getColumn(3).width = 16
+params.getColumn(4).width = 60
+params.getCell("A1").value = "Paramètres"
+params.getCell("A1").font = { bold: true, size: 16 }
+const paramRows = [
+  [
+    "Début de l'axe des semaines (lundi)",
+    AXIS_START,
+    "Première colonne de chaque macroplan et du consolidé.",
+  ],
+  [
+    "Forcer la semaine courante (sinon aujourd'hui)",
+    null,
+    "Laisser vide en usage normal ; utile pour rejouer une revue passée.",
+  ],
+  [
+    "Semaine courante",
+    f(`IF(B4<>"",${mon("B4")},${mon("TODAY()")})`),
+    "Lundi de la semaine courante : ligne ▼ et plancher des prévisions.",
+  ],
+  [
+    "Compter les ajouts « à valider » dans la charge",
+    "Oui",
+    "Oui / Non. Les ajouts refusés ne comptent jamais.",
+  ],
+]
+paramRows.forEach(([a, b, c], i) => {
+  const r = 3 + i
+  params.getCell(`A${r}`).value = a
+  params.getCell(`B${r}`).value = b
+  params.getCell(`C${r}`).value = c
+  params.mergeCells(`C${r}:D${r}`)
+  params.getCell(`C${r}`).font = { italic: true, color: { argb: GREY_TXT }, size: 9 }
+  if (r !== 5) {
+    params.getCell(`B${r}`).font = { color: { argb: INPUT_FONT }, bold: true }
+    params.getCell(`B${r}`).fill = solid(INPUT_FILL)
+  }
+})
+for (const r of [3, 4, 5]) params.getCell(`B${r}`).numFmt = "dd/mm/yyyy"
+params.getCell("B6").dataValidation = { type: "list", allowBlank: false, formulae: ['"Oui,Non"'] }
+
+header(params.getCell("A8"), "Type d'étape")
+header(params.getCell("B8"), "Durée par défaut (sem.)")
+for (let i = 0; i < 12; i++) {
+  const r = 9 + i
+  const t = STEP_TYPES[i]
+  for (const c of ["A", "B"]) {
+    params.getCell(`${c}${r}`).font = { color: { argb: INPUT_FONT } }
+    params.getCell(`${c}${r}`).fill = solid(INPUT_FILL)
+  }
+  if (t) {
+    params.getCell(`A${r}`).value = t[0]
+    params.getCell(`B${r}`).value = t[1]
+  }
+}
+header(params.getCell("A23"), "Pause (gel, vacances d'équipe…)")
+header(params.getCell("B23"), "Du")
+header(params.getCell("C23"), "Au (inclus)")
+params.getCell("D23").value = "Affichée en gris sur tous les macroplans ; ne décale aucune date."
+params.getCell("D23").font = { italic: true, color: { argb: GREY_TXT }, size: 9 }
+header(params.getCell("E23"), "Du (lundi)")
+header(params.getCell("F23"), "Au (lundi)")
+for (let r = BRK_FIRST; r <= BRK_LAST; r++) {
+  for (const c of ["A", "B", "C"]) {
+    params.getCell(`${c}${r}`).font = { color: { argb: INPUT_FONT } }
+    params.getCell(`${c}${r}`).fill = solid(INPUT_FILL)
+    if (c !== "A") params.getCell(`${c}${r}`).numFmt = "dd/mm/yyyy"
+  }
+  // Hidden: the Mondays a pause covers, 0 when the line is not a pause.
+  params.getCell(`E${r}`).value = f(`IF(AND($A${r}<>"",ISNUMBER($B${r})),${mon(`$B${r}`)},0)`)
+  params.getCell(`F${r}`).value = f(`IF($E${r}=0,0,IF(ISNUMBER($C${r}),${mon(`$C${r}`)},$E${r}))`)
+  for (const c of ["E", "F"]) params.getCell(`${c}${r}`).numFmt = DATE_FMT
+}
+params.getColumn("E").hidden = true
+params.getColumn("F").hidden = true
+
+// ---------------------------------------------------------------- Capacité
+capa.getColumn(1).width = 30
+capa.getColumn(2).width = 15
+capa.getColumn(3).width = 20
+capa.getColumn(4).width = 18
+for (let c = 5; c <= 10; c++) capa.getColumn(c).width = 11
+capa.getCell("A1").value = "Capacité de la tech, en jours-hommes"
+capa.getCell("A1").font = { bold: true, size: 16 }
+const capParams = [
+  ["Début de période", PERIOD_START, "dd/mm/yyyy"],
+  ["Fin de période", PERIOD_END, "dd/mm/yyyy"],
+  ["Nombre de semaines", f(`ROUND((${mon("B4")}-${mon("B3")})/7,0)+1`), "0"],
+  ["Seuil de rupture de charge", 0.5, "0%"],
+]
+capParams.forEach(([a, b, fmt], i) => {
+  const r = 3 + i
+  capa.getCell(`A${r}`).value = a
+  capa.getCell(`B${r}`).value = b
+  capa.getCell(`B${r}`).numFmt = fmt
+  if (r !== 5) {
+    capa.getCell(`B${r}`).font = { color: { argb: INPUT_FONT }, bold: true }
+    capa.getCell(`B${r}`).fill = solid(INPUT_FILL)
+  }
+})
+capa.getCell("C6").value =
+  "Une semaine est en rupture de charge quand la demande est sous ce % de la capacité."
+capa.getCell("C6").font = { italic: true, color: { argb: GREY_TXT }, size: 9 }
+
+const capHeaders = [
+  "Métier / sujet",
+  "Type",
+  "Lead / direction",
+  "Product expert",
+  "Capacité",
+  ...EXPERTISES,
+  "Total",
+]
+capHeaders.forEach((h, i) => header(capa.getCell(8, i + 1), h))
+CAPACITY.forEach((row, i) => {
+  const r = CAP_FIRST + i
+  row.forEach((v, j) => {
+    const cell = capa.getCell(r, j < 4 ? j + 1 : j + 2)
+    cell.value = v
+    cell.font = { color: { argb: INPUT_FONT } }
+    cell.fill = solid(INPUT_FILL)
+    if (j >= 4) cell.numFmt = '0;-0;"—"'
+  })
+  capa.getCell(`E${r}`).value = f(`IF($J$${CAP_TOTAL}=0,0,J${r}/$J$${CAP_TOTAL})`)
+  capa.getCell(`E${r}`).numFmt = '0.0%;-0.0%;"—"'
+  capa.getCell(`J${r}`).value = f(`SUM(F${r}:I${r})`)
+  capa.getCell(`J${r}`).numFmt = '0;-0;"—"'
+  capa.getCell(`J${r}`).font = { bold: true }
+})
+capa.getCell(`A${CAP_TOTAL}`).value = "Toute la tech"
+capa.getCell(`E${CAP_TOTAL}`).value = f(`SUM(E${CAP_FIRST}:E${CAP_LAST})`)
+capa.getCell(`E${CAP_TOTAL}`).numFmt = "0%"
+for (const c of ["F", "G", "H", "I", "J"]) {
+  capa.getCell(`${c}${CAP_TOTAL}`).value = f(`SUM(${c}${CAP_FIRST}:${c}${CAP_LAST})`)
+}
+for (let c = 1; c <= 10; c++) {
+  const cell = capa.getCell(CAP_TOTAL, c)
+  cell.font = { bold: true }
+  cell.border = { top: { style: "medium" } }
+}
+
+capa.views = [{ state: "frozen", ySplit: 8 }]
+
+// ---------------------------------------------------------------- Arbitrages
+arb.getCell("A1").value = "Renforts entre équipes"
+arb.getCell("A1").font = { bold: true, size: 16 }
+arb.getCell("A2").value =
+  "Une équipe peut venir en renfort d'une autre : on en discute et on l'écrit ici. Un renfort « Accepté » déplace ces jours de l'équipe qui aide vers l'équipe aidée, pour ces semaines."
+arb.getCell("A3").value =
+  "Tant qu'il n'est pas accepté, le dépassement reste violet (renfort à discuter) dans le Consolidé et sur le macroplan du binôme."
+for (const a of ["A2", "A3"]) arb.getCell(a).font = { size: 9, color: { argb: GREY_TXT } }
+const arbHeads = [
+  ["A", "Du (semaine)", 11],
+  ["B", "Au (semaine)", 11],
+  ["C", "Expertise", 11],
+  ["D", "j-h (total)", 9],
+  ["E", "Équipe qui aide", 24],
+  ["F", "Équipe aidée", 24],
+  ["G", "Ce que l'équipe qui aide met de côté", 44],
+  ["H", "Décidé par", 18],
+  ["I", "Statut", 12],
+  ["J", "Nb sem.", 7],
+  ["K", "j-h / sem.", 8],
+  ["L", "Contrôles", 36],
+  ["M", "Du (lundi)", 10],
+  ["N", "Au (lundi)", 10],
+]
+for (const [c, t, w] of arbHeads) {
+  header(arb.getCell(`${c}5`), t)
+  arb.getColumn(c).width = w
+}
+arb.getColumn("M").hidden = true
+arb.getColumn("N").hidden = true
+arb.getRow(5).height = 30
+const capNames = NAMES.Metiers
+for (let r = ARB_FIRST; r <= ARB_LAST; r++) {
+  for (const c of ["A", "B", "C", "D", "E", "F", "G", "H", "I"]) {
+    arb.getCell(`${c}${r}`).font = { color: { argb: INPUT_FONT }, size: 10 }
+    arb.getCell(`${c}${r}`).fill = solid(INPUT_FILL)
+  }
+  arb.getCell(`G${r}`).alignment = { wrapText: true, vertical: "middle" }
+  for (const c of ["A", "B"]) {
+    arb.getCell(`${c}${r}`).numFmt = "dd/mm/yy"
+    arb.getCell(`${c}${r}`).dataValidation = {
+      type: "date",
+      operator: "greaterThan",
+      allowBlank: true,
+      formulae: [new Date(Date.UTC(2020, 0, 1))],
+      showErrorMessage: true,
+      error: "Une date.",
+    }
+  }
+  arb.getCell(`C${r}`).dataValidation = {
+    type: "list",
+    allowBlank: true,
+    formulae: [`"${EXPERTISES.join(",")}"`],
+  }
+  arb.getCell(`D${r}`).dataValidation = {
+    type: "decimal",
+    operator: "greaterThan",
+    allowBlank: true,
+    formulae: [0],
+    showErrorMessage: true,
+    error: "Des jours-hommes (> 0).",
+  }
+  for (const c of ["E", "F"])
+    arb.getCell(`${c}${r}`).dataValidation = {
+      type: "list",
+      allowBlank: true,
+      formulae: [capNames],
+    }
+  arb.getCell(`I${r}`).dataValidation = {
+    type: "list",
+    allowBlank: true,
+    formulae: [`"${ARB_STATUSES.join(",")}"`],
+  }
+  arb.getCell(`M${r}`).value = f(`IF(ISNUMBER($A${r}),${mon(`$A${r}`)},0)`)
+  arb.getCell(`N${r}`).value = f(`IF($M${r}=0,0,IF(ISNUMBER($B${r}),${mon(`$B${r}`)},$M${r}))`)
+  arb.getCell(`J${r}`).value = f(`IF($M${r}=0,"",MAX(1,($N${r}-$M${r})/7+1))`)
+  arb.getCell(`K${r}`).value = f(`IF($M${r}=0,0,N($D${r})/$J${r})`)
+  arb.getCell(`K${r}`).numFmt = '0.0;-0.0;""'
+  arb.getCell(`L${r}`).value = f(
+    `IF(AND($A${r}="",$C${r}="",$E${r}="",$F${r}=""),"",TRIM(` +
+      `IF(NOT(ISNUMBER($A${r})),"Semaine de début manquante. ","")` +
+      `&IF(AND(ISNUMBER($A${r}),ISNUMBER($B${r}),$B${r}<$A${r}),"Fin avant le début. ","")` +
+      `&IF($C${r}="","Expertise manquante. ","")` +
+      `&IF(N($D${r})<=0,"j-h manquants. ","")` +
+      `&IF(COUNTIF(Metiers,$E${r})=0,"Équipe qui aide inconnue. ","")` +
+      `&IF(COUNTIF(Metiers,$F${r})=0,"Équipe aidée inconnue. ","")` +
+      `&IF(AND($E${r}<>"",$E${r}=$F${r}),"Une équipe ne peut pas s'aider elle-même. ","")` +
+      `&IF($I${r}="","Statut manquant. ","")` +
+      `&IF(AND($I${r}="Accepté",$G${r}=""),"Dire ce que l'équipe qui aide met de côté. ","")))`,
+  )
+  arb.getCell(`L${r}`).font = { size: 8, color: { argb: "FFC00000" } }
+}
+const arbRows = `A${ARB_FIRST}:L${ARB_LAST}`
+cf(arb, `I${ARB_FIRST}:I${ARB_LAST}`, `$I${ARB_FIRST}="Accepté"`, fillStyle(GREEN), 1)
+cf(
+  arb,
+  `I${ARB_FIRST}:I${ARB_LAST}`,
+  `$I${ARB_FIRST}="À discuter"`,
+  fillStyle(PURPLE, { font: { bold: true, color: { argb: PURPLE_TXT } } }),
+  2,
+)
+cf(
+  arb,
+  arbRows,
+  `$I${ARB_FIRST}="Refusé"`,
+  { font: { strike: true, color: { argb: "FF999999" } } },
+  3,
+)
+arb.views = [{ state: "frozen", ySplit: 5 }]
+
+// ---------------------------------------------------------------- Binôme tab
+// Inputs A:O, reading P, grid Q:AT, texts AU:AX, helpers AY:BW (hidden).
+const FIRST = 9
+const LAST = 48
+const G0 = num("Q")
+const GN = G0 + WEEKS - 1
+const GRID_FIRST = col(G0)
+const GRID_LAST = col(GN)
+const MS_FIRST = 53
+const MS_LAST = 62
+const ARB_ROW0 = 65
+
+// Hidden helper columns, one per intermediate result: the visible formulas only combine them.
+const HELPERS = [
+  ["actif", "Actif"],
+  ["premier", "Premier"],
+  ["cle", "Clé"],
+  ["dur", "Durée prévue"],
+  ["durAct", "Durée actuelle"],
+  ["ps", "Début initial"],
+  ["po", "Fin initiale ◯"],
+  ["pmax", "PMax"],
+  ["rs", "Début actuel"],
+  ["dw", "Livrée (lundi)"],
+  ["re", "Fin actuelle"],
+  ["rmax", "RMax"],
+  ["le", "Dernière estimation"],
+  ["nbw", "Nb sem. actuelles"],
+  ["lBE", "BE/sem"],
+  ["lFE", "FE/sem"],
+  ["liOS", "iOS/sem"],
+  ["lAnd", "Android/sem"],
+  ["barEnd", "Fin de barre"],
+  ["ancre", "Début propre"],
+  ["compte", "Compte dans la charge"],
+  ["mO", "Semaine du ◯"],
+  ["mLiv", "Symbole livraison"],
+  ["reList", "Ré-estimations (liste)"],
+  ["mPrev", "Symbole prévision"],
+]
+const H0 = num("AY")
+const H = Object.fromEntries(HELPERS.map(([k], i) => [k, col(H0 + i)]))
+const HN = H0 + HELPERS.length - 1
+// Milestone rows reuse the first hidden columns.
+const MS = {
+  lundi: col(H0),
+  requis: col(H0 + 1),
+  nb: col(H0 + 2),
+  livrees: col(H0 + 3),
+  prevues: col(H0 + 4),
+}
+const LOAD_IN = ["L", "M", "N", "O"]
+const LOAD_PW = [H.lBE, H.lFE, H.liOS, H.lAnd]
+const rng = (c) => `$${c}$${FIRST}:$${c}$${LAST}`
+
+function buildBinome(ws, { title, metier, lead, rows }) {
+  ws.properties.defaultRowHeight = 18
+  const widths = {
+    A: 14,
+    B: 34,
+    C: 17,
+    D: 7,
+    E: 10,
+    F: 12,
+    G: 9,
+    H: 10,
+    I: 13,
+    J: 15,
+    K: 10,
+    L: 6,
+    M: 6,
+    N: 6,
+    O: 6,
+    P: 16,
+  }
+  for (const [c, w] of Object.entries(widths)) ws.getColumn(c).width = w
+  for (let c = G0; c <= GN; c++) ws.getColumn(c).width = 4.8
+  ws.getColumn("AU").width = 36
+  ws.getColumn("AV").width = 36
+  ws.getColumn("AW").width = 36
+  ws.getColumn("AX").width = 40
+  for (let c = H0; c <= HN; c++) {
+    ws.getColumn(c).width = 10
+    ws.getColumn(c).outlineLevel = 1
+    ws.getColumn(c).hidden = true
+  }
+
+  // Row 1: identity
+  ws.getCell("A1").value = "Binôme"
+  ws.getCell("B1").value = title
+  ws.getCell("B1").font = { bold: true, size: 16, color: { argb: INPUT_FONT } }
+  ws.getCell("C1").value = "Métier (Capacité)"
+  ws.mergeCells("D1:F1")
+  ws.getCell("D1").value = metier
+  ws.getCell("D1").dataValidation = {
+    type: "list",
+    allowBlank: false,
+    formulae: [`${C}!$A$${CAP_FIRST}:$A$${CAP_LAST}`],
+  }
+  ws.getCell("G1").value = "Lead · EP"
+  ws.mergeCells("H1:K1")
+  ws.getCell("H1").value = lead
+  for (const a of ["D1", "H1"]) {
+    ws.getCell(a).font = { bold: true, color: { argb: INPUT_FONT } }
+    ws.getCell(a).fill = solid(INPUT_FILL)
+  }
+  for (const a of ["A1", "C1", "G1"]) ws.getCell(a).font = { color: { argb: GREY_TXT }, size: 9 }
+
+  // Rows 2-5: legend (left), local settings (J:K), load (N:AT)
+  const legend = [
+    "◯ estimation initiale   ⬤ livré à l'heure   ▲ livré en retard   △ ré-estimation   △ sur fond orange = prévision après la dernière estimation   ◌ prévision plus tôt",
+    "Barres : gris = prévu · bleu = en cours · vert = livré · rouge = au-delà de l'estimation initiale ◯ · orange = glissement non jugé · rose = ajout à valider",
+    "Statut : On track · Risque (avec mesure) = contre-mesure obligatoire · Risque (sans mesure) = pas de contre-mesure",
+    "Charge (en haut) : violet = à partir de cette semaine, le cumul dépasse le budget du métier sur la période : renfort à discuter (onglet Renforts).",
+  ]
+  legend.forEach((t, i) => {
+    const r = 2 + i
+    ws.mergeCells(`A${r}:I${r}`)
+    ws.getCell(`A${r}`).value = t
+    ws.getCell(`A${r}`).font = { size: 8, color: { argb: GREY_TXT } }
+  })
+  const locals = [
+    ["Période du", f("Periode_debut"), "dd/mm/yy"],
+    ["au", f("Periode_fin"), "dd/mm/yy"],
+    ["Seuil charge", f("Seuil_charge"), "0%"],
+    ["Semaine courante", f("Semaine_courante"), "dd/mm/yy"],
+  ]
+  locals.forEach(([l, v, fmt], i) => {
+    const r = 2 + i
+    ws.getCell(`J${r}`).value = l
+    ws.getCell(`J${r}`).font = { size: 8, color: { argb: GREY_TXT } }
+    ws.getCell(`J${r}`).alignment = { horizontal: "right" }
+    ws.getCell(`K${r}`).value = v
+    ws.getCell(`K${r}`).numFmt = fmt
+    ws.getCell(`K${r}`).font = { size: 8, color: { argb: GREY_TXT } }
+  })
+  ws.getCell("L2").value = "Budget du métier sur la période (j-h) →"
+  ws.mergeCells("L2:M5")
+  ws.getCell("L2").alignment = { wrapText: true, vertical: "middle", horizontal: "right" }
+  ws.getCell("L2").font = { size: 8, color: { argb: GREY_TXT } }
+  EXPERTISES.forEach((e, k) => {
+    const r = 2 + k
+    ws.getCell(`N${r}`).value = f(`IFERROR(INDEX(Allocations,MATCH($D$1,Metiers,0),${k + 1}),0)`)
+    ws.getCell(`N${r}`).numFmt = '0;-0;"—"'
+    ws.getCell(`N${r}`).font = { size: 9, color: { argb: GREY_TXT } }
+    ws.mergeCells(`O${r}:P${r}`)
+    ws.getCell(`O${r}`).value = `Charge ${e} (j-h)`
+    ws.getCell(`O${r}`).font = { size: 9, bold: true }
+    for (let c = G0; c <= GN; c++) {
+      const L = col(c)
+      const w = `${L}$8`
+      ws.getCell(`${L}${r}`).value = f(
+        `SUMIFS(${rng(LOAD_PW[k])},${rng(H.rs)},"<="&${w},${rng(H.re)},">="&${w})`,
+      )
+      ws.getCell(`${L}${r}`).numFmt = LOAD_FMT
+      ws.getCell(`${L}${r}`).font = { size: 8 }
+      ws.getCell(`${L}${r}`).alignment = { horizontal: "center" }
+    }
+  })
+  // Hidden rows 64-67: accepted arbitrages for this métier, j-h/week per expertise.
+  ws.getCell(`A${ARB_ROW0 - 1}`).value = "Renforts acceptés pour ce métier (j-h / sem.) — calcul"
+  EXPERTISES.forEach((e, k) => {
+    const r = ARB_ROW0 + k
+    ws.getCell(`P${r}`).value = e
+    for (let c = G0; c <= GN; c++) {
+      const L = col(c)
+      ws.getCell(`${L}${r}`).value = f(arbNet(`$P${r}`, "$D$1", `${L}$8`))
+      ws.getCell(`${L}${r}`).numFmt = LOAD_FMT
+    }
+  })
+  for (let r = ARB_ROW0 - 1; r <= ARB_ROW0 + 3; r++) ws.getRow(r).hidden = true
+  const off = ARB_ROW0 - 2
+  const loadRef = `${GRID_FIRST}2:${GRID_LAST}5`
+  const inPeriod = `${GRID_FIRST}$8>=$K$2,${GRID_FIRST}$8<=$K$3`
+  const inP = (from, to) => `($${GRID_FIRST}$8:${to}$8>=$K$2)*($${GRID_FIRST}$8:${to}$8<=$K$3)`
+  const cumul = `SUMPRODUCT(${inP(GRID_FIRST, GRID_FIRST)}*$${GRID_FIRST}2:${GRID_FIRST}2)`
+  const netArb = `SUMPRODUCT(${inP(GRID_FIRST, "$" + GRID_LAST)}*$${GRID_FIRST}${2 + off}:$${GRID_LAST}${2 + off})`
+  cf(
+    ws,
+    loadRef,
+    `AND(${inPeriod},${GRID_FIRST}2>0,${cumul}>$N2+${netArb}+0.0001)`,
+    fillStyle(PURPLE, { font: { bold: true, color: { argb: PURPLE_TXT } } }),
+    1,
+  )
+
+  // Row 6: months / now, row 7: milestones & breaks, row 8: headers
+  for (let c = G0; c <= GN; c++) {
+    const L = col(c)
+    const prev = col(c - 1)
+    ws.getCell(`${L}6`).value =
+      c === G0
+        ? f(`IF(${L}$8=Semaine_courante,"▼",TEXT(${L}$8,"mmm"))`)
+        : f(
+            `IF(${L}$8=Semaine_courante,"▼",IF(MONTH(${L}$8)<>MONTH(${prev}$8),TEXT(${L}$8,"mmm"),""))`,
+          )
+    ws.getCell(`${L}6`).font = { size: 8, bold: true }
+    const w = `${L}$8`
+    const msRange = (c) => `$${c}$${MS_FIRST}:$${c}$${MS_LAST}`
+    const net = `${L}$${ARB_ROW0}:${L}$${ARB_ROW0 + 3}`
+    const labels = [
+      `IF(${msRange(MS.lundi)}=${w},"◆ "&${msRange("A")},"")`,
+      `IF((Pauses_du<=${w})*(Pauses_au>=${w}),"⏸ "&Pauses_nom,"")`,
+      `IF(ABS(${net})>0.001,"⇄ "&$P$${ARB_ROW0}:$P$${ARB_ROW0 + 3}&" "&IF(${net}>0,"+","")&ROUND(${net},1),"")`,
+    ]
+    ws.getCell(`${L}7`).value = fArray(`TRIM(TEXTJOIN(" ",TRUE,\n${labels.join(",\n")}))`, `${L}7`)
+    ws.getCell(`${L}7`).alignment = { textRotation: 90, vertical: "bottom", horizontal: "center" }
+    ws.getCell(`${L}7`).font = { size: 8 }
+    ws.getCell(`${L}8`).value = c === G0 ? f(mon("Axe_debut")) : f(`${prev}8+7`)
+    header(ws.getCell(`${L}8`), ws.getCell(`${L}8`).value)
+    ws.getCell(`${L}8`).numFmt = "dd"
+  }
+  ws.getRow(7).height = 70
+  ws.getCell("P7").value = "Jalons ◆ · pauses ⏸ · renforts ⇄ (j-h/sem.)"
+  ws.getCell("P7").alignment = { wrapText: true }
+  ws.getCell("P7").font = { size: 8, color: { argb: GREY_TXT } }
+  ws.getCell("P7").alignment = { vertical: "bottom", horizontal: "right" }
+  const nowHdr = `${GRID_FIRST}6:${GRID_LAST}8`
+  cf(
+    ws,
+    nowHdr,
+    `${GRID_FIRST}$8=$K$5`,
+    fillStyle("FFE36C0A", { font: { bold: true, color: { argb: "FFFFFFFF" } } }),
+    3,
+  )
+  cf(
+    ws,
+    `${GRID_FIRST}7:${GRID_LAST}7`,
+    `ISNUMBER(SEARCH("◆",${GRID_FIRST}7))`,
+    fillStyle("FFFFE699"),
+    4,
+  )
+
+  const heads = {
+    A: "Périmètre",
+    B: "Étape",
+    C: "Type d'étape",
+    D: "Sem.",
+    E: "Début",
+    F: "Démarre avec",
+    G: "Ré-estim. (sem.)",
+    H: "Livrée (sem.)",
+    I: "Scope",
+    J: "Statut",
+    K: "Resp.",
+    L: "BE j-h",
+    M: "FE j-h",
+    N: "iOS j-h",
+    O: "Andr. j-h",
+    P: "Lecture",
+    AU: "Problème",
+    AV: "Contre-mesure",
+    AW: "Apprentissage",
+    AX: "Contrôles",
+    ...Object.fromEntries(HELPERS.map(([k, label]) => [H[k], label])),
+  }
+  for (const [c, t] of Object.entries(heads)) header(ws.getCell(`${c}8`), t)
+  ws.getRow(8).height = 32
+  ws.getCell("D8").note =
+    "Durée prévue en semaines. Vide : arrondi supérieur du plus grand j-h ÷ 5 (une personne à temps plein par expertise), sinon durée par défaut du type d'étape. La figer ici au démarrage, puis ne plus la modifier : un retard s'écrit dans Ré-estim."
+  ws.getCell("E8").note =
+    "1re étape d'un périmètre : sa semaine de début (obligatoire). Étape suivante : début forcé, détachée de la précédente."
+  ws.getCell("F8").note =
+    "Nom d'une étape précédente du même périmètre : démarre en même temps qu'elle."
+  ws.getCell("G8").note =
+    "Nouvelles durées en semaines, toujours plus longues, séparées par des virgules : « 3, 4 »."
+  ws.getCell("H8").note = "N'importe quel jour de la semaine de livraison."
+  ws.getCell("I8").note =
+    "Un ajout forme son propre périmètre : il garde ainsi sa propre estimation initiale."
+  ws.getCell("L8").note =
+    "Jours-hommes de l'étape par expertise, répartis à parts égales sur ses semaines actuelles."
+
+  for (let r = FIRST; r <= LAST; r++) {
+    const p = r - 1
+    const first = r === FIRST
+    const set = (c, formula, fmt) => {
+      const cell = ws.getCell(`${c}${r}`)
+      cell.value = f(formula)
+      if (fmt) cell.numFmt = fmt
+    }
+    const h = (k) => `$${H[k]}${r}`
+    const prevMax = (k) => (first ? 0 : `$${H[k]}${p}`)
+    const key = `$A${r}&"›"&$F${r}`
+    // Start of a step: its own date, the step named in « Démarre avec », or the week after the previous steps.
+    const start = (own, max) =>
+      `IFS(${h("actif")}=0,0,\n${h("ancre")}=1,${mon(`$E${r}`)},\n$F${r}<>"",XLOOKUP(${key},${rng(H.cle)},${rng(H[own])},0),\nTRUE,$${H[max]}${p}+7)`
+    const runningMax = (max, end) =>
+      `IFS(${h("actif")}=0,${prevMax(max)},${h("ancre")}=1,${h(end)},TRUE,MAX(${prevMax(max)},${h(end)}))`
+    const lastWeek = `${h("rs")}+7*(${h("durAct")}-1)`
+
+    set(H.actif, `IF(OR($A${r}="",$B${r}="",$I${r}="Ajout - refusé"),0,1)`)
+    set(
+      H.premier,
+      `IF(AND(${h("actif")}=1,COUNTIFS($A$8:$A${p},$A${r},$${H.actif}$8:$${H.actif}${p},1)=0),1,0)`,
+    )
+    set(H.ancre, `IF(OR(${h("premier")}=1,$E${r}<>""),1,0)`)
+    set(H.cle, `IF(${h("actif")}=0,"",$A${r}&"›"&$B${r})`)
+    set(
+      H.dur,
+      `IFS(${h("actif")}=0,0,\n$D${r}<>"",$D${r},\nMAX($L${r}:$O${r})>0,ROUNDUP(MAX($L${r}:$O${r})/5,0),\nTRUE,IFERROR(VLOOKUP($C${r},Types_etape,2,FALSE),1))`,
+    )
+    set(
+      H.durAct,
+      `IF(OR(${h("actif")}=0,$G${r}=""),${h("dur")},VALUE(TRIM(REGEXEXTRACT($G${r}&"","[^,;]*$"))))`,
+    )
+    set(H.ps, start("ps", "pmax"), DATE_FMT)
+    set(H.po, `IF(${h("actif")}=0,0,${h("ps")}+7*(${h("dur")}-1))`, DATE_FMT)
+    set(H.pmax, runningMax("pmax", "po"), DATE_FMT)
+    set(H.rs, start("rs", "rmax"), DATE_FMT)
+    set(H.dw, `IF(OR(${h("actif")}=0,$H${r}=""),0,${mon(`$H${r}`)})`, DATE_FMT)
+    set(
+      H.re,
+      `IFS(${h("actif")}=0,0,$H${r}<>"",${h("dw")},TRUE,MAX(${lastWeek},Semaine_courante))`,
+      DATE_FMT,
+    )
+    set(H.rmax, runningMax("rmax", "re"), DATE_FMT)
+    set(H.le, `IFS(${h("actif")}=0,0,$G${r}="",${h("po")},TRUE,${lastWeek})`, DATE_FMT)
+    set(H.nbw, `IF(${h("actif")}=0,1,MAX(1,(${h("re")}-${h("rs")})/7+1))`)
+    set(
+      H.compte,
+      `IF(AND(${h("actif")}=1,OR($I${r}<>"Ajout - à valider",Compter_ajouts_a_valider="Oui")),1,0)`,
+    )
+    LOAD_PW.forEach((c, k) =>
+      set(c, `IF(${h("compte")}=0,0,N($${LOAD_IN[k]}${r})/${h("nbw")})`, "0.00"),
+    )
+    set(
+      H.barEnd,
+      `IFS(${h("actif")}=0,0,$H${r}<>"",${h("dw")},TRUE,MAX(${h("po")},${h("le")},${h("re")}))`,
+      DATE_FMT,
+    )
+    // What the grid draws, and in which week (the grid only compares each week with these).
+    set(H.mO, `IF(OR(${h("dw")}=0,${h("dw")}>${h("po")}),${h("po")},0)`, DATE_FMT)
+    set(H.mLiv, `IFS(${h("dw")}=0,"",${h("dw")}<=${h("po")},"⬤",TRUE,"▲")`)
+    set(
+      H.reList,
+      `IF(OR(${h("actif")}=0,$G${r}=""),"",","&SUBSTITUTE(SUBSTITUTE($G${r}&""," ",""),";",",")&",")`,
+    )
+    set(
+      H.mPrev,
+      `IFS(OR(${h("actif")}=0,$H${r}<>"",${h("re")}=${h("le")}),"",${h("re")}>${h("le")},"△",TRUE,"◌")`,
+    )
+
+    set(
+      "P",
+      `IFS(${h("actif")}=0,"",\n` +
+        `$H${r}<>"",IF(${h("dw")}<=${h("po")},"Livré à l'heure","Livré en retard"),\n` +
+        `$J${r}<>"",$J${r},\n` +
+        `${h("re")}>${h("le")},"Glisse +"&ROUND((${h("re")}-${h("le")})/7,0)&" sem.",\n` +
+        `${h("rs")}<=Semaine_courante,"En cours",\n` +
+        `TRUE,"Prévu")`,
+    )
+    const checks = [
+      `IF(AND(${h("premier")}=1,$E${r}=""),"Début requis sur la 1re étape du périmètre. ","")`,
+      `IF(AND(${h("premier")}=1,$F${r}<>""),"« Avec » impossible sur la 1re étape. ","")`,
+      `IF(AND($E${r}<>"",$F${r}<>"",${h("premier")}=0),"Début et « avec » s'excluent. ","")`,
+      `IF(AND($F${r}<>"",ISNA(MATCH(${key},$${H.cle}$8:$${H.cle}${p},0))),"« Avec » doit nommer une étape précédente du périmètre. ","")`,
+      `IF(COUNTIF(${rng(H.cle)},${h("cle")})>1,"Étape en double dans le périmètre. ","")`,
+      `IF(AND($A${r}<>$A${p},COUNTIF($A$8:$A${p},$A${r})>0),"Périmètre non contigu : regrouper ses étapes. ","")`,
+      `IF(AND(LEFT($I${r},5)="Ajout",COUNTIF(${rng("A")},$A${r})>COUNTIFS(${rng("A")},$A${r},${rng("I")},"Ajout*")),"Un ajout doit être un périmètre à part. ","")`,
+      `IF(AND($H${r}="",$J${r}="Risque (avec mesure)",$AV${r}=""),"Contre-mesure requise. ","")`,
+      `IF(AND($H${r}="",$J${r}="Risque (sans mesure)",$AV${r}<>""),"Une contre-mesure fait passer en « avec mesure ». ","")`,
+      `IF(AND($H${r}="",OR($J${r}="",$J${r}="On track"),OR($AU${r}<>"",$AV${r}<>"")),"Problème et contre-mesure : seulement en risque. ","")`,
+      `IF(AND($D${r}="",MAX($L${r}:$O${r})>0,${h("rs")}<=Semaine_courante),"Démarrée : figer la durée dans Sem. (sinon modifier les j-h déplace l'estimation initiale). ","")`,
+      `IF(AND($G${r}<>"",${h("durAct")}<=${h("dur")}),"Une ré-estimation allonge la durée. ","")`,
+      `IF(AND($H${r}<>"",${h("dw")}<${h("rs")}),"Livrée avant son début : vérifier. ","")`,
+    ]
+    set("AX", `IF(${h("actif")}=0,"",TRIM(\n${checks.join("\n&")}))`)
+    ws.getCell(`AX${r}`).font = { size: 8, color: { argb: "FFC00000" } }
+    ws.getCell(`P${r}`).font = { size: 9 }
+
+    for (let c = G0; c <= GN; c++) {
+      const L = col(c)
+      const w = `${L}$8`
+      const weekNo = `(${w}-${h("rs")})/7+1`
+      const formula =
+        `IF(${h("mO")}=${w},"◯","")\n` +
+        `&IF(${h("dw")}=${w},${h("mLiv")},"")\n` +
+        `&IF(AND(${w}>=${h("rs")},ISNUMBER(SEARCH(","&(${weekNo})&",",${h("reList")}))),"△","")\n` +
+        `&IF(${h("re")}=${w},${h("mPrev")},"")`
+      const cell = ws.getCell(`${L}${r}`)
+      cell.value = f(formula)
+      cell.alignment = { horizontal: "center", vertical: "middle" }
+      cell.font = { name: "Noto Sans Symbols 2", size: 12 }
+      cell.border = { left: { style: "hair", color: { argb: "FFD0D0D0" } } }
+    }
+
+    const data = rows[r - FIRST]
+    const inputCols = [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K",
+      "L",
+      "M",
+      "N",
+      "O",
+      "AU",
+      "AV",
+      "AW",
+    ]
+    for (const c of inputCols) {
+      const cell = ws.getCell(`${c}${r}`)
+      cell.font = { color: { argb: INPUT_FONT }, size: c === "B" || c === "A" ? 10 : 9 }
+      if (["AU", "AV", "AW", "B"].includes(c))
+        cell.alignment = { wrapText: true, vertical: "middle" }
+    }
+    for (const c of ["E", "H"]) ws.getCell(`${c}${r}`).numFmt = "dd/mm/yy"
+    for (const c of LOAD_IN) ws.getCell(`${c}${r}`).numFmt = '0;-0;""'
+    ws.getCell(`C${r}`).dataValidation = {
+      type: "list",
+      allowBlank: true,
+      formulae: [`${P}!$A$9:$A$20`],
+    } // plain reference: see NAMES
+    ws.getCell(`I${r}`).dataValidation = {
+      type: "list",
+      allowBlank: true,
+      formulae: [`"${SCOPES.join(",")}"`],
+    }
+    ws.getCell(`J${r}`).dataValidation = {
+      type: "list",
+      allowBlank: true,
+      formulae: [`"${STATUSES.join(",")}"`],
+    }
+    ws.getCell(`D${r}`).dataValidation = {
+      type: "whole",
+      operator: "between",
+      allowBlank: true,
+      formulae: [1, 52],
+      showErrorMessage: true,
+      error: "Un nombre entier de semaines (≥ 1).",
+    }
+    for (const c of ["E", "H"])
+      ws.getCell(`${c}${r}`).dataValidation = {
+        type: "date",
+        operator: "greaterThan",
+        allowBlank: true,
+        formulae: [new Date(Date.UTC(2020, 0, 1))],
+        showErrorMessage: true,
+        error: "Une date.",
+      }
+    for (const c of LOAD_IN)
+      ws.getCell(`${c}${r}`).dataValidation = {
+        type: "decimal",
+        operator: "greaterThanOrEqual",
+        allowBlank: true,
+        formulae: [0],
+        showErrorMessage: true,
+        error: "Des jours-hommes (≥ 0).",
+      }
+
+    if (data) {
+      ws.getCell(`A${r}`).value = data.per
+      ws.getCell(`B${r}`).value = data.step
+      ws.getCell(`C${r}`).value = data.type
+      if (data.weeks) ws.getCell(`D${r}`).value = data.weeks
+      if (data.start) ws.getCell(`E${r}`).value = data.start
+      if (data.with) ws.getCell(`F${r}`).value = data.with
+      if (data.reest) ws.getCell(`G${r}`).value = data.reest
+      if (data.delivered) ws.getCell(`H${r}`).value = data.delivered
+      ws.getCell(`I${r}`).value = data.scope ?? "Initial"
+      if (data.status) ws.getCell(`J${r}`).value = data.status
+      if (data.resp) ws.getCell(`K${r}`).value = data.resp
+      ;(data.load ?? []).forEach((v, k) => v && (ws.getCell(`${LOAD_IN[k]}${r}`).value = v))
+    }
+    ws.getRow(r).height = 26
+  }
+
+  // Grid formatting (first matching rule wins in Google Sheets)
+  const g = `${GRID_FIRST}${FIRST}:${GRID_LAST}${LAST}`
+  const gc = `${GRID_FIRST}$8`
+  const inBar = `$${H.actif}${FIRST}=1,${gc}>=$${H.rs}${FIRST},${gc}<=$${H.barEnd}${FIRST}`
+  let prio = 10
+  cf(ws, g, `AND(${inBar},$I${FIRST}="Ajout - à valider")`, fillStyle(PINK), prio++)
+  cf(
+    ws,
+    g,
+    `AND($${H.actif}${FIRST}=1,$H${FIRST}="",${gc}>$${H.le}${FIRST},${gc}<=$${H.re}${FIRST})`,
+    fillStyle(ORANGE, { font: { color: { argb: "FFB45F06" } } }),
+    prio++,
+  )
+  cf(
+    ws,
+    g,
+    `AND(${inBar},${gc}>$${H.po}${FIRST})`,
+    fillStyle(SLIP, { font: { color: { argb: "FF990000" } } }),
+    prio++,
+  )
+  cf(ws, g, `AND(${inBar},$H${FIRST}<>"")`, fillStyle(GREEN), prio++)
+  cf(ws, g, `AND(${inBar},$${H.rs}${FIRST}<=$K$5)`, fillStyle(BLUE), prio++)
+  cf(ws, g, `AND(${inBar})`, fillStyle(PLANNED), prio++)
+  cf(ws, g, `${gc}=$K$5`, fillStyle(NOW_FILL), prio++)
+  cf(ws, g, `ISNUMBER(SEARCH("⏸",${GRID_FIRST}$7))`, fillStyle(BREAK_FILL), prio++)
+
+  const statusRef = `J${FIRST}:J${LAST}`
+  cf(ws, statusRef, `$J${FIRST}="On track"`, fillStyle(BLUE), prio++)
+  cf(ws, statusRef, `$J${FIRST}="Risque (avec mesure)"`, fillStyle(ORANGE), prio++)
+  cf(ws, statusRef, `$J${FIRST}="Risque (sans mesure)"`, fillStyle(RED), prio++)
+  const readRef = `P${FIRST}:P${LAST}`
+  cf(ws, readRef, `LEFT($P${FIRST},6)="Livré "`, fillStyle(GREEN), prio++)
+  cf(
+    ws,
+    readRef,
+    `LEFT($P${FIRST},6)="Glisse"`,
+    fillStyle(ORANGE, { font: { bold: true, size: 9 } }),
+    prio++,
+  )
+  cf(ws, readRef, `LEFT($P${FIRST},6)="Risque"`, fillStyle(ORANGE), prio++)
+  cf(
+    ws,
+    `A${FIRST}:B${LAST}`,
+    `$I${FIRST}="Ajout - à valider"`,
+    fillStyle(PINK, { font: { bold: true, color: { argb: "FF8E2A7E" } } }),
+    prio++,
+  )
+  cf(
+    ws,
+    `A${FIRST}:P${LAST}`,
+    `$I${FIRST}="Ajout - refusé"`,
+    { font: { strike: true, color: { argb: "FF999999" } } },
+    prio++,
+  )
+
+  // Milestones
+  ws.getCell(`A${MS_FIRST - 2}`).value = "Jalons business"
+  ws.getCell(`A${MS_FIRST - 2}`).font = { bold: true, size: 12 }
+  header(ws.getCell(`A${MS_FIRST - 1}`), "Jalon")
+  header(ws.getCell(`B${MS_FIRST - 1}`), "Semaine")
+  ws.mergeCells(`C${MS_FIRST - 1}:H${MS_FIRST - 1}`)
+  header(ws.getCell(`C${MS_FIRST - 1}`), "Périmètres requis (séparés par des virgules)")
+  ws.mergeCells(`I${MS_FIRST - 1}:K${MS_FIRST - 1}`)
+  header(ws.getCell(`I${MS_FIRST - 1}`), "État")
+  for (let r = MS_FIRST; r <= MS_LAST; r++) {
+    ws.mergeCells(`C${r}:H${r}`)
+    ws.mergeCells(`I${r}:K${r}`)
+    for (const c of ["A", "B", "C"]) ws.getCell(`${c}${r}`).font = { color: { argb: INPUT_FONT } }
+    ws.getCell(`B${r}`).numFmt = "dd/mm/yy"
+    // Hidden helpers: the milestone's Monday, its required périmètres, and how many of their steps are on time.
+    const m = (k) => `$${MS[k]}${r}`
+    const required = `(${rng(H.actif)}=1)*ISNUMBER(SEARCH(","&${rng("A")}&",",${m("requis")}))`
+    ws.getCell(`${MS.lundi}${r}`).value = f(
+      `IF(AND($A${r}<>"",ISNUMBER($B${r})),${mon(`$B${r}`)},0)`,
+    )
+    ws.getCell(`${MS.lundi}${r}`).numFmt = DATE_FMT
+    ws.getCell(`${MS.requis}${r}`).value = f(
+      `","&SUBSTITUTE(SUBSTITUTE($C${r},", ",",")," ,",",")&","`,
+    )
+    ws.getCell(`${MS.nb}${r}`).value = f(`SUMPRODUCT(${required})`)
+    ws.getCell(`${MS.livrees}${r}`).value = f(
+      `SUMPRODUCT(${required}*(${rng(H.dw)}>0)*(${rng(H.dw)}<=${m("lundi")}))`,
+    )
+    ws.getCell(`${MS.prevues}${r}`).value = f(
+      `SUMPRODUCT(${required}*(${rng(H.re)}<=${m("lundi")}))`,
+    )
+    ws.getCell(`I${r}`).value = f(
+      `IFS(${m("lundi")}=0,"",\n` +
+        `${m("nb")}=0,"⚠ aucun périmètre requis trouvé",\n` +
+        `${m("livrees")}=${m("nb")},"✔ tenu",\n` +
+        `${m("lundi")}<Semaine_courante,"✖ manqué",\n` +
+        `${m("prevues")}=${m("nb")},"En bonne voie",\n` +
+        `TRUE,"⚠ prévision après le jalon")`,
+    )
+  }
+  const msHeads = {
+    lundi: "Semaine (lundi)",
+    requis: "Périmètres requis (liste)",
+    nb: "Étapes requises",
+    livrees: "Livrées à temps",
+    prevues: "Prévues à temps",
+  }
+  for (const [k, t] of Object.entries(msHeads)) header(ws.getCell(`${MS[k]}${MS_FIRST - 1}`), t)
+  cf(ws, `I${MS_FIRST}:I${MS_LAST}`, `LEFT($I${MS_FIRST},1)="✔"`, fillStyle(GREEN), prio++)
+  cf(
+    ws,
+    `I${MS_FIRST}:I${MS_LAST}`,
+    `OR(LEFT($I${MS_FIRST},1)="✖",LEFT($I${MS_FIRST},1)="⚠")`,
+    fillStyle(RED),
+    prio++,
+  )
+
+  ws.views = [{ state: "frozen", xSplit: 2, ySplit: 8, zoomScale: 90 }]
+}
+
+const modele = wb.addWorksheet("_Modèle", { properties: { tabColor: { argb: "FFBFBFBF" } } })
+buildBinome(modele, { title: "Nom du binôme", metier: "", lead: "", rows: [] })
+for (const duo of DATA.duos) {
+  const ws = wb.addWorksheet(duo.tab, { properties: { tabColor: { argb: "FF4F81BD" } } })
+  buildBinome(ws, { title: duo.tab, metier: duo.metier, lead: duo.lead, rows: duo.rows })
+}
+
+const TEST = process.env.TEST === "1"
+if (TEST)
+  (await import("./fixture.mjs")).default({
+    wb,
+    buildBinome,
+    params,
+    arb,
+    conso,
+    metiers: CAPACITY.map((c) => c[0]),
+    firstFreeTab: 6 + DATA.duos.length,
+  })
+
+// ---------------------------------------------------------------- Consolidé
+const W0 = num("H")
+const WN = W0 + WEEKS - 1
+const WF = col(W0)
+const WL = col(WN)
+const TAB_FIRST = 6
+const TAB_LAST = 20
+const NM = CAPACITY.length
+const BLOCK = NM + 2
+const S1 = 25
+const S2 = S1 + 4 * 3 + 3 // 40
+const S3 = S2 + 4 * BLOCK + 2
+const S3_FIRST = S3 + 1
+const S3_LAST = S3 + (TAB_LAST - TAB_FIRST + 1) * 4
+const S2B = S3_LAST + 4
+const OFF = S2B - S2
+
+conso.getColumn("A").width = 16
+conso.getColumn("B").width = 26
+for (const c of ["C", "D", "E", "F", "G"]) conso.getColumn(c).width = 10
+for (let c = W0; c <= WN; c++) conso.getColumn(c).width = 5.2
+conso.getCell("A1").value = "Macroplan consolidé — charge et capacité de la tech"
+conso.getCell("A1").font = { bold: true, size: 16 }
+conso.getCell("A2").value =
+  "🔴 Rupture de capacité : toute la tech est à court.   🟠 Rupture de charge : demande sous le seuil (rien de prêt).   🟣 Renfort à discuter : un métier dépasse son budget de la période (cumul).   🟢 Peut aider : budget pas encore planifié."
+conso.getCell("A2").font = { size: 9, color: { argb: GREY_TXT } }
+conso.getCell("A3").value = "Seuil de charge"
+conso.getCell("B3").value = f("Seuil_charge")
+conso.getCell("B3").numFmt = "0%"
+conso.getCell("C3").value = "Ajouts à valider comptés"
+conso.getCell("F3").value = f("Compter_ajouts_a_valider")
+conso.getCell("A4").value = "Semaine courante"
+conso.getCell("B4").value = f("Semaine_courante")
+conso.getCell("B4").numFmt = "dd/mm/yy"
+header(conso.getCell("A5"), "Onglet du binôme")
+header(conso.getCell("B5"), "Métier")
+conso.mergeCells("B5:D5")
+header(conso.getCell("E5"), "État")
+conso.mergeCells("E5:G5")
+for (let r = TAB_FIRST; r <= TAB_LAST; r++) {
+  conso.getCell(`A${r}`).font = { color: { argb: INPUT_FONT }, bold: true }
+  conso.getCell(`A${r}`).fill = solid(INPUT_FILL)
+  conso.mergeCells(`B${r}:D${r}`)
+  conso.mergeCells(`E${r}:G${r}`)
+  conso.getCell(`B${r}`).value = f(`IF($A${r}="","",IFERROR(INDIRECT("'"&$A${r}&"'!D1"),""))`)
+  conso.getCell(`E${r}`).value = f(
+    `IFS($A${r}="","",\nISERROR(INDIRECT("'"&$A${r}&"'!A1")),"⚠ onglet introuvable",\nCOUNTIF(Metiers,$B${r})=0,"⚠ métier inconnu",\nTRUE,"OK")`,
+  )
+}
+DATA.duos.forEach((duo, i) => (conso.getCell(`A${TAB_FIRST + i}`).value = duo.tab))
+cf(conso, `E${TAB_FIRST}:E${TAB_LAST}`, `LEFT($E${TAB_FIRST},1)="⚠"`, fillStyle(RED), 1)
+
+conso.getCell("G22").value = "Dans la période"
+for (let c = W0; c <= WN; c++) {
+  const L = col(c)
+  conso.getCell(`${L}22`).value = f(
+    `IF(AND(${L}$23>=${mon("Periode_debut")},${L}$23<=${mon("Periode_fin")}),1,0)`,
+  )
+  conso.getCell(`${L}23`).value = c === W0 ? f(mon("Axe_debut")) : f(`${col(c - 1)}23+7`)
+  conso.getCell(`${L}23`).numFmt = "dd/mm"
+  conso.getCell(`${L}23`).font = { size: 7, bold: true }
+  conso.getCell(`${L}23`).alignment = { textRotation: 90, horizontal: "center" }
+  conso.getCell(`${L}21`).value =
+    c === W0
+      ? f(`TEXT(${L}$23,"mmm")`)
+      : f(`IF(MONTH(${L}$23)<>MONTH(${col(c - 1)}$23),TEXT(${L}$23,"mmm"),"")`)
+  conso.getCell(`${L}21`).font = { size: 8, bold: true }
+}
+cf(
+  conso,
+  `${WF}21:${WL}23`,
+  `${WF}$23=$B$4`,
+  fillStyle("FFE36C0A", { font: { bold: true, color: { argb: "FFFFFFFF" } } }),
+  2,
+)
+conso.getRow(23).height = 36
+conso.getRow(22).hidden = true
+
+const sectionHeader = (row, labels, title) => {
+  conso.getCell(`A${row - 1}`).value = title
+  conso.getCell(`A${row - 1}`).font = { bold: true, size: 12 }
+  labels.forEach((l, i) => header(conso.getCell(row, i + 1), l))
+  for (let c = W0; c <= WN; c++) {
+    const L = col(c)
+    conso.getCell(`${L}${row}`).value = f(`${L}$23`)
+    header(conso.getCell(`${L}${row}`), conso.getCell(`${L}${row}`).value)
+    conso.getCell(`${L}${row}`).numFmt = "dd"
+  }
+  conso.getRow(row).height = 30
+}
+const s3Weekly = (L) => `${L}$${S3_FIRST}:${L}$${S3_LAST}`
+const periodSum = (r) => `SUMPRODUCT($${WF}$22:$${WL}$22,${WF}${r}:${WL}${r})`
+const weekCell = (cell, grey) => {
+  cell.numFmt = LOAD_FMT
+  cell.font = { size: 8, color: grey ? { argb: GREY_TXT } : undefined }
+  cell.alignment = { horizontal: "center" }
+}
+const CAP_COLS = ["F", "G", "H", "I"]
+const BOLD_RED = { bold: true, color: { argb: "FF990000" } }
+const BOLD_PURPLE = { bold: true, color: { argb: PURPLE_TXT } }
+
+// Section 1: pooled — the only real capacity break
+sectionHeader(
+  S1 - 1,
+  ["Expertise", "Ligne", "Allocation", "", "Capa/sem.", "Planifié période", "% alloc."],
+  "1 · Toute la tech : ruptures de capacité et de charge",
+)
+EXPERTISES.forEach((e, k) => {
+  const rd = S1 + k * 3
+  const rc = rd + 1
+  const rs = rd + 2
+  for (const [r, l] of [
+    [rd, "Demande"],
+    [rc, "Capacité"],
+    [rs, "Solde"],
+  ]) {
+    conso.getCell(`A${r}`).value = e
+    conso.getCell(`B${r}`).value = l
+    conso.getCell(`A${r}`).font = {
+      bold: r === rd,
+      color: r === rd ? undefined : { argb: "FFFFFFFF" },
+    }
+  }
+  conso.getCell(`C${rd}`).value = f(`${C}!$${CAP_COLS[k]}$${CAP_TOTAL}`)
+  conso.getCell(`E${rd}`).value = f(`IF(Nb_semaines>0,$C${rd}/Nb_semaines,0)`)
+  conso.getCell(`E${rd}`).numFmt = "0.0"
+  conso.getCell(`F${rd}`).value = f(periodSum(rd))
+  conso.getCell(`F${rd}`).numFmt = "0.0"
+  conso.getCell(`G${rd}`).value = f(`IF($C${rd}=0,"",$F${rd}/$C${rd})`)
+  conso.getCell(`G${rd}`).numFmt = "0%"
+  for (let c = W0; c <= WN; c++) {
+    const L = col(c)
+    conso.getCell(`${L}${rd}`).value = f(
+      `SUMIFS(${s3Weekly(L)},$C$${S3_FIRST}:$C$${S3_LAST},$A${rd})`,
+    )
+    conso.getCell(`${L}${rc}`).value = f(`IF(${L}$22=1,$E${rd},"")`)
+    conso.getCell(`${L}${rs}`).value = f(`IF(${L}${rc}="","",${L}${rc}-${L}${rd})`)
+    for (const r of [rd, rc, rs]) weekCell(conso.getCell(`${L}${r}`), r === rc)
+  }
+  for (let c = 1; c <= WN; c++)
+    conso.getCell(rs, c).border = { bottom: { style: "thin", color: { argb: "FFBFBFBF" } } }
+})
+const s1 = `${WF}${S1}:${WL}${S1 + 11}`
+cf(
+  conso,
+  s1,
+  `AND($B${S1}="Demande",ISNUMBER(${WF}${S1 + 1}),${WF}${S1}>${WF}${S1 + 1}+0.0001)`,
+  fillStyle(RED, { font: BOLD_RED }),
+  3,
+)
+cf(
+  conso,
+  s1,
+  `AND($B${S1}="Demande",ISNUMBER(${WF}${S1 + 1}),${WF}${S1 + 1}>0,${WF}${S1}<${WF}${S1 + 1}*$B$3)`,
+  fillStyle(ORANGE),
+  4,
+)
+cf(
+  conso,
+  s1,
+  `AND($B${S1}="Solde",ISNUMBER(${WF}${S1}),${WF}${S1}<-0.0001)`,
+  fillStyle(RED, { font: BOLD_RED }),
+  5,
+)
+cf(conso, `G${S1}:G${S1 + 11}`, `AND(ISNUMBER($G${S1}),$G${S1}>1)`, fillStyle(RED), 6)
+
+// Section 2: per expertise, each métier's budget for the period (after accepted arbitrages)
+sectionHeader(
+  S2 - 1,
+  ["Expertise", "Métier", "Allocation", "Renforts", "Planifié période", "Reste", "% alloc."],
+  "2 · Par expertise et par métier : budget de la période — 🟣 renfort à discuter · 🟢 peut aider",
+)
+conso.getCell(`D${S2 - 1}`).note =
+  "Jours reçus en renfort moins jours donnés en renfort sur la période (renforts acceptés)."
+conso.getCell(`F${S2 - 1}`).note =
+  "Allocation + renforts − planifié. Négatif : le métier dépasse son budget, renfort à discuter. Positif : budget pas encore planifié, ces personnes peuvent aider une autre équipe."
+EXPERTISES.forEach((e, k) => {
+  const first = S2 + k * BLOCK
+  const last = first + NM - 1
+  CAPACITY.forEach((_, i) => {
+    const r = first + i
+    const rb = r + OFF
+    conso.getCell(`A${r}`).value = e
+    conso.getCell(`A${r}`).font = {
+      bold: i === 0,
+      color: i === 0 ? undefined : { argb: "FFFFFFFF" },
+    }
+    conso.getCell(`B${r}`).value = f(`${C}!$A$${CAP_FIRST + i}`)
+    conso.getCell(`C${r}`).value = f(`${C}!$${CAP_COLS[k]}$${CAP_FIRST + i}`)
+    conso.getCell(`C${r}`).numFmt = '0;-0;"—"'
+    conso.getCell(`D${r}`).value = f(`${periodSum(rb)}-$C${r}`)
+    conso.getCell(`D${r}`).numFmt = '+0.0;-0.0;""'
+    conso.getCell(`E${r}`).value = f(periodSum(r))
+    conso.getCell(`E${r}`).numFmt = '0.0;-0.0;"—"'
+    conso.getCell(`F${r}`).value = f(`$C${r}+$D${r}-$E${r}`)
+    conso.getCell(`F${r}`).numFmt = '+0.0;-0.0;"—"'
+    conso.getCell(`G${r}`).value = f(
+      `IF($C${r}+$D${r}<=0,IF($E${r}>0,"hors alloc.",""),$E${r}/($C${r}+$D${r}))`,
+    )
+    conso.getCell(`G${r}`).numFmt = "0%"
+    // hidden mirror row: weekly share after accepted renforts (summed over the period, it gives the Renforts column)
+    conso.getCell(`A${rb}`).value = e
+    conso.getCell(`B${rb}`).value = f(`$B${r}`)
+    conso.getCell(`C${rb}`).value = f(`IF(COUNTIF($B$${TAB_FIRST}:$B$${TAB_LAST},$B${r})>0,1,0)`)
+    conso.getCell(`D${rb}`).value = f(`IF(Nb_semaines>0,$C${r}/Nb_semaines,0)`)
+    for (let c = W0; c <= WN; c++) {
+      const L = col(c)
+      conso.getCell(`${L}${r}`).value = f(
+        `SUMIFS(${s3Weekly(L)},$B$${S3_FIRST}:$B$${S3_LAST},$B${r},$C$${S3_FIRST}:$C$${S3_LAST},$A${r})`,
+      )
+      weekCell(conso.getCell(`${L}${r}`))
+      conso.getCell(`${L}${rb}`).value = f(
+        `${L}$22*$D${rb}\n+${arbNet(`$A${rb}`, `$B${rb}`, `${L}$23`)}`,
+      )
+      conso.getCell(`${L}${rb}`).numFmt = "0.00"
+    }
+  })
+  const rn = last + 1
+  const rv = last + 2
+  conso.getCell(`B${rn}`).value = `${e} : renforts à discuter`
+  conso.getCell(`B${rv}`).value = `${e} : peut aider (binômes saisis)`
+  for (const r of [rn, rv]) conso.getCell(`B${r}`).font = { bold: true, size: 9 }
+  const blk = (c) => `$${c}$${first}:$${c}$${last}`
+  const has = `$C$${first + OFF}:$C$${last + OFF}`
+  conso.getCell(`F${rn}`).value = f(`-SUMPRODUCT((${blk("F")}<0)*(-${blk("F")}))`)
+  conso.getCell(`F${rv}`).value = f(`SUMPRODUCT(${has}*(${blk("F")}>0)*${blk("F")})`)
+  for (const r of [rn, rv]) conso.getCell(`F${r}`).numFmt = '+0.0;-0.0;"—"'
+  for (let c = 1; c <= WN; c++)
+    conso.getCell(rv, c).border = { bottom: { style: "medium", color: { argb: "FF7F7F7F" } } }
+})
+const s2Last = S2 + 4 * BLOCK - 1
+const s2 = `${WF}${S2}:${WL}${s2Last}`
+cf(
+  conso,
+  s2,
+  `AND($A${S2}<>"",${WF}$22=1,${WF}${S2}>0,SUMPRODUCT($${WF}$22:${WF}$22,$${WF}${S2}:${WF}${S2})>$C${S2}+$D${S2}+0.0001)`,
+  fillStyle(PURPLE, { font: BOLD_PURPLE }),
+  7,
+)
+const resteRef = `F${S2}:F${s2Last}`
+cf(
+  conso,
+  resteRef,
+  `AND(ISNUMBER($F${S2}),$F${S2}<-0.0001)`,
+  fillStyle(PURPLE, { font: BOLD_PURPLE }),
+  8,
+)
+cf(
+  conso,
+  resteRef,
+  `AND(ISNUMBER($F${S2}),$F${S2}>0.0001,OR($C${S2 + OFF}=1,ISNUMBER(SEARCH("peut aider",$B${S2}))))`,
+  fillStyle(LEND),
+  9,
+)
+cf(
+  conso,
+  `G${S2}:G${s2Last}`,
+  `OR($G${S2}="hors alloc.",AND(ISNUMBER($G${S2}),$G${S2}>1))`,
+  fillStyle(PURPLE, { font: BOLD_PURPLE }),
+  11,
+)
+
+// Section 3: per binôme (source)
+sectionHeader(
+  S3,
+  ["Onglet", "Métier", "Expertise", "", "", "Planifié période", ""],
+  "3 · Charge par binôme (lue dans chaque onglet)",
+)
+for (let t = 0; t <= TAB_LAST - TAB_FIRST; t++) {
+  EXPERTISES.forEach((e, k) => {
+    const r = S3_FIRST + t * 4 + k
+    conso.getCell(`A${r}`).value = f(`IF($A$${TAB_FIRST + t}="","",$A$${TAB_FIRST + t})`)
+    conso.getCell(`B${r}`).value = f(`IF($A$${TAB_FIRST + t}="","",$B$${TAB_FIRST + t})`)
+    conso.getCell(`C${r}`).value = f(`IF($A$${TAB_FIRST + t}="","","${e}")`)
+    conso.getCell(`F${r}`).value = f(periodSum(r))
+    conso.getCell(`F${r}`).numFmt = '0.0;-0.0;""'
+    for (let c = W0; c <= WN; c++) weekCell(conso.getCell(`${col(c)}${r}`))
+  })
+  // One formula per binôme: its four load rows, read as a block from its tab.
+  const r0 = S3_FIRST + t * 4
+  conso.getCell(`${WF}${r0}`).value = fArray(
+    `IF($A${r0}="",0,IFERROR(INDIRECT("'"&$A${r0}&"'!$${GRID_FIRST}$2:$${GRID_LAST}$5"),0))`,
+    `${WF}${r0}:${WL}${r0 + 3}`,
+  )
+}
+conso.getCell(`A${S2B - 1}`).value =
+  "Calcul : capacité hebdomadaire par métier après renforts acceptés"
+for (let r = S2B - 1; r < S2B + 4 * BLOCK; r++) conso.getRow(r).hidden = true
+conso.views = [{ state: "frozen", xSplit: 7, ySplit: 0, zoomScale: 90 }]
+
+// ---------------------------------------------------------------- Lisez-moi
+readme.getColumn(1).width = 120
+const lines = [
+  [`Macroplans de la tech ${DATA.org}`, { bold: true, size: 18 }],
+  [
+    "Un macroplan par binôme, une capacité par métier, et une vue consolidée des ruptures.",
+    { italic: true },
+  ],
+  [""],
+  ["Les onglets", { bold: true, size: 13 }],
+  [
+    "• Capacité : allocation de la période en jours-hommes par métier et par expertise (Backend, Frontend, iOS, Android). Saisir la période et le seuil de rupture de charge.",
+  ],
+  [
+    `• Un onglet par binôme (ex. « ${DATA.duos[0]?.tab ?? "Retail"} ») : son macroplan semaine par semaine, avec la charge de chaque étape par expertise.`,
+  ],
+  ["• Consolidé : la demande de tous les binômes, semaine par semaine, comparée à la capacité."],
+  [
+    "• Paramètres : début de l'axe, semaine courante, types d'étape et leur durée par défaut, pauses.",
+  ],
+  [
+    "• Renforts : quand une équipe vient aider une autre (qui aide qui, quand, combien de jours, et ce que l'équipe qui aide met de côté).",
+  ],
+  ["• _Modèle : l'onglet vierge à dupliquer pour un nouveau binôme."],
+  [""],
+  ["Ajouter un binôme", { bold: true, size: 13 }],
+  ["1. Clic droit sur l'onglet « _Modèle » → Dupliquer, puis renommer la copie (ex. « Retail »)."],
+  [
+    "2. Dans la copie : saisir le nom en B1 et choisir le métier en D1 (liste de l'onglet Capacité).",
+  ],
+  [
+    "3. Dans « Consolidé », écrire le nom exact de l'onglet dans la liste « Onglet du binôme » (colonne A). L'état doit afficher OK.",
+  ],
+  [""],
+  ["Remplir un macroplan (cellules en bleu)", { bold: true, size: 13 }],
+  [
+    "• Une ligne = une étape. Le Périmètre regroupe les étapes d'un même livrable (Cadrage, EPIC 1…) ; ses étapes se suivent et restent groupées.",
+  ],
+  [
+    "• L'unité est la semaine. Sem. vide : la durée vient des j-h (arrondi supérieur du plus grand j-h ÷ 5, soit une personne à temps plein par expertise), ou à défaut du type d'étape. Au démarrage, recopier la durée dans Sem. pour la figer. La 1re étape d'un périmètre porte sa date de Début ; les suivantes s'enchaînent.",
+  ],
+  [
+    "• Expertises en parallèle : une sous-ligne par expertise (ex. « Dev EPIC 1 – back » puis « Dev EPIC 1 – iOS » avec Démarre avec = « Dev EPIC 1 – back »). Chacune a sa durée et sa charge ; l'étape suivante attend la plus longue.",
+  ],
+  [
+    "• « Début » sur une étape suivante la détache de la précédente ; « Démarre avec » la fait démarrer en même temps qu'une étape précédente du périmètre.",
+  ],
+  [
+    "• L'estimation initiale (◯) découle des durées prévues et ne bouge jamais. Un retard s'écrit dans « Ré-estim. » (nouvelle durée, ex. « 3, 4 ») : on garde la trace de chaque glissement (△).",
+  ],
+  [
+    "• « Livrée » : la semaine où l'étape est réellement terminée. À l'heure (⬤) ou en retard (▲) se juge toujours contre l'estimation initiale.",
+  ],
+  [
+    "• Couleurs des barres : tout ce qui dépasse l'estimation initiale ◯ est en rouge (ré-estimé ou livré en retard) : une ré-estimation reste une mauvaise nouvelle. L'orange signale un glissement que personne n'a encore jugé.",
+  ],
+  [
+    "• Une étape non livrée dont la date est passée est prévue cette semaine : son glissement apparaît (△ sur fond orange) et pousse les étapes suivantes du périmètre.",
+  ],
+  [
+    "• Statut : On track · Risque (avec mesure) — contre-mesure obligatoire · Risque (sans mesure) — problème seul. Une fois livrée, on écrit l'apprentissage.",
+  ],
+  [
+    "• Scope : un ajout forme son propre périmètre. « À valider » s'affiche en rose ; « refusé » est barré et sort du calcul.",
+  ],
+  [
+    "• Charge : jours-hommes de l'étape par expertise. Ils sont répartis à parts égales sur ses semaines actuelles et suivent donc les glissements.",
+  ],
+  ["• La colonne Contrôles signale ce qui enfreint les règles."],
+  [""],
+  ["Lire le consolidé", { bold: true, size: 13 }],
+  [
+    "• Section 1 — Toute la tech : on peut changer qui travaille sur quoi, donc la seule vraie rupture est collective. 🔴 rupture de capacité : la demande dépasse la capacité de toute la tech (ex. deux équipes ont besoin d'iOS la même semaine) ; il faut décaler ou renoncer. 🟠 rupture de charge : demande sous le seuil, rien de prêt à développer.",
+  ],
+  [
+    "• Section 2 — Par expertise et par métier : chaque métier a un budget pour la période (son allocation, plus ou moins les renforts acceptés). Il le consomme au rythme qu'il veut : une semaine chargée n'est pas un renfort, c'est la section 1 qui vérifie que la semaine tient pour toute la tech.",
+  ],
+  [
+    "• 🟣 Dès que le cumul planifié d'un métier dépasse son budget, les semaines suivantes passent en violet : il faut un renfort, à discuter et à écrire dans l'onglet Renforts. La colonne Reste dit de combien (négatif) ou combien de jours ces personnes peuvent aider ailleurs (positif, 🟢).",
+  ],
+  [
+    "• Chaque expertise se termine par deux totaux : renforts à discuter, et jours disponibles pour aider chez les métiers qui ont un binôme saisi.",
+  ],
+  ["• Section 3 — Par binôme : la charge lue dans chaque onglet, source des sections 1 et 2."],
+  [""],
+  ["Demander un renfort", { bold: true, size: 13 }],
+  [
+    "1. Dans l'onglet Renforts, une ligne : semaines, expertise, j-h (total), équipe qui aide, équipe aidée, statut « À discuter ».",
+  ],
+  [
+    "2. Les deux équipes et leurs directions en discutent ; on écrit ce que l'équipe qui aide met de côté (obligatoire pour accepter) et qui a décidé.",
+  ],
+  [
+    "3. Statut « Accepté » : ces jours passent de l'équipe qui aide à l'équipe aidée pour ces semaines. Le violet disparaît, et le macroplan de chaque binôme concerné affiche ⇄ (ex. « ⇄ iOS −2 ») au-dessus de la semaine.",
+  ],
+  ["4. « Refusé » : la ligne reste visible, barrée, sans effet."],
+]
+lines.forEach(([t, font], i) => {
+  const cell = readme.getCell(`A${i + 1}`)
+  cell.value = t
+  if (font) cell.font = font
+  cell.alignment = { wrapText: true, vertical: "top" }
+})
+
+wb.views = [{ activeTab: 3 }]
+await wb.xlsx.writeFile(OUT)
+console.log("wrote", OUT)

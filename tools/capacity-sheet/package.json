@@ -1,0 +1,13 @@
+{
+  "name": "capacity-sheet",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:test": "TEST=1 node build.mjs"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  },
+  "packageManager": "pnpm@12.31.0"
+}
