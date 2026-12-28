@@ -127,6 +127,9 @@ const RETAIL_ROWS = [
     counter: "Renfort",
     load: [0, 0, 0, 12],
   },
+  { per: "Orphelin", step: "O1", type: "Maquettes" },
+  { per: "Orphelin", step: "O2", type: "Tests EPIC", load: [1, 0, 0, 0] },
+  { per: "Orphelin", step: "O3", type: "Tests EPIC", with: "O1" },
 ]
 
 const RETAIL_MILESTONES = [

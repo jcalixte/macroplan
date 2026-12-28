@@ -683,9 +683,9 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     const prevMax = (k) => (first ? 0 : `$${H[k]}${p}`)
     const key = `$A${r}&"›"&$F${r}`
     // Start of a step: its own date, the step named in « Démarre avec », or the week after the previous steps.
-    // 0 when it can't be resolved (no Début on a 1st step, unknown « Démarre avec »): the step then draws and counts nothing.
+    // 0 when it can't be resolved (no Début on a 1st step, unknown « Démarre avec », or a step above it that is itself unresolved): the step then draws and counts nothing.
     const start = (own, max) =>
-      `IFS(${h("actif")}=0,0,\n${h("ancre")}=1,IF(ISNUMBER($E${r}),${mon(`$E${r}`)},0),\n$F${r}<>"",XLOOKUP(${key},${rng(H.cle)},${rng(H[own])},0),\nTRUE,$${H[max]}${p}+7)`
+      `IFS(${h("actif")}=0,0,\n${h("ancre")}=1,IF(ISNUMBER($E${r}),${mon(`$E${r}`)},0),\n$F${r}<>"",XLOOKUP(${key},${rng(H.cle)},${rng(H[own])},0),\nTRUE,IF($${H[max]}${p}=0,0,$${H[max]}${p}+7))`
     const runningMax = (max, end) =>
       `IFS(${h("actif")}=0,${prevMax(max)},${h("ancre")}=1,${h(end)},TRUE,MAX(${prevMax(max)},${h(end)}))`
     const lastWeek = `${h("rs")}+7*(${h("durAct")}-1)`
