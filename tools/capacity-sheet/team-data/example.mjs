@@ -26,7 +26,7 @@ export default {
     {
       tab: "Paiement",
       metier: "Paiement",
-      lead: "Alice · Paul",
+      lead: "Alice et Paul",
       rows: [
         {
           per: "Cadrage",

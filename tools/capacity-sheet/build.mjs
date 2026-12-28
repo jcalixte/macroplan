@@ -162,12 +162,12 @@ const paramRows = [
   [
     "Forcer la semaine courante (sinon aujourd'hui)",
     null,
-    "Laisser vide en usage normal ; utile pour rejouer une revue passée.",
+    "À remplir seulement pour rejouer une revue passée.",
   ],
   [
     "Semaine courante",
     f(`IF(B4<>"",${mon("B4")},${mon("TODAY()")})`),
-    "Lundi de la semaine courante : ligne ▼ et plancher des prévisions.",
+    "Lundi de la semaine courante (▼). Une étape non livrée finit au plus tôt cette semaine.",
   ],
   [
     "Compter les ajouts « à valider » dans la charge",
@@ -207,7 +207,7 @@ for (let i = 0; i < 12; i++) {
 header(params.getCell("A23"), "Pause (gel, vacances d'équipe…)")
 header(params.getCell("B23"), "Du")
 header(params.getCell("C23"), "Au (inclus)")
-params.getCell("D23").value = "Affichée en gris sur tous les macroplans ; ne décale aucune date."
+params.getCell("D23").value = "Affichée en gris sur tous les macroplans, sans décaler les étapes."
 params.getCell("D23").font = { italic: true, color: { argb: GREY_TXT }, size: 9 }
 header(params.getCell("E23"), "Du (lundi)")
 header(params.getCell("F23"), "Au (lundi)")
@@ -348,11 +348,11 @@ for (let c = 1; c <= 10; c++) {
 
 capa.views = [{ state: "frozen", ySplit: 8 }]
 
-// ---------------------------------------------------------------- Arbitrages
+// ---------------------------------------------------------------- Renforts
 arb.getCell("A1").value = "Renforts entre équipes"
 arb.getCell("A1").font = { bold: true, size: 16 }
 arb.getCell("A2").value =
-  "Une équipe peut venir en renfort d'une autre : on en discute et on l'écrit ici. Un renfort « Accepté » déplace ces jours de l'équipe qui aide vers l'équipe aidée, pour ces semaines."
+  "Une équipe peut venir en renfort d'une autre, à condition d'en discuter et de l'écrire ici. Un renfort « Accepté » déplace ses jours de l'équipe qui aide vers l'équipe aidée, sur ses semaines."
 arb.getCell("A3").value =
   "Tant qu'il n'est pas accepté, le dépassement reste violet (renfort à discuter) dans le Consolidé et sur le macroplan du binôme."
 for (const a of ["A2", "A3"]) arb.getCell(a).font = { size: 9, color: { argb: GREY_TXT } }
@@ -394,7 +394,7 @@ for (let r = ARB_FIRST; r <= ARB_LAST; r++) {
       allowBlank: true,
       formulae: [new Date(Date.UTC(2020, 0, 1))],
       showErrorMessage: true,
-      error: "Une date.",
+      error: "Saisir une date.",
     }
   }
   arb.getCell(`C${r}`).dataValidation = {
@@ -408,7 +408,7 @@ for (let r = ARB_FIRST; r <= ARB_LAST; r++) {
     allowBlank: true,
     formulae: [0],
     showErrorMessage: true,
-    error: "Des jours-hommes (> 0).",
+    error: "Saisir un nombre de jours-hommes supérieur à 0.",
   }
   for (const c of ["E", "F"])
     arb.getCell(`${c}${r}`).dataValidation = {
@@ -561,7 +561,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     allowBlank: false,
     formulae: [`${C}!$A$${CAP_FIRST}:$A$${CAP_LAST}`],
   }
-  ws.getCell("G1").value = "Lead · EP"
+  ws.getCell("G1").value = "Lead et EP"
   ws.mergeCells("H1:K1")
   ws.getCell("H1").value = lead
   for (const a of ["D1", "H1"]) {
@@ -573,9 +573,9 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   // Rows 2-5: legend (left), local settings (J:K), load (N:AT)
   const legend = [
     "◯ estimation initiale   ⬤ livré à l'heure   ▲ livré en retard   △ ré-estimation   △ sur fond orange = prévision après la dernière estimation   ◌ prévision plus tôt",
-    "Barres : gris = prévu · bleu = en cours · vert = livré · rouge = au-delà de l'estimation initiale ◯ · orange = glissement non jugé · rose = ajout à valider",
-    "Statut : On track · Risque (avec mesure) = contre-mesure obligatoire · Risque (sans mesure) = pas de contre-mesure",
-    "Charge (en haut) : violet = à partir de cette semaine, le cumul dépasse le budget du métier sur la période : renfort à discuter (onglet Renforts).",
+    "Barres : gris = prévu, bleu = en cours, vert = livré, rouge = au-delà de l'estimation initiale ◯, orange = glissement non jugé, rose = ajout à valider",
+    "Statut : On track, Risque (avec mesure) = contre-mesure obligatoire, Risque (sans mesure) = pas de contre-mesure",
+    "Charge (en haut) : violet à partir de la semaine où le cumul dépasse le budget du métier sur la période. Un renfort est alors à discuter (onglet Renforts).",
   ]
   legend.forEach((t, i) => {
     const r = 2 + i
@@ -598,7 +598,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     ws.getCell(`K${r}`).numFmt = fmt
     ws.getCell(`K${r}`).font = { size: 8, color: { argb: GREY_TXT } }
   })
-  ws.getCell("L2").value = "Budget du métier sur la période (j-h) →"
+  ws.getCell("L2").value = "Budget du métier sur la période (j-h)"
   ws.mergeCells("L2:M5")
   ws.getCell("L2").alignment = { wrapText: true, vertical: "middle", horizontal: "right" }
   ws.getCell("L2").font = { size: 8, color: { argb: GREY_TXT } }
@@ -622,7 +622,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     }
   })
   // Hidden rows 64-67: accepted arbitrages for this métier, j-h/week per expertise.
-  ws.getCell(`A${ARB_ROW0 - 1}`).value = "Renforts acceptés pour ce métier (j-h / sem.) — calcul"
+  ws.getCell(`A${ARB_ROW0 - 1}`).value = "Calcul : renforts acceptés pour ce métier (j-h / sem.)"
   EXPERTISES.forEach((e, k) => {
     const r = ARB_ROW0 + k
     ws.getCell(`P${r}`).value = e
@@ -675,7 +675,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     ws.getCell(`${L}8`).numFmt = "dd"
   }
   ws.getRow(7).height = 70
-  ws.getCell("P7").value = "Jalons ◆ · pauses ⏸ · fériés · renforts ⇄ (j-h/sem.)"
+  ws.getCell("P7").value = "Jalons ◆, pauses ⏸, fériés, renforts ⇄ (j-h/sem.)"
   ws.getCell("P7").alignment = { wrapText: true }
   ws.getCell("P7").font = { size: 8, color: { argb: GREY_TXT } }
   ws.getCell("P7").alignment = { vertical: "bottom", horizontal: "right" }
@@ -720,16 +720,16 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   for (const [c, t] of Object.entries(heads)) header(ws.getCell(`${c}8`), t)
   ws.getRow(8).height = 32
   ws.getCell("D8").note =
-    "Durée prévue en semaines. Vide : arrondi supérieur du plus grand j-h ÷ 5 (une personne à temps plein par expertise), sinon durée par défaut du type d'étape. La figer ici au démarrage, puis ne plus la modifier : un retard s'écrit dans Ré-estim."
+    "Durée prévue en semaines. Si la cellule est vide, la durée est l'arrondi supérieur du plus grand j-h ÷ 5 (une personne à temps plein par expertise) ou, sans j-h, la durée par défaut du type d'étape. Au démarrage, figer la durée ici. Un retard s'écrit ensuite dans Ré-estim."
   ws.getCell("E8").note =
-    "1re étape d'un périmètre : sa semaine de début (obligatoire). Étape suivante : début forcé, détachée de la précédente."
+    "Obligatoire sur la 1re étape d'un périmètre, sauf si elle a un « Démarre avec ». Sur une étape suivante, une date ici la détache de la précédente."
   ws.getCell("F8").note =
-    "Nom d'une étape au-dessus, de n'importe quel périmètre : démarre en même temps qu'elle."
+    "L'étape démarre en même temps que celle nommée ici, à choisir parmi les étapes au-dessus, de n'importe quel périmètre."
   ws.getCell("G8").note =
     "Nouvelles durées en semaines, toujours plus longues, séparées par des virgules : « 3, 4 »."
   ws.getCell("H8").note = "N'importe quel jour de la semaine de livraison."
   ws.getCell("I8").note =
-    "Un ajout forme son propre périmètre : il garde ainsi sa propre estimation initiale."
+    "Un ajout forme son propre périmètre, ce qui lui donne sa propre estimation initiale."
   ws.getCell("L8").note =
     "Jours-hommes de l'étape par expertise, répartis à parts égales sur ses semaines actuelles."
 
@@ -823,10 +823,10 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       `IF(AND(LEFT($I${r},5)="Ajout",COUNTIF(${rng("A")},$A${r})>COUNTIFS(${rng("A")},$A${r},${rng("I")},"Ajout*")),"Un ajout doit être un périmètre à part. ","")`,
       `IF(AND($H${r}="",$J${r}="Risque (avec mesure)",$AV${r}=""),"Contre-mesure requise. ","")`,
       `IF(AND($H${r}="",$J${r}="Risque (sans mesure)",$AV${r}<>""),"Une contre-mesure fait passer en « avec mesure ». ","")`,
-      `IF(AND($H${r}="",OR($J${r}="",$J${r}="On track"),OR($AU${r}<>"",$AV${r}<>"")),"Problème et contre-mesure : seulement en risque. ","")`,
+      `IF(AND($H${r}="",OR($J${r}="",$J${r}="On track"),OR($AU${r}<>"",$AV${r}<>"")),"Problème et contre-mesure se remplissent seulement en risque. ","")`,
       `IF(AND($D${r}="",MAX($L${r}:$O${r})>0,${h("rs")}>0,${h("rs")}<=Semaine_courante),"Démarrée : figer la durée dans Sem. (sinon modifier les j-h déplace l'estimation initiale). ","")`,
       `IF(AND($G${r}<>"",${h("durAct")}<=${h("dur")}),"Une ré-estimation allonge la durée. ","")`,
-      `IF(AND($H${r}<>"",${h("dw")}<${h("rs")}),"Livrée avant son début : vérifier. ","")`,
+      `IF(AND($H${r}<>"",${h("dw")}<${h("rs")}),"Livrée avant son début : vérifier les dates. ","")`,
     ]
     set("AX", `IF(${h("actif")}=0,"",TRIM(\n${checks.join("\n&")}))`)
     ws.getCell(`AX${r}`).font = { size: 8, color: { argb: "FFC00000" } }
@@ -906,7 +906,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       allowBlank: true,
       formulae: [1, 52],
       showErrorMessage: true,
-      error: "Un nombre entier de semaines (≥ 1).",
+      error: "Saisir un nombre entier de semaines, entre 1 et 52.",
     }
     ws.getCell(`E${r}`).dataValidation = {
       type: "custom",
@@ -914,7 +914,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       formulae: [`AND(ISNUMBER(E${r}),E${r}>DATE(2020,1,1),$F${r}="")`],
       showErrorMessage: true,
       error:
-        "Une date, et seulement si « Démarre avec » est vide : une étape démarre à une date ou avec une autre étape, pas les deux.",
+        "Saisir une date, et laisser « Démarre avec » vide : une étape démarre soit à sa date, soit avec une autre étape.",
     }
     ws.getCell(`H${r}`).dataValidation = {
       type: "date",
@@ -922,7 +922,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       allowBlank: true,
       formulae: [new Date(Date.UTC(2020, 0, 1))],
       showErrorMessage: true,
-      error: "Une date.",
+      error: "Saisir une date.",
     }
     for (const c of LOAD_IN)
       ws.getCell(`${c}${r}`).dataValidation = {
@@ -931,7 +931,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
         allowBlank: true,
         formulae: [0],
         showErrorMessage: true,
-        error: "Des jours-hommes (≥ 0).",
+        error: "Saisir un nombre de jours-hommes, 0 ou plus.",
       }
 
     if (data) {
@@ -1111,7 +1111,7 @@ conso.getColumn("A").width = 16
 conso.getColumn("B").width = 26
 for (const c of ["C", "D", "E", "F", "G"]) conso.getColumn(c).width = 10
 for (let c = W0; c <= WN; c++) conso.getColumn(c).width = 5.2
-conso.getCell("A1").value = "Macroplan consolidé — charge et capacité de la tech"
+conso.getCell("A1").value = "Macroplan consolidé : charge et capacité de la tech"
 conso.getCell("A1").font = { bold: true, size: 16 }
 conso.getCell("A2").value =
   "🔴 Rupture de capacité : toute la tech est à court.   🟠 Rupture de charge : demande sous le seuil (rien de prêt).   🟣 Renfort à discuter : un métier dépasse son budget de la période (cumul).   🟢 Peut aider : budget pas encore planifié."
@@ -1197,11 +1197,11 @@ const CAP_COLS = ["F", "G", "H", "I"]
 const BOLD_RED = { bold: true, color: { argb: "FF990000" } }
 const BOLD_PURPLE = { bold: true, color: { argb: PURPLE_TXT } }
 
-// Section 1: pooled — the only real capacity break
+// Section 1: pooled capacity, where the red capacity break is judged
 sectionHeader(
   S1 - 1,
   ["Expertise", "Ligne", "Allocation", "", "Capa/sem.", "Planifié période", "% alloc."],
-  "1 · Toute la tech : ruptures de capacité et de charge",
+  "1. Toute la tech : ruptures de capacité et de charge",
 )
 EXPERTISES.forEach((e, k) => {
   const rd = S1 + k * 3
@@ -1266,12 +1266,12 @@ cf(conso, `G${S1}:G${S1 + 11}`, `AND(ISNUMBER($G${S1}),$G${S1}>1)`, fillStyle(RE
 sectionHeader(
   S2 - 1,
   ["Expertise", "Métier", "Allocation", "Renforts", "Planifié période", "Reste", "% alloc."],
-  "2 · Par expertise et par métier : budget de la période — 🟣 renfort à discuter · 🟢 peut aider",
+  "2. Par expertise et par métier : budget de la période (🟣 renfort à discuter, 🟢 peut aider)",
 )
 conso.getCell(`D${S2 - 1}`).note =
   "Jours reçus en renfort moins jours donnés en renfort sur la période (renforts acceptés)."
 conso.getCell(`F${S2 - 1}`).note =
-  "Allocation + renforts − planifié. Négatif : le métier dépasse son budget, renfort à discuter. Positif : budget pas encore planifié, ces personnes peuvent aider une autre équipe."
+  "Allocation + renforts − planifié. Négatif : le métier dépasse son budget et doit discuter d'un renfort. Positif : ce budget n'est pas encore planifié, donc ces personnes peuvent aider une autre équipe."
 EXPERTISES.forEach((e, k) => {
   const first = S2 + k * BLOCK
   const last = first + NM - 1
@@ -1362,7 +1362,7 @@ cf(
 sectionHeader(
   S3,
   ["Onglet", "Métier", "Expertise", "", "", "Planifié période", ""],
-  "3 · Charge par binôme (lue dans chaque onglet)",
+  "3. Charge par binôme (lue dans chaque onglet)",
 )
 for (let t = 0; t <= TAB_LAST - TAB_FIRST; t++) {
   EXPERTISES.forEach((e, k) => {
@@ -1391,7 +1391,7 @@ readme.getColumn(1).width = 120
 const lines = [
   [`Macroplans de la tech ${DATA.org}`, { bold: true, size: 18 }],
   [
-    "Un macroplan par binôme, une capacité par métier, et une vue consolidée des ruptures.",
+    "Chaque binôme tient son macroplan dans son onglet. L'onglet Consolidé compare la charge de tous les binômes à la capacité de la tech.",
     { italic: true },
   ],
   [""],
@@ -1407,12 +1407,12 @@ const lines = [
     "• Paramètres : début de l'axe, semaine courante, types d'étape et leur durée par défaut, pauses, jours fériés.",
   ],
   [
-    "• Renforts : quand une équipe vient aider une autre (qui aide qui, quand, combien de jours, et ce que l'équipe qui aide met de côté).",
+    "• Renforts : les aides d'une équipe à une autre, avec les semaines, le nombre de jours et ce que l'équipe qui aide met de côté.",
   ],
   ["• _Modèle : l'onglet vierge à dupliquer pour un nouveau binôme."],
   [""],
   ["Ajouter un binôme", { bold: true, size: 13 }],
-  ["1. Clic droit sur l'onglet « _Modèle » → Dupliquer, puis renommer la copie (ex. « Retail »)."],
+  ["1. Clic droit sur l'onglet « _Modèle », choisir Dupliquer, puis renommer la copie (ex. « Retail »)."],
   [
     "2. Dans la copie : saisir le nom en B1 et choisir le métier en D1 (liste de l'onglet Capacité).",
   ],
@@ -1422,34 +1422,34 @@ const lines = [
   [""],
   ["Remplir un macroplan (cellules en bleu)", { bold: true, size: 13 }],
   [
-    "• Une ligne = une étape. Le Périmètre regroupe les étapes d'un même livrable (Cadrage, EPIC 1…) ; ses étapes se suivent et restent groupées.",
+    "• Une ligne décrit une étape. Le Périmètre regroupe les étapes d'un même livrable (Cadrage, EPIC 1…). Ses étapes s'enchaînent et occupent des lignes qui se suivent.",
   ],
   [
-    "• L'unité est la semaine. Sem. vide : la durée vient des j-h (arrondi supérieur du plus grand j-h ÷ 5, soit une personne à temps plein par expertise), ou à défaut du type d'étape. Au démarrage, recopier la durée dans Sem. pour la figer. La 1re étape d'un périmètre porte sa date de Début (ou démarre avec une étape au-dessus) ; les suivantes s'enchaînent.",
+    "• L'unité est la semaine. Quand Sem. est vide, la durée vient des j-h (arrondi supérieur du plus grand j-h ÷ 5, soit une personne à temps plein par expertise) ou, sans j-h, du type d'étape. Au démarrage, recopier la durée dans Sem. pour la figer. La 1re étape d'un périmètre porte sa date de Début (ou démarre avec une étape au-dessus). Les suivantes s'enchaînent après elle.",
   ],
   [
-    "• Expertises en parallèle : une sous-ligne par expertise (ex. « Dev EPIC 1 – back » puis « Dev EPIC 1 – iOS » avec Démarre avec = « Dev EPIC 1 – back »). Chacune a sa durée et sa charge ; l'étape suivante attend la plus longue.",
+    "• Expertises en parallèle : une sous-ligne par expertise (ex. « Dev EPIC 1 (back) » puis « Dev EPIC 1 (iOS) » avec Démarre avec = « Dev EPIC 1 (back) »). Chacune a sa durée et sa charge. L'étape suivante attend la fin de la plus longue.",
   ],
   [
-    "• « Début » sur une étape suivante la détache de la précédente ; « Démarre avec » (liste des étapes au-dessus) la fait démarrer en même temps qu'une étape au-dessus, même d'un autre périmètre (ex. Dev EPIC 2 démarre avec Tests EPIC 1). L'un ou l'autre, jamais les deux : un conflit passe les deux cellules en rouge.",
+    "• Une date dans « Début » détache une étape suivante de la précédente. « Démarre avec » (liste des étapes au-dessus) la fait démarrer en même temps qu'une autre étape, même d'un autre périmètre (ex. Dev EPIC 2 démarre avec Tests EPIC 1). Remplir l'un ou l'autre : quand les deux sont remplis, les deux cellules passent en rouge.",
   ],
   [
-    "• L'estimation initiale (◯) découle des durées prévues et ne bouge jamais. Un retard s'écrit dans « Ré-estim. » (nouvelle durée, ex. « 3, 4 ») : on garde la trace de chaque glissement (△).",
+    "• L'estimation initiale (◯) découle des durées prévues et reste fixe. Un retard s'écrit dans « Ré-estim. » (nouvelle durée, ex. « 3, 4 »), ce qui garde la trace de chaque glissement (△).",
   ],
   [
-    "• « Livrée » : la semaine où l'étape est réellement terminée. À l'heure (⬤) ou en retard (▲) se juge toujours contre l'estimation initiale.",
+    "• « Livrée » : la semaine où l'étape est terminée. Elle est à l'heure (⬤) ou en retard (▲) par rapport à l'estimation initiale, même après une ré-estimation.",
   ],
   [
-    "• Couleurs des barres : tout ce qui dépasse l'estimation initiale ◯ est en rouge (ré-estimé ou livré en retard) : une ré-estimation reste une mauvaise nouvelle. L'orange signale un glissement que personne n'a encore jugé.",
+    "• Couleurs des barres : tout ce qui dépasse l'estimation initiale ◯ est en rouge, que l'étape soit ré-estimée ou livrée en retard, car une ré-estimation reste une mauvaise nouvelle. L'orange signale un glissement que personne n'a encore jugé.",
   ],
   [
-    "• Une étape non livrée dont la date est passée est prévue cette semaine : son glissement apparaît (△ sur fond orange) et pousse les étapes suivantes du périmètre.",
+    "• Une étape non livrée dont la fin est passée est reportée à la semaine courante. Son glissement apparaît (△ sur fond orange) et pousse les étapes suivantes du périmètre.",
   ],
   [
-    "• Statut : On track · Risque (avec mesure) — contre-mesure obligatoire · Risque (sans mesure) — problème seul. Une fois livrée, on écrit l'apprentissage.",
+    "• Statut : On track, Risque (avec mesure) ou Risque (sans mesure). En risque, on écrit le problème, plus la contre-mesure quand le statut est « avec mesure ». Une fois l'étape livrée, on écrit l'apprentissage.",
   ],
   [
-    "• Scope : un ajout forme son propre périmètre. « À valider » s'affiche en rose ; « refusé » est barré et sort du calcul.",
+    "• Scope : un ajout forme son propre périmètre. « À valider » s'affiche en rose. « Refusé » est barré et sort du calcul.",
   ],
   [
     "• Charge : jours-hommes de l'étape par expertise. Ils sont répartis à parts égales sur ses semaines actuelles et suivent donc les glissements.",
@@ -1458,31 +1458,31 @@ const lines = [
   [""],
   ["Lire le consolidé", { bold: true, size: 13 }],
   [
-    "• Section 1 — Toute la tech : on peut changer qui travaille sur quoi, donc la seule vraie rupture est collective. 🔴 rupture de capacité : la demande dépasse la capacité de toute la tech (ex. deux équipes ont besoin d'iOS la même semaine) ; il faut décaler ou renoncer. 🟠 rupture de charge : demande sous le seuil, rien de prêt à développer.",
+    "• Section 1 (toute la tech) : comme on peut changer qui travaille sur quoi, une rupture de capacité se juge sur l'ensemble de la tech. 🔴 Rupture de capacité : la demande dépasse la capacité de toute la tech (ex. deux équipes ont besoin d'iOS la même semaine). Il faut alors décaler ou renoncer. 🟠 Rupture de charge : la demande est sous le seuil, signe que rien n'est prêt à développer.",
   ],
   [
-    "• Section 2 — Par expertise et par métier : chaque métier a un budget pour la période (son allocation, plus ou moins les renforts acceptés). Il le consomme au rythme qu'il veut : une semaine chargée n'est pas un renfort, c'est la section 1 qui vérifie que la semaine tient pour toute la tech.",
+    "• Section 2 (par expertise et par métier) : chaque métier a un budget pour la période (son allocation, plus ou moins les renforts acceptés). Il le consomme au rythme qu'il veut, donc une semaine chargée ne demande pas de renfort tant que le cumul reste dans le budget. La section 1 vérifie que chaque semaine tient pour toute la tech.",
   ],
   [
-    "• 🟣 Dès que le cumul planifié d'un métier dépasse son budget, les semaines suivantes passent en violet : il faut un renfort, à discuter et à écrire dans l'onglet Renforts. La colonne Reste dit de combien (négatif) ou combien de jours ces personnes peuvent aider ailleurs (positif, 🟢).",
+    "• 🟣 Dès que le cumul planifié d'un métier dépasse son budget, les semaines suivantes passent en violet. Le métier a alors besoin d'un renfort, à discuter et à écrire dans l'onglet Renforts. La colonne Reste donne le dépassement (négatif) ou le nombre de jours que ces personnes peuvent passer à aider ailleurs (positif, 🟢).",
   ],
   [
     "• Chaque expertise se termine par deux totaux : renforts à discuter, et jours disponibles pour aider chez les métiers qui ont un binôme saisi.",
   ],
-  ["• Section 3 — Par binôme : la charge lue dans chaque onglet, source des sections 1 et 2."],
+  ["• Section 3 (par binôme) : la charge lue dans chaque onglet, d'où viennent les sections 1 et 2."],
   [""],
   ["Demander un renfort", { bold: true, size: 13 }],
   [
-    "1. Dans l'onglet Renforts, une ligne : semaines, expertise, j-h (total), équipe qui aide, équipe aidée, statut « À discuter ».",
+    "1. Dans l'onglet Renforts, ajouter une ligne avec les semaines, l'expertise, les j-h (total), l'équipe qui aide, l'équipe aidée et le statut « À discuter ».",
   ],
   [
-    "2. Les deux équipes et leurs directions en discutent ; on écrit ce que l'équipe qui aide met de côté (obligatoire pour accepter) et qui a décidé.",
+    "2. Les deux équipes et leurs directions en discutent, puis on écrit ce que l'équipe qui aide met de côté (obligatoire pour accepter) et qui a décidé.",
   ],
   [
-    "3. Statut « Accepté » : ces jours passent de l'équipe qui aide à l'équipe aidée pour ces semaines. Le violet disparaît, et le macroplan de chaque binôme concerné affiche ⇄ (ex. « ⇄ iOS −2 ») au-dessus de la semaine.",
+    "3. Passer le statut à « Accepté » : les jours passent de l'équipe qui aide à l'équipe aidée sur ces semaines. Le violet disparaît quand le renfort couvre le dépassement, et le macroplan de chaque binôme concerné affiche ⇄ (ex. « ⇄ iOS -2 ») au-dessus de la semaine.",
   ],
   [
-    "4. « Refusé » : la ligne reste visible, barrée, sans effet. Un renfort hors de la période de capacité est signalé dans Contrôles : il ne change aucun budget.",
+    "4. « Refusé » : la ligne reste visible, barrée, et ne déplace aucun jour. La colonne Contrôles signale un renfort hors de la période de capacité, qui ne change aucun budget.",
   ],
 ]
 lines.forEach(([t, font], i) => {
