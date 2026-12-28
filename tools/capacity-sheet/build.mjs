@@ -39,6 +39,9 @@ const DOING = "FFAAB2BF"
 // Current-week header: dark grey, since orange means a pending decision.
 const NOW_HEAD = "FF595959"
 const BREAK_FILL = "FFEDEDED"
+// A milestone week: a band in a tint of the structure navy, from its label down the weeks.
+// Sheets has no conditional border, so the band stands for the line a milestone would be.
+const MILESTONE = "FFD3DDEE"
 
 const EXPERTISES = ["Backend", "Frontend", "iOS", "Android"]
 const WEEKS = 30
@@ -805,9 +808,9 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   )
   cf(
     ws,
-    `${GRID_FIRST}7:${GRID_LAST}7`,
-    `ISNUMBER(SEARCH("◆",${GRID_FIRST}7))`,
-    { font: { bold: true } },
+    `${GRID_FIRST}6:${GRID_LAST}7`,
+    `ISNUMBER(SEARCH("◆",${GRID_FIRST}$7))`,
+    fillStyle(MILESTONE, { font: { bold: true } }),
     4,
   )
 
@@ -1098,6 +1101,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   cf(ws, g, `AND(${inBar},$H${FIRST}<>"")`, fillStyle(GREEN), prio++)
   cf(ws, g, `AND(${inBar},$${H.rs}${FIRST}<=$K$5)`, fillStyle(DOING), prio++)
   cf(ws, g, `AND(${inBar})`, fillStyle(PLANNED), prio++)
+  cf(ws, g, `ISNUMBER(SEARCH("◆",${GRID_FIRST}$7))`, fillStyle(MILESTONE), prio++)
   cf(ws, g, `ISNUMBER(SEARCH("⏸",${GRID_FIRST}$7))`, fillStyle(BREAK_FILL), prio++)
 
   // A step starts on its own date or with a step above it, never both: red on Début and Démarre avec.
