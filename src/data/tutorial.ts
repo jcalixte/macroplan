@@ -189,7 +189,7 @@ requires = ["Search", "Checkout flow"]
 #      a \`status\` while in flight, a \`learning\` once done.
 #   4. Group with \`area\`, mark dates that matter with [[milestone]].
 # Start typing a key to get completions. ⌘K / Ctrl+K lists every command (⌥K / Alt+K if your browser takes ⌘K).
-# The full format: https://git.apoena.dev/julien/macroplan/src/branch/main/docs/format.md
+# The full format: https://git.apoena.dev/api/v1/repos/julien/macroplan/raw/docs/format.md
 macroplan_version = 5
 title = "My plan"
 `,

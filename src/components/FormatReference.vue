@@ -9,7 +9,7 @@ import { tomlToHtml, useTomlHighlighter } from "../composables/useTomlHighlighte
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
-const SPEC_URL = "https://git.apoena.dev/julien/macroplan/src/branch/main/docs/format.md"
+const SPEC_URL = "https://git.apoena.dev/api/v1/repos/julien/macroplan/raw/docs/format.md"
 const ORDER: Block[] = ["feature", "step", "milestone", "break", "plan"]
 
 const dialog = ref<HTMLDialogElement>()
