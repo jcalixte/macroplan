@@ -22,7 +22,6 @@ const RED = "FFF4B2B2"
 const SLIP = "FFF19999"
 const PINK = "FFF5D0EE"
 const PLANNED = "FFD9D9D9"
-const NOW_FILL = "FFFFF2B3"
 // Current-week header: dark grey, since orange means an unjudged slip in the bars.
 const NOW_HEAD = "FF595959"
 const BREAK_FILL = "FFEDEDED"
@@ -913,7 +912,6 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   cf(ws, g, `AND(${inBar},$H${FIRST}<>"")`, fillStyle(GREEN), prio++)
   cf(ws, g, `AND(${inBar},$${H.rs}${FIRST}<=$K$5)`, fillStyle(BLUE), prio++)
   cf(ws, g, `AND(${inBar})`, fillStyle(PLANNED), prio++)
-  cf(ws, g, `${gc}=$K$5`, fillStyle(NOW_FILL), prio++)
   cf(ws, g, `ISNUMBER(SEARCH("⏸",${GRID_FIRST}$7))`, fillStyle(BREAK_FILL), prio++)
 
   // A step starts on its own date or with an earlier step of its périmètre, never both: red on Début and Démarre avec.
