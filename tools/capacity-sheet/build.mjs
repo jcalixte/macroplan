@@ -23,6 +23,8 @@ const SLIP = "FFF19999"
 const PINK = "FFF5D0EE"
 const PLANNED = "FFD9D9D9"
 const NOW_FILL = "FFFFF2B3"
+// Current-week header: dark grey, since orange means an unjudged slip in the bars.
+const NOW_HEAD = "FF595959"
 const BREAK_FILL = "FFEDEDED"
 
 const EXPERTISES = ["Backend", "Frontend", "iOS", "Android"]
@@ -620,7 +622,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     ws,
     nowHdr,
     `${GRID_FIRST}$8=$K$5`,
-    fillStyle("FFE36C0A", { font: { bold: true, color: { argb: "FFFFFFFF" } } }),
+    fillStyle(NOW_HEAD, { font: { bold: true, color: { argb: "FFFFFFFF" } } }),
     3,
   )
   cf(
@@ -1087,7 +1089,7 @@ cf(
   conso,
   `${WF}21:${WL}23`,
   `${WF}$23=$B$4`,
-  fillStyle("FFE36C0A", { font: { bold: true, color: { argb: "FFFFFFFF" } } }),
+  fillStyle(NOW_HEAD, { font: { bold: true, color: { argb: "FFFFFFFF" } } }),
   2,
 )
 conso.getRow(23).height = 36
