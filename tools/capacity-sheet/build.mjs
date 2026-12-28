@@ -26,18 +26,17 @@ const STRUCK = "FF6B7280"
 const DANGER = "FFB42318"
 const RED_TXT = "FF7F0000"
 const ORANGE_TXT = "FF8A4B00"
-const PINK_TXT = "FF8E2A7E"
 const RULE = "FFE3E7ED"
 const RULE_STRONG = "FF9AA4B2"
-const MILESTONE = "FFFFE699"
+// State colours, as on an andon board: the plan is grey, and a colour always calls for a reading.
+// Green = kept (OK), red = not kept (NOK), orange = waiting for a decision.
 const GREEN = "FFB7E0CC"
-const BLUE = "FF9EC1F4"
 const ORANGE = "FFFCD699"
 const RED = "FFF4B2B2"
 const SLIP = "FFF19999"
-const PINK = "FFF5D0EE"
 const PLANNED = "FFD9D9D9"
-// Current-week header: dark grey, since orange means an unjudged slip in the bars.
+const DOING = "FFAAB2BF"
+// Current-week header: dark grey, since orange means a pending decision.
 const NOW_HEAD = "FF595959"
 const BREAK_FILL = "FFEDEDED"
 
@@ -52,9 +51,6 @@ const C = "'Capacité'"
 const AR = "'Renforts'"
 const ARB_FIRST = 6
 const ARB_LAST = 55
-const PURPLE = "FFE4D7F5"
-const PURPLE_TXT = "FF5B2C83"
-const LEND = "FFD9EAD3"
 const ARB_STATUSES = ["À discuter", "Accepté", "Refusé"]
 const CAP_FIRST = 9
 const CAP_LAST = CAP_FIRST + DATA.capacity.length - 1
@@ -178,7 +174,7 @@ wb.creator = "Macroplan"
 const readme = wb.addWorksheet("Lisez-moi", { properties: { tabColor: { argb: NAVY } } })
 const params = wb.addWorksheet("Paramètres")
 const capa = wb.addWorksheet("Capacité")
-const arb = wb.addWorksheet("Renforts", { properties: { tabColor: { argb: "FF7030A0" } } })
+const arb = wb.addWorksheet("Renforts", { properties: { tabColor: { argb: "FFE0A030" } } })
 const conso = wb.addWorksheet("Consolidé", { properties: { tabColor: { argb: "FFC00000" } } })
 for (const [name, ref] of Object.entries(NAMES)) wb.definedNames.add(ref, name)
 
@@ -397,7 +393,7 @@ arb.getCell("A1").font = { bold: true, size: SIZE.title }
 arb.getCell("A2").value =
   "Une équipe peut venir en renfort d'une autre, à condition d'en discuter et de l'écrire ici. Un renfort « Accepté » déplace ses jours de l'équipe qui aide vers l'équipe aidée, sur ses semaines."
 arb.getCell("A3").value =
-  "Tant qu'il n'est pas accepté, le dépassement reste violet (renfort à discuter) dans le Consolidé et sur le macroplan du binôme."
+  "Tant qu'il n'est pas accepté, le dépassement reste orange (renfort à discuter) dans le Consolidé et sur le macroplan du binôme."
 for (const a of ["A2", "A3"])
   arb.getCell(a).font = { size: SIZE.small, color: { argb: GREY_TXT } }
 const arbHeads = [
@@ -492,7 +488,7 @@ cf(
   arb,
   `I${ARB_FIRST}:I${ARB_LAST}`,
   `$I${ARB_FIRST}="À discuter"`,
-  fillStyle(PURPLE, { font: { bold: true, color: { argb: PURPLE_TXT } } }),
+  fillStyle(ORANGE, { font: { bold: true, color: { argb: ORANGE_TXT } } }),
   2,
 )
 cf(
@@ -642,12 +638,20 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       },
     ],
     [2, "prévu", PLANNED],
-    [2, "en cours", BLUE],
+    [2, "en cours", DOING],
     [2, "livré", GREEN],
     [3, { richText: [txt("au-delà de ", INK), sym("◯")] }, SLIP],
-    [4, { richText: [txt("glissement non jugé ", INK), sym("△", ORANGE_TXT)] }, ORANGE],
-    [3, "ajout à valider", PINK],
-    [3, "budget dépassé", PURPLE],
+    [
+      10,
+      {
+        richText: [
+          txt("à décider : glissement non jugé ", INK),
+          sym("△", ORANGE_TXT),
+          txt(", ajout à valider, budget dépassé", INK),
+        ],
+      },
+      ORANGE,
+    ],
   ]
   let keyCol = G0
   for (const [span, value, fill] of KEY) {
@@ -673,8 +677,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     {
       richText: [
         strong("Statut  "),
-        swatch(BLUE),
-        txt("On track   "),
+        txt("On track (sans couleur)   "),
         swatch(ORANGE),
         txt("Risque (avec mesure) : contre-mesure obligatoire   "),
         swatch(RED),
@@ -684,9 +687,9 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     {
       richText: [
         strong("Charge  "),
-        swatch(PURPLE),
+        swatch(ORANGE),
         txt(
-          "violet à partir de la semaine où le cumul dépasse le budget du métier sur la période. Un renfort est alors à discuter (onglet Renforts).",
+          "orange à partir de la semaine où le cumul dépasse le budget du métier sur la période. Un renfort est alors à discuter (onglet Renforts).",
         ),
       ],
     },
@@ -756,7 +759,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     ws,
     loadRef,
     `AND(${inPeriod},${GRID_FIRST}2>0,${cumul}>$P2+${netArb}+0.0001)`,
-    fillStyle(PURPLE, { font: { bold: true, color: { argb: PURPLE_TXT } } }),
+    fillStyle(ORANGE, { font: { bold: true, color: { argb: ORANGE_TXT } } }),
     1,
   )
 
@@ -804,7 +807,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     ws,
     `${GRID_FIRST}7:${GRID_LAST}7`,
     `ISNUMBER(SEARCH("◆",${GRID_FIRST}7))`,
-    fillStyle(MILESTONE),
+    { font: { bold: true } },
     4,
   )
 
@@ -1077,7 +1080,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   const gc = `${GRID_FIRST}$8`
   const inBar = `$${H.actif}${FIRST}=1,$${H.rs}${FIRST}>0,${gc}>=$${H.rs}${FIRST},${gc}<=$${H.barEnd}${FIRST}`
   let prio = 10
-  cf(ws, g, `AND(${inBar},$I${FIRST}="Ajout - à valider")`, fillStyle(PINK), prio++)
+  cf(ws, g, `AND(${inBar},$I${FIRST}="Ajout - à valider")`, fillStyle(ORANGE), prio++)
   cf(
     ws,
     g,
@@ -1093,7 +1096,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     prio++,
   )
   cf(ws, g, `AND(${inBar},$H${FIRST}<>"")`, fillStyle(GREEN), prio++)
-  cf(ws, g, `AND(${inBar},$${H.rs}${FIRST}<=$K$5)`, fillStyle(BLUE), prio++)
+  cf(ws, g, `AND(${inBar},$${H.rs}${FIRST}<=$K$5)`, fillStyle(DOING), prio++)
   cf(ws, g, `AND(${inBar})`, fillStyle(PLANNED), prio++)
   cf(ws, g, `ISNUMBER(SEARCH("⏸",${GRID_FIRST}$7))`, fillStyle(BREAK_FILL), prio++)
 
@@ -1103,11 +1106,12 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     `AND($F${FIRST}<>"",COUNTIF($B$${FIRST - 1}:$B${FIRST - 1},$F${FIRST})=0))`
   cf(ws, `E${FIRST}:F${LAST}`, startConflict, fillStyle(RED), prio++)
   const statusRef = `J${FIRST}:J${LAST}`
-  cf(ws, statusRef, `$J${FIRST}="On track"`, fillStyle(BLUE), prio++)
+  // On track is the normal case: no colour.
   cf(ws, statusRef, `$J${FIRST}="Risque (avec mesure)"`, fillStyle(ORANGE), prio++)
   cf(ws, statusRef, `$J${FIRST}="Risque (sans mesure)"`, fillStyle(RED), prio++)
   const readRef = `P${FIRST}:P${LAST}`
-  cf(ws, readRef, `LEFT($P${FIRST},6)="Livré "`, fillStyle(GREEN), prio++)
+  cf(ws, readRef, `$P${FIRST}="Livré à l'heure"`, fillStyle(GREEN), prio++)
+  cf(ws, readRef, `OR($P${FIRST}="Livré en retard",$P${FIRST}="Risque (sans mesure)")`, fillStyle(RED), prio++)
   cf(
     ws,
     readRef,
@@ -1120,7 +1124,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     ws,
     `A${FIRST}:B${LAST}`,
     `$I${FIRST}="Ajout - à valider"`,
-    fillStyle(PINK, { font: { bold: true, color: { argb: PINK_TXT } } }),
+    fillStyle(ORANGE, { font: { bold: true, color: { argb: ORANGE_TXT } } }),
     prio++,
   )
   cf(
@@ -1260,8 +1264,8 @@ conso.getCell("A1").font = { bold: true, size: SIZE.title }
 const CONSO_KEY = [
   ["A", "B", "🔴 Rupture de capacité : toute la tech est à court.", RED],
   ["C", "G", "🟠 Rupture de charge : demande sous le seuil (rien de prêt).", ORANGE],
-  [WF, col(W0 + 10), "🟣 Renfort à discuter : un métier dépasse son budget de la période (cumul).", PURPLE],
-  [col(W0 + 11), col(W0 + 18), "🟢 Peut aider : budget pas encore planifié.", LEND],
+  [WF, col(W0 + 10), "🟠 Renfort à discuter : un métier dépasse son budget de la période (cumul).", ORANGE],
+  [col(W0 + 11), col(W0 + 18), "🟢 Peut aider : budget pas encore planifié.", GREEN],
 ]
 for (const [from, to, text, fill] of CONSO_KEY) {
   conso.mergeCells(`${from}2:${to}2`)
@@ -1397,7 +1401,7 @@ const weekCell = (cell, grey) => {
 }
 const CAP_COLS = ["F", "G", "H", "I"]
 const BOLD_RED = { bold: true, color: { argb: RED_TXT } }
-const BOLD_PURPLE = { bold: true, color: { argb: PURPLE_TXT } }
+const BOLD_ORANGE = { bold: true, color: { argb: ORANGE_TXT } }
 
 // Section 1: pooled capacity, where the red capacity break is judged
 sectionHeader(
@@ -1469,7 +1473,7 @@ cf(conso, `G${S1}:G${S1 + 11}`, `AND(ISNUMBER($G${S1}),$G${S1}>1)`, fillStyle(RE
 sectionHeader(
   S2 - 1,
   ["Expertise", "Métier", "Allocation", "Renforts", "Planifié période", "Reste", "% alloc."],
-  "2. Par expertise et par métier : budget de la période (🟣 renfort à discuter, 🟢 peut aider)",
+  "2. Par expertise et par métier : budget de la période (🟠 renfort à discuter, 🟢 peut aider)",
 )
 ruleSection(S2, S2 + 4 * BLOCK - 1)
 conso.getCell(`D${S2 - 1}`).note =
@@ -1535,7 +1539,7 @@ cf(
   conso,
   s2,
   `AND($A${S2}<>"",${WF}$${IN}=1,${WF}${S2}>0,SUMPRODUCT($${WF}$${IN}:${WF}$${IN},$${WF}${S2}:${WF}${S2})>$C${S2}+$D${S2}+0.0001)`,
-  fillStyle(PURPLE, { font: BOLD_PURPLE }),
+  fillStyle(ORANGE, { font: BOLD_ORANGE }),
   consoPrio++,
 )
 const resteRef = `F${S2}:F${s2Last}`
@@ -1543,21 +1547,21 @@ cf(
   conso,
   resteRef,
   `AND(ISNUMBER($F${S2}),$F${S2}<-0.0001)`,
-  fillStyle(PURPLE, { font: BOLD_PURPLE }),
+  fillStyle(ORANGE, { font: BOLD_ORANGE }),
   consoPrio++,
 )
 cf(
   conso,
   resteRef,
   `AND(ISNUMBER($F${S2}),$F${S2}>0.0001,OR($C${S2 + OFF}=1,ISNUMBER(SEARCH("peut aider",$B${S2}))))`,
-  fillStyle(LEND),
+  fillStyle(GREEN),
   consoPrio++,
 )
 cf(
   conso,
   `G${S2}:G${s2Last}`,
   `OR($G${S2}="hors alloc.",AND(ISNUMBER($G${S2}),$G${S2}>1))`,
-  fillStyle(PURPLE, { font: BOLD_PURPLE }),
+  fillStyle(ORANGE, { font: BOLD_ORANGE }),
   consoPrio++,
 )
 
@@ -1647,6 +1651,9 @@ const lines = [
     "• « Livrée » : la semaine où l'étape est terminée. Elle est à l'heure (⬤) ou en retard (▲) par rapport à l'estimation initiale, même après une ré-estimation.",
   ],
   [
+    "• Couleurs : le plan est en gris (clair pour le prévu, foncé pour l'en-cours). Le vert confirme ce qui est tenu, le rouge signale ce qui ne l'est pas, et l'orange ce qui attend une décision.",
+  ],
+  [
     "• Couleurs des barres : tout ce qui dépasse l'estimation initiale ◯ est en rouge, que l'étape soit ré-estimée ou livrée en retard, car une ré-estimation reste une mauvaise nouvelle. L'orange signale un glissement que personne n'a encore jugé.",
   ],
   [
@@ -1656,7 +1663,7 @@ const lines = [
     "• Statut : On track, Risque (avec mesure) ou Risque (sans mesure). En risque, on écrit le problème, plus la contre-mesure quand le statut est « avec mesure ». Une fois l'étape livrée, on écrit l'apprentissage.",
   ],
   [
-    "• Scope : un ajout forme son propre périmètre. « À valider » s'affiche en rose. « Refusé » est barré et sort du calcul.",
+    "• Scope : un ajout forme son propre périmètre. « À valider » s'affiche en orange, le temps que quelqu'un décide. « Refusé » est barré et sort du calcul.",
   ],
   [
     "• Charge : jours-hommes de l'étape par expertise. Ils sont répartis à parts égales sur ses semaines actuelles et suivent donc les glissements.",
@@ -1674,7 +1681,7 @@ const lines = [
     "• Section 2 (par expertise et par métier) : chaque métier a un budget pour la période (son allocation, plus ou moins les renforts acceptés). Il le consomme au rythme qu'il veut, donc une semaine chargée ne demande pas de renfort tant que le cumul reste dans le budget. La section 1 vérifie que chaque semaine tient pour toute la tech.",
   ],
   [
-    "• 🟣 Dès que le cumul planifié d'un métier dépasse son budget, les semaines suivantes passent en violet. Le métier a alors besoin d'un renfort, à discuter et à écrire dans l'onglet Renforts. La colonne Reste donne le dépassement (négatif) ou le nombre de jours que ces personnes peuvent passer à aider ailleurs (positif, 🟢).",
+    "• 🟠 Dès que le cumul planifié d'un métier dépasse son budget, les semaines suivantes passent en orange. Le métier a alors besoin d'un renfort, à discuter et à écrire dans l'onglet Renforts. La colonne Reste donne le dépassement (négatif) ou le nombre de jours que ces personnes peuvent passer à aider ailleurs (positif, 🟢).",
   ],
   [
     "• Chaque expertise se termine par deux totaux : renforts à discuter, et jours disponibles pour aider chez les métiers qui ont un binôme saisi.",
@@ -1689,7 +1696,7 @@ const lines = [
     "2. Les deux équipes et leurs directions en discutent, puis on écrit ce que l'équipe qui aide met de côté (obligatoire pour accepter) et qui a décidé.",
   ],
   [
-    "3. Passer le statut à « Accepté » : les jours passent de l'équipe qui aide à l'équipe aidée sur ces semaines. Le violet disparaît quand le renfort couvre le dépassement, et le macroplan de chaque binôme concerné affiche ⇄ (ex. « ⇄ iOS -2 ») au-dessus de la semaine.",
+    "3. Passer le statut à « Accepté » : les jours passent de l'équipe qui aide à l'équipe aidée sur ces semaines. L'orange disparaît quand le renfort couvre le dépassement, et le macroplan de chaque binôme concerné affiche ⇄ (ex. « ⇄ iOS -2 ») au-dessus de la semaine.",
   ],
   [
     "4. « Refusé » : la ligne reste visible, barrée, et ne déplace aucun jour. La colonne Contrôles signale un renfort hors de la période de capacité, qui ne change aucun budget.",
