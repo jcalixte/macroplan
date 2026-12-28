@@ -1,4 +1,4 @@
-// Stress-test data for `TEST=1 node build.mjs out.xlsx`: a « Test » tab (on the 8th métier) that trips every rule, renforts, pauses, milestones.
+// Stress-test data for `TEST=1 node build.mjs out.xlsx`: a « Test » tab on the 8th métier whose steps break every rule, plus renforts, pauses and milestones.
 // Only input cells are written, so the same fixture can be replayed on two versions of the generator to compare them.
 const d = (y, m, day) => new Date(Date.UTC(y, m - 1, day))
 

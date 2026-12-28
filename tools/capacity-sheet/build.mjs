@@ -828,7 +828,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       allowBlank: true,
       formulae: [`"${STATUSES.join(",")}"`],
     }
-    // « Démarre avec » picks a step above this line (never the line itself); the Contrôles column checks the périmètre.
+    // « Démarre avec » lists only the steps above this line, so a line can't pick itself. The Contrôles column checks the périmètre.
     if (r > FIRST)
       ws.getCell(`F${r}`).dataValidation = {
         type: "list",
