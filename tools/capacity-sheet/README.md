@@ -23,4 +23,4 @@ Google Sheets computes the values, so compare its exports rather than the genera
 2. Upload both as Google Sheets, then export each one back as xlsx.
 3. Run `node compare-exports.mjs before.export.xlsx after.export.xlsx`. It lists the cells whose values changed and any formula errors.
 
-`node read-cells.mjs export.xlsx "Consolidé" A1 H25:AK36` prints the values Google computed for some cells.
+`node read-cells.mjs export.xlsx "Consolidé" A1 H10:AK21` prints the values Google computed for some cells.
