@@ -130,6 +130,8 @@ const RETAIL_ROWS = [
   { per: "Orphelin", step: "O1", type: "Maquettes" },
   { per: "Orphelin", step: "O2", type: "Tests EPIC", load: [1, 0, 0, 0] },
   { per: "Orphelin", step: "O3", type: "Tests EPIC", with: "O1" },
+  { per: "Suite", step: "T1", type: "Maquettes", with: "Dev iOS", load: [0, 2, 0, 0] },
+  { per: "Suite", step: "T2", type: "Tests EPIC" },
 ]
 
 const RETAIL_MILESTONES = [

@@ -662,7 +662,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   ws.getCell("E8").note =
     "1re étape d'un périmètre : sa semaine de début (obligatoire). Étape suivante : début forcé, détachée de la précédente."
   ws.getCell("F8").note =
-    "Nom d'une étape précédente du même périmètre : démarre en même temps qu'elle."
+    "Nom d'une étape au-dessus, de n'importe quel périmètre : démarre en même temps qu'elle."
   ws.getCell("G8").note =
     "Nouvelles durées en semaines, toujours plus longues, séparées par des virgules : « 3, 4 »."
   ws.getCell("H8").note = "N'importe quel jour de la semaine de livraison."
@@ -685,7 +685,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     // Start of a step: its own date, the step named in « Démarre avec », or the week after the previous steps.
     // 0 when it can't be resolved (no Début on a 1st step, unknown « Démarre avec », or a step above it that is itself unresolved): the step then draws and counts nothing.
     const start = (own, max) =>
-      `IFS(${h("actif")}=0,0,\n${h("ancre")}=1,IF(ISNUMBER($E${r}),${mon(`$E${r}`)},0),\n$F${r}<>"",XLOOKUP(${key},${rng(H.cle)},${rng(H[own])},0),\nTRUE,IF($${H[max]}${p}=0,0,$${H[max]}${p}+7))`
+      `IFS(${h("actif")}=0,0,\nISNUMBER($E${r}),${mon(`$E${r}`)},\n$F${r}<>"",XLOOKUP(${key},${rng(H.cle)},${rng(H[own])},XLOOKUP($F${r},$B$8:$B${p},$${H[own]}$8:$${H[own]}${p},0)),\n${h("premier")}=1,0,\nTRUE,IF($${H[max]}${p}=0,0,$${H[max]}${p}+7))`
     const runningMax = (max, end) =>
       `IFS(${h("actif")}=0,${prevMax(max)},${h("ancre")}=1,${h(end)},TRUE,MAX(${prevMax(max)},${h(end)}))`
     const lastWeek = `${h("rs")}+7*(${h("durAct")}-1)`
@@ -753,17 +753,16 @@ function buildBinome(ws, { title, metier, lead, rows }) {
         `TRUE,"Prévu")`,
     )
     const checks = [
-      `IF(AND(${h("premier")}=1,$E${r}=""),"Début requis sur la 1re étape du périmètre. ","")`,
-      `IF(AND(${h("premier")}=1,$F${r}<>""),"« Avec » impossible sur la 1re étape. ","")`,
-      `IF(AND($E${r}<>"",$F${r}<>"",${h("premier")}=0),"Début et « avec » s'excluent. ","")`,
-      `IF(AND($F${r}<>"",ISNA(MATCH(${key},$${H.cle}$8:$${H.cle}${p},0))),"« Avec » doit nommer une étape précédente du périmètre. ","")`,
+      `IF(AND(${h("premier")}=1,$E${r}="",$F${r}=""),"Début ou « Démarre avec » requis sur la 1re étape du périmètre. ","")`,
+      `IF(AND($E${r}<>"",$F${r}<>""),"Début et « Démarre avec » s'excluent. ","")`,
+      `IF(AND($F${r}<>"",COUNTIF($B$8:$B${p},$F${r})=0),"« Démarre avec » doit nommer une étape au-dessus. ","")`,
       `IF(COUNTIF(${rng(H.cle)},${h("cle")})>1,"Étape en double dans le périmètre. ","")`,
       `IF(AND($A${r}<>$A${p},COUNTIF($A$8:$A${p},$A${r})>0),"Périmètre non contigu : regrouper ses étapes. ","")`,
       `IF(AND(LEFT($I${r},5)="Ajout",COUNTIF(${rng("A")},$A${r})>COUNTIFS(${rng("A")},$A${r},${rng("I")},"Ajout*")),"Un ajout doit être un périmètre à part. ","")`,
       `IF(AND($H${r}="",$J${r}="Risque (avec mesure)",$AV${r}=""),"Contre-mesure requise. ","")`,
       `IF(AND($H${r}="",$J${r}="Risque (sans mesure)",$AV${r}<>""),"Une contre-mesure fait passer en « avec mesure ». ","")`,
       `IF(AND($H${r}="",OR($J${r}="",$J${r}="On track"),OR($AU${r}<>"",$AV${r}<>"")),"Problème et contre-mesure : seulement en risque. ","")`,
-      `IF(AND($D${r}="",MAX($L${r}:$O${r})>0,${h("rs")}<=Semaine_courante),"Démarrée : figer la durée dans Sem. (sinon modifier les j-h déplace l'estimation initiale). ","")`,
+      `IF(AND($D${r}="",MAX($L${r}:$O${r})>0,${h("rs")}>0,${h("rs")}<=Semaine_courante),"Démarrée : figer la durée dans Sem. (sinon modifier les j-h déplace l'estimation initiale). ","")`,
       `IF(AND($G${r}<>"",${h("durAct")}<=${h("dur")}),"Une ré-estimation allonge la durée. ","")`,
       `IF(AND($H${r}<>"",${h("dw")}<${h("rs")}),"Livrée avant son début : vérifier. ","")`,
     ]
@@ -838,7 +837,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
         allowBlank: true,
         formulae: [`$B$${FIRST}:$B$${r - 1}`],
         showErrorMessage: true,
-        error: "Choisir une étape au-dessus de cette ligne, dans le même périmètre.",
+        error: "Choisir une étape au-dessus de cette ligne.",
       }
     ws.getCell(`D${r}`).dataValidation = {
       type: "whole",
@@ -916,11 +915,10 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   cf(ws, g, `AND(${inBar})`, fillStyle(PLANNED), prio++)
   cf(ws, g, `ISNUMBER(SEARCH("⏸",${GRID_FIRST}$7))`, fillStyle(BREAK_FILL), prio++)
 
-  // A step starts on its own date or with an earlier step of its périmètre, never both: red on Début and Démarre avec.
+  // A step starts on its own date or with a step above it, never both: red on Début and Démarre avec.
   const startConflict =
     `OR(AND($E${FIRST}<>"",$F${FIRST}<>""),` +
-    `AND($F${FIRST}<>"",$${H.premier}${FIRST}=1),` +
-    `AND($F${FIRST}<>"",ISNA(MATCH($A${FIRST}&"›"&$F${FIRST},$${H.cle}$${FIRST - 1}:$${H.cle}${FIRST - 1},0))))`
+    `AND($F${FIRST}<>"",COUNTIF($B$${FIRST - 1}:$B${FIRST - 1},$F${FIRST})=0))`
   cf(ws, `E${FIRST}:F${LAST}`, startConflict, fillStyle(RED), prio++)
   const statusRef = `J${FIRST}:J${LAST}`
   cf(ws, statusRef, `$J${FIRST}="On track"`, fillStyle(BLUE), prio++)
@@ -1359,13 +1357,13 @@ const lines = [
     "• Une ligne = une étape. Le Périmètre regroupe les étapes d'un même livrable (Cadrage, EPIC 1…) ; ses étapes se suivent et restent groupées.",
   ],
   [
-    "• L'unité est la semaine. Sem. vide : la durée vient des j-h (arrondi supérieur du plus grand j-h ÷ 5, soit une personne à temps plein par expertise), ou à défaut du type d'étape. Au démarrage, recopier la durée dans Sem. pour la figer. La 1re étape d'un périmètre porte sa date de Début ; les suivantes s'enchaînent.",
+    "• L'unité est la semaine. Sem. vide : la durée vient des j-h (arrondi supérieur du plus grand j-h ÷ 5, soit une personne à temps plein par expertise), ou à défaut du type d'étape. Au démarrage, recopier la durée dans Sem. pour la figer. La 1re étape d'un périmètre porte sa date de Début (ou démarre avec une étape au-dessus) ; les suivantes s'enchaînent.",
   ],
   [
     "• Expertises en parallèle : une sous-ligne par expertise (ex. « Dev EPIC 1 – back » puis « Dev EPIC 1 – iOS » avec Démarre avec = « Dev EPIC 1 – back »). Chacune a sa durée et sa charge ; l'étape suivante attend la plus longue.",
   ],
   [
-    "• « Début » sur une étape suivante la détache de la précédente ; « Démarre avec » (liste des étapes au-dessus) la fait démarrer en même temps qu'une étape précédente du périmètre. L'un ou l'autre, jamais les deux : un conflit passe les deux cellules en rouge.",
+    "• « Début » sur une étape suivante la détache de la précédente ; « Démarre avec » (liste des étapes au-dessus) la fait démarrer en même temps qu'une étape au-dessus, même d'un autre périmètre (ex. Dev EPIC 2 démarre avec Tests EPIC 1). L'un ou l'autre, jamais les deux : un conflit passe les deux cellules en rouge.",
   ],
   [
     "• L'estimation initiale (◯) découle des durées prévues et ne bouge jamais. Un retard s'écrit dans « Ré-estim. » (nouvelle durée, ex. « 3, 4 ») : on garde la trace de chaque glissement (△).",
