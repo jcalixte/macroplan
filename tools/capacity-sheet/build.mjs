@@ -847,15 +847,22 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       showErrorMessage: true,
       error: "Un nombre entier de semaines (≥ 1).",
     }
-    for (const c of ["E", "H"])
-      ws.getCell(`${c}${r}`).dataValidation = {
-        type: "date",
-        operator: "greaterThan",
-        allowBlank: true,
-        formulae: [new Date(Date.UTC(2020, 0, 1))],
-        showErrorMessage: true,
-        error: "Une date.",
-      }
+    ws.getCell(`E${r}`).dataValidation = {
+      type: "custom",
+      allowBlank: true,
+      formulae: [`AND(ISNUMBER(E${r}),E${r}>DATE(2020,1,1),$F${r}="")`],
+      showErrorMessage: true,
+      error:
+        "Une date, et seulement si « Démarre avec » est vide : une étape démarre à une date ou avec une autre étape, pas les deux.",
+    }
+    ws.getCell(`H${r}`).dataValidation = {
+      type: "date",
+      operator: "greaterThan",
+      allowBlank: true,
+      formulae: [new Date(Date.UTC(2020, 0, 1))],
+      showErrorMessage: true,
+      error: "Une date.",
+    }
     for (const c of LOAD_IN)
       ws.getCell(`${c}${r}`).dataValidation = {
         type: "decimal",
@@ -909,6 +916,12 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   cf(ws, g, `${gc}=$K$5`, fillStyle(NOW_FILL), prio++)
   cf(ws, g, `ISNUMBER(SEARCH("⏸",${GRID_FIRST}$7))`, fillStyle(BREAK_FILL), prio++)
 
+  // A step starts on its own date or with an earlier step of its périmètre, never both: red on Début and Démarre avec.
+  const startConflict =
+    `OR(AND($E${FIRST}<>"",$F${FIRST}<>""),` +
+    `AND($F${FIRST}<>"",$${H.premier}${FIRST}=1),` +
+    `AND($F${FIRST}<>"",ISNA(MATCH($A${FIRST}&"›"&$F${FIRST},$${H.cle}$${FIRST - 1}:$${H.cle}${FIRST - 1},0))))`
+  cf(ws, `E${FIRST}:F${LAST}`, startConflict, fillStyle(RED), prio++)
   const statusRef = `J${FIRST}:J${LAST}`
   cf(ws, statusRef, `$J${FIRST}="On track"`, fillStyle(BLUE), prio++)
   cf(ws, statusRef, `$J${FIRST}="Risque (avec mesure)"`, fillStyle(ORANGE), prio++)
@@ -1352,7 +1365,7 @@ const lines = [
     "• Expertises en parallèle : une sous-ligne par expertise (ex. « Dev EPIC 1 – back » puis « Dev EPIC 1 – iOS » avec Démarre avec = « Dev EPIC 1 – back »). Chacune a sa durée et sa charge ; l'étape suivante attend la plus longue.",
   ],
   [
-    "• « Début » sur une étape suivante la détache de la précédente ; « Démarre avec » (liste des étapes au-dessus) la fait démarrer en même temps qu'une étape précédente du périmètre.",
+    "• « Début » sur une étape suivante la détache de la précédente ; « Démarre avec » (liste des étapes au-dessus) la fait démarrer en même temps qu'une étape précédente du périmètre. L'un ou l'autre, jamais les deux : un conflit passe les deux cellules en rouge.",
   ],
   [
     "• L'estimation initiale (◯) découle des durées prévues et ne bouge jamais. Un retard s'écrit dans « Ré-estim. » (nouvelle durée, ex. « 3, 4 ») : on garde la trace de chaque glissement (△).",
