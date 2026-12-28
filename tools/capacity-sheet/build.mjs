@@ -177,8 +177,9 @@ wb.creator = "Macroplan"
 const readme = wb.addWorksheet("Lisez-moi", { properties: { tabColor: { argb: NAVY } } })
 const params = wb.addWorksheet("Paramètres")
 const capa = wb.addWorksheet("Capacité")
-const arb = wb.addWorksheet("Renforts", { properties: { tabColor: { argb: "FFE0A030" } } })
-const conso = wb.addWorksheet("Consolidé", { properties: { tabColor: { argb: "FFC00000" } } })
+// Tab colours only group the tabs (shared tabs in navy, binômes in blue): red and orange stay for states.
+const arb = wb.addWorksheet("Renforts", { properties: { tabColor: { argb: NAVY } } })
+const conso = wb.addWorksheet("Consolidé", { properties: { tabColor: { argb: NAVY } } })
 for (const [name, ref] of Object.entries(NAMES)) wb.definedNames.add(ref, name)
 
 // ---------------------------------------------------------------- Paramètres
@@ -1240,7 +1241,7 @@ const OFF = S2B - S2
 const modele = wb.addWorksheet("_Modèle", { properties: { tabColor: { argb: "FFBFBFBF" } } })
 buildBinome(modele, { title: "Nom du binôme", metier: "", lead: "", rows: [] })
 for (const duo of DATA.duos) {
-  const ws = wb.addWorksheet(duo.tab, { properties: { tabColor: { argb: "FF4F81BD" } } })
+  const ws = wb.addWorksheet(duo.tab, { properties: { tabColor: { argb: INPUT_FONT } } })
   buildBinome(ws, { title: duo.tab, metier: duo.metier, lead: duo.lead, rows: duo.rows })
 }
 
