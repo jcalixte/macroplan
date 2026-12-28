@@ -683,8 +683,9 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     const prevMax = (k) => (first ? 0 : `$${H[k]}${p}`)
     const key = `$A${r}&"›"&$F${r}`
     // Start of a step: its own date, the step named in « Démarre avec », or the week after the previous steps.
+    // 0 when it can't be resolved (no Début on a 1st step, unknown « Démarre avec »): the step then draws and counts nothing.
     const start = (own, max) =>
-      `IFS(${h("actif")}=0,0,\n${h("ancre")}=1,${mon(`$E${r}`)},\n$F${r}<>"",XLOOKUP(${key},${rng(H.cle)},${rng(H[own])},0),\nTRUE,$${H[max]}${p}+7)`
+      `IFS(${h("actif")}=0,0,\n${h("ancre")}=1,IF(ISNUMBER($E${r}),${mon(`$E${r}`)},0),\n$F${r}<>"",XLOOKUP(${key},${rng(H.cle)},${rng(H[own])},0),\nTRUE,$${H[max]}${p}+7)`
     const runningMax = (max, end) =>
       `IFS(${h("actif")}=0,${prevMax(max)},${h("ancre")}=1,${h(end)},TRUE,MAX(${prevMax(max)},${h(end)}))`
     const lastWeek = `${h("rs")}+7*(${h("durAct")}-1)`
@@ -705,13 +706,13 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       `IF(OR(${h("actif")}=0,$G${r}=""),${h("dur")},VALUE(TRIM(REGEXEXTRACT($G${r}&"","[^,;]*$"))))`,
     )
     set(H.ps, start("ps", "pmax"), DATE_FMT)
-    set(H.po, `IF(${h("actif")}=0,0,${h("ps")}+7*(${h("dur")}-1))`, DATE_FMT)
+    set(H.po, `IF(OR(${h("actif")}=0,${h("ps")}=0),0,${h("ps")}+7*(${h("dur")}-1))`, DATE_FMT)
     set(H.pmax, runningMax("pmax", "po"), DATE_FMT)
     set(H.rs, start("rs", "rmax"), DATE_FMT)
     set(H.dw, `IF(OR(${h("actif")}=0,$H${r}=""),0,${mon(`$H${r}`)})`, DATE_FMT)
     set(
       H.re,
-      `IFS(${h("actif")}=0,0,$H${r}<>"",${h("dw")},TRUE,MAX(${lastWeek},Semaine_courante))`,
+      `IFS(${h("actif")}=0,0,${h("rs")}=0,0,$H${r}<>"",${h("dw")},TRUE,MAX(${lastWeek},Semaine_courante))`,
       DATE_FMT,
     )
     set(H.rmax, runningMax("rmax", "re"), DATE_FMT)
@@ -719,7 +720,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     set(H.nbw, `IF(${h("actif")}=0,1,MAX(1,(${h("re")}-${h("rs")})/7+1))`)
     set(
       H.compte,
-      `IF(AND(${h("actif")}=1,OR($I${r}<>"Ajout - à valider",Compter_ajouts_a_valider="Oui")),1,0)`,
+      `IF(AND(${h("actif")}=1,${h("rs")}>0,OR($I${r}<>"Ajout - à valider",Compter_ajouts_a_valider="Oui")),1,0)`,
     )
     LOAD_PW.forEach((c, k) =>
       set(c, `IF(${h("compte")}=0,0,N($${LOAD_IN[k]}${r})/${h("nbw")})`, "0.00"),
@@ -744,6 +745,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     set(
       "P",
       `IFS(${h("actif")}=0,"",\n` +
+        `${h("rs")}=0,"Début à préciser",\n` +
         `$H${r}<>"",IF(${h("dw")}<=${h("po")},"Livré à l'heure","Livré en retard"),\n` +
         `$J${r}<>"",$J${r},\n` +
         `${h("re")}>${h("le")},"Glisse +"&ROUND((${h("re")}-${h("le")})/7,0)&" sem.",\n` +
@@ -892,7 +894,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   // Grid formatting (first matching rule wins in Google Sheets)
   const g = `${GRID_FIRST}${FIRST}:${GRID_LAST}${LAST}`
   const gc = `${GRID_FIRST}$8`
-  const inBar = `$${H.actif}${FIRST}=1,${gc}>=$${H.rs}${FIRST},${gc}<=$${H.barEnd}${FIRST}`
+  const inBar = `$${H.actif}${FIRST}=1,$${H.rs}${FIRST}>0,${gc}>=$${H.rs}${FIRST},${gc}<=$${H.barEnd}${FIRST}`
   let prio = 10
   cf(ws, g, `AND(${inBar},$I${FIRST}="Ajout - à valider")`, fillStyle(PINK), prio++)
   cf(
