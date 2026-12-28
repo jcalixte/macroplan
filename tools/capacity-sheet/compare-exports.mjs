@@ -37,7 +37,7 @@ const [before, after] = await Promise.all(process.argv.slice(2, 4).map(values))
 const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])]
 const diffs = keys.filter((k) => before[k] !== after[k])
 const errors = Object.entries(after).filter(([, v]) => typeof v === "string" && v.startsWith("#"))
-for (const k of diffs.slice(0, 40))
+for (const k of diffs.slice(0, Number(process.env.MAX ?? 40)))
   console.log(`${k}: ${JSON.stringify(before[k])} → ${JSON.stringify(after[k])}`)
 for (const [k, v] of errors.slice(0, 20)) console.log(`error ${k}: ${v}`)
 console.log(
