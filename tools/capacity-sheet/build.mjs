@@ -11,10 +11,25 @@ const dataUrl = process.env.DATA
 const DATA = (await import(dataUrl)).default
 const OUT = process.argv[2] ?? DATA.output
 
+// Design tokens: one typeface, an ink navy for structure, colour kept for state.
+// Each text colour is measured against the fill it sits on (WCAG AA, 4.5:1 or more).
+const FONT = "Barlow Semi Condensed"
+const SYMBOLS = "Noto Sans Symbols 2"
+const SIZE = { dense: 8, small: 9, body: 10, lead: 11, section: 12, heading: 14, title: 18 }
+const INK = "FF1B2433"
+const WHITE = "FFFFFFFF"
 const NAVY = "FF1E3863"
 const INPUT_FONT = "FF1F4E9A"
 const INPUT_FILL = "FFF3F7FD"
-const GREY_TXT = "FF7F7F7F"
+const GREY_TXT = "FF566170"
+const STRUCK = "FF6B7280"
+const DANGER = "FFB42318"
+const RED_TXT = "FF7F0000"
+const ORANGE_TXT = "FF8A4B00"
+const PINK_TXT = "FF8E2A7E"
+const RULE = "FFE3E7ED"
+const RULE_STRONG = "FF9AA4B2"
+const MILESTONE = "FFFFE699"
 const GREEN = "FFB7E0CC"
 const BLUE = "FF9EC1F4"
 const ORANGE = "FFFCD699"
@@ -115,11 +130,11 @@ const solid = (argb) => ({
   fgColor: { argb },
   bgColor: { argb },
 })
-const header = (cell, text) => {
+const header = (cell, text, horizontal = "center") => {
   cell.value = text
-  cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 9 }
+  cell.font = { bold: true, color: { argb: WHITE }, size: SIZE.small }
   cell.fill = solid(NAVY)
-  cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true }
+  cell.alignment = { vertical: "middle", horizontal, wrapText: true }
 }
 const f = (formula) => ({ formula })
 // One formula over ranges: Google Sheets imports it as ARRAYFORMULA and lets it spill over `ref`.
@@ -134,6 +149,27 @@ const cf = (ws, ref, formula, style, priority) =>
     rules: [{ type: "expression", priority, formulae: [formula], style }],
   })
 const fillStyle = (argb, extra = {}) => ({ fill: solid(argb), ...extra })
+
+// Gridlines are off on every tab: a table draws its own hairlines. A border a cell already has is kept.
+const line = (argb = RULE, style = "thin") => ({ style, color: { argb } })
+const ruleRows = (ws, r1, r2, c1, c2) => {
+  for (let r = r1; r <= r2; r++)
+    for (let c = c1; c <= c2; c++) {
+      const cell = ws.getCell(r, c)
+      cell.border = { bottom: line(), ...cell.border }
+    }
+}
+// Runs of a rich-text cell: a symbol in the grid's font, a colour swatch, plain and strong text.
+const sym = (text, argb = INK) => ({ text, font: { name: SYMBOLS, size: 12, color: { argb } } })
+const txt = (text, argb = GREY_TXT) => ({
+  text,
+  font: { name: FONT, size: SIZE.small, color: { argb } },
+})
+const strong = (text) => ({
+  text,
+  font: { name: FONT, size: SIZE.small, bold: true, color: { argb: INK } },
+})
+const swatch = (argb) => ({ text: "■ ", font: { name: FONT, size: 12, color: { argb } } })
 
 // ---------------------------------------------------------------- workbook
 const wb = new ExcelJS.Workbook()
@@ -152,7 +188,7 @@ params.getColumn(2).width = 16
 params.getColumn(3).width = 16
 params.getColumn(4).width = 60
 params.getCell("A1").value = "Paramètres"
-params.getCell("A1").font = { bold: true, size: 16 }
+params.getCell("A1").font = { bold: true, size: SIZE.title }
 const paramRows = [
   [
     "Début de l'axe des semaines (lundi)",
@@ -181,7 +217,7 @@ paramRows.forEach(([a, b, c], i) => {
   params.getCell(`B${r}`).value = b
   params.getCell(`C${r}`).value = c
   params.mergeCells(`C${r}:D${r}`)
-  params.getCell(`C${r}`).font = { italic: true, color: { argb: GREY_TXT }, size: 9 }
+  params.getCell(`C${r}`).font = { color: { argb: GREY_TXT }, size: SIZE.small }
   if (r !== 5) {
     params.getCell(`B${r}`).font = { color: { argb: INPUT_FONT }, bold: true }
     params.getCell(`B${r}`).fill = solid(INPUT_FILL)
@@ -190,7 +226,7 @@ paramRows.forEach(([a, b, c], i) => {
 for (const r of [3, 4, 5]) params.getCell(`B${r}`).numFmt = "dd/mm/yyyy"
 params.getCell("B6").dataValidation = { type: "list", allowBlank: false, formulae: ['"Oui,Non"'] }
 
-header(params.getCell("A8"), "Type d'étape")
+header(params.getCell("A8"), "Type d'étape", "left")
 header(params.getCell("B8"), "Durée par défaut (sem.)")
 for (let i = 0; i < 12; i++) {
   const r = 9 + i
@@ -204,11 +240,11 @@ for (let i = 0; i < 12; i++) {
     params.getCell(`B${r}`).value = t[1]
   }
 }
-header(params.getCell("A23"), "Pause (gel, vacances d'équipe…)")
+header(params.getCell("A23"), "Pause (gel, vacances d'équipe…)", "left")
 header(params.getCell("B23"), "Du")
 header(params.getCell("C23"), "Au (inclus)")
 params.getCell("D23").value = "Affichée en gris sur tous les macroplans, sans décaler les étapes."
-params.getCell("D23").font = { italic: true, color: { argb: GREY_TXT }, size: 9 }
+params.getCell("D23").font = { color: { argb: GREY_TXT }, size: SIZE.small }
 header(params.getCell("E23"), "Du (lundi)")
 header(params.getCell("F23"), "Au (lundi)")
 for (let r = BRK_FIRST; r <= BRK_LAST; r++) {
@@ -263,11 +299,11 @@ for (let y = AXIS_START.getUTCFullYear(); y < AXIS_START.getUTCFullYear() + 3; y
 HOLIDAYS.sort((a, b) => a[1] - b[1])
 if (HOLIDAYS.length > FER_LAST - FER_FIRST + 1)
   throw new Error("FER_LAST too small for the holidays")
-header(params.getCell(`A${FER_FIRST - 1}`), "Jour férié (France)")
+header(params.getCell(`A${FER_FIRST - 1}`), "Jour férié (France)", "left")
 header(params.getCell(`B${FER_FIRST - 1}`), "Date")
 params.getCell(`D${FER_FIRST - 1}`).value =
   "Affiché au-dessus de sa semaine dans les macroplans. Dans le consolidé, la capacité d'une semaine suit ses jours ouvrés."
-params.getCell(`D${FER_FIRST - 1}`).font = { italic: true, color: { argb: GREY_TXT }, size: 9 }
+params.getCell(`D${FER_FIRST - 1}`).font = { color: { argb: GREY_TXT }, size: SIZE.small }
 for (let r = FER_FIRST; r <= FER_LAST; r++) {
   for (const c of ["A", "B"]) {
     params.getCell(`${c}${r}`).font = { color: { argb: INPUT_FONT } }
@@ -281,6 +317,11 @@ for (let r = FER_FIRST; r <= FER_LAST; r++) {
   }
 }
 
+ruleRows(params, 3, 6, 1, 4)
+ruleRows(params, 9, 20, 1, 2)
+ruleRows(params, BRK_FIRST, BRK_LAST, 1, 3)
+ruleRows(params, FER_FIRST, FER_LAST, 1, 2)
+
 // ---------------------------------------------------------------- Capacité
 capa.getColumn(1).width = 30
 capa.getColumn(2).width = 15
@@ -288,7 +329,7 @@ capa.getColumn(3).width = 20
 capa.getColumn(4).width = 18
 for (let c = 5; c <= 10; c++) capa.getColumn(c).width = 11
 capa.getCell("A1").value = "Capacité de la tech, en jours-hommes"
-capa.getCell("A1").font = { bold: true, size: 16 }
+capa.getCell("A1").font = { bold: true, size: SIZE.title }
 const capParams = [
   ["Début de période", PERIOD_START, "dd/mm/yyyy"],
   ["Fin de période", PERIOD_END, "dd/mm/yyyy"],
@@ -307,7 +348,7 @@ capParams.forEach(([a, b, fmt], i) => {
 })
 capa.getCell("C6").value =
   "Une semaine est en rupture de charge quand la demande est sous ce % de la capacité."
-capa.getCell("C6").font = { italic: true, color: { argb: GREY_TXT }, size: 9 }
+capa.getCell("C6").font = { color: { argb: GREY_TXT }, size: SIZE.small }
 
 const capHeaders = [
   "Métier / sujet",
@@ -318,7 +359,7 @@ const capHeaders = [
   ...EXPERTISES,
   "Total",
 ]
-capHeaders.forEach((h, i) => header(capa.getCell(8, i + 1), h))
+capHeaders.forEach((h, i) => header(capa.getCell(8, i + 1), h, i < 4 ? "left" : "center"))
 CAPACITY.forEach((row, i) => {
   const r = CAP_FIRST + i
   row.forEach((v, j) => {
@@ -343,19 +384,22 @@ for (const c of ["F", "G", "H", "I", "J"]) {
 for (let c = 1; c <= 10; c++) {
   const cell = capa.getCell(CAP_TOTAL, c)
   cell.font = { bold: true }
-  cell.border = { top: { style: "medium" } }
+  cell.border = { top: line(INK, "medium") }
 }
+ruleRows(capa, 3, 6, 1, 2)
+ruleRows(capa, CAP_FIRST, CAP_LAST, 1, 10)
 
 capa.views = [{ state: "frozen", ySplit: 8 }]
 
 // ---------------------------------------------------------------- Renforts
 arb.getCell("A1").value = "Renforts entre équipes"
-arb.getCell("A1").font = { bold: true, size: 16 }
+arb.getCell("A1").font = { bold: true, size: SIZE.title }
 arb.getCell("A2").value =
   "Une équipe peut venir en renfort d'une autre, à condition d'en discuter et de l'écrire ici. Un renfort « Accepté » déplace ses jours de l'équipe qui aide vers l'équipe aidée, sur ses semaines."
 arb.getCell("A3").value =
   "Tant qu'il n'est pas accepté, le dépassement reste violet (renfort à discuter) dans le Consolidé et sur le macroplan du binôme."
-for (const a of ["A2", "A3"]) arb.getCell(a).font = { size: 9, color: { argb: GREY_TXT } }
+for (const a of ["A2", "A3"])
+  arb.getCell(a).font = { size: SIZE.small, color: { argb: GREY_TXT } }
 const arbHeads = [
   ["A", "Du (semaine)", 11],
   ["B", "Au (semaine)", 11],
@@ -373,7 +417,7 @@ const arbHeads = [
   ["N", "Au (lundi)", 10],
 ]
 for (const [c, t, w] of arbHeads) {
-  header(arb.getCell(`${c}5`), t)
+  header(arb.getCell(`${c}5`), t, ["C", "E", "F", "G", "H", "I", "L"].includes(c) ? "left" : "center")
   arb.getColumn(c).width = w
 }
 arb.getColumn("M").hidden = true
@@ -440,7 +484,7 @@ for (let r = ARB_FIRST; r <= ARB_LAST; r++) {
       `&IF($I${r}="","Statut manquant. ","")` +
       `&IF(AND($I${r}="Accepté",$G${r}=""),"Dire ce que l'équipe qui aide met de côté. ","")))`,
   )
-  arb.getCell(`L${r}`).font = { size: 8, color: { argb: "FFC00000" } }
+  arb.getCell(`L${r}`).font = { size: SIZE.small, color: { argb: DANGER } }
 }
 const arbRows = `A${ARB_FIRST}:L${ARB_LAST}`
 cf(arb, `I${ARB_FIRST}:I${ARB_LAST}`, `$I${ARB_FIRST}="Accepté"`, fillStyle(GREEN), 1)
@@ -455,13 +499,15 @@ cf(
   arb,
   arbRows,
   `$I${ARB_FIRST}="Refusé"`,
-  { font: { strike: true, color: { argb: "FF999999" } } },
+  { font: { strike: true, color: { argb: STRUCK } } },
   3,
 )
+ruleRows(arb, ARB_FIRST, ARB_LAST, 1, 12)
 arb.views = [{ state: "frozen", ySplit: 5 }]
 
 // ---------------------------------------------------------------- Binôme tab
-// Inputs A:O (K hidden: period and current week for formulas), reading P, grid Q:AT, texts AU:AX, helpers AY:BW (hidden).
+// Inputs A:O (K, a sliver, holds the period and current week for formulas), reading P, grid Q:AT, texts AU:AX, helpers AY:BW (hidden).
+// C:O form a column group: folded, the tab shows only périmètre, étape, reading and the weeks.
 const FIRST = 9
 const LAST = 48
 const G0 = num("Q")
@@ -533,11 +579,14 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     M: 6,
     N: 6,
     O: 6,
-    P: 16,
+    P: 20,
   }
   for (const [c, w] of Object.entries(widths)) ws.getColumn(c).width = w
-  // K only holds the period and current week that formulas and colours read; J shows them.
-  ws.getColumn("K").hidden = true
+  // K only holds the period and current week that formulas and colours read: a sliver whose values are not displayed.
+  ws.getColumn("K").width = 1.2
+  // ExcelJS writes a group as collapsed unless the sheet's outline level is above the group's.
+  ws.properties.outlineLevelCol = 2
+  for (let c = num("C"); c <= num("O"); c++) ws.getColumn(c).outlineLevel = 1
   for (let c = G0; c <= GN; c++) ws.getColumn(c).width = 4.8
   ws.getColumn("AU").width = 36
   ws.getColumn("AV").width = 36
@@ -545,14 +594,15 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   ws.getColumn("AX").width = 40
   for (let c = H0; c <= HN; c++) {
     ws.getColumn(c).width = 10
-    ws.getColumn(c).outlineLevel = 1
     ws.getColumn(c).hidden = true
   }
 
-  // Row 1: identity
+  // Row 1: identity (left) and the key of the chart, drawn above the weeks with the chart's own fills and symbols
+  ws.getRow(1).height = 40
   ws.getCell("A1").value = "Binôme"
   ws.getCell("B1").value = title
-  ws.getCell("B1").font = { bold: true, size: 16, color: { argb: INPUT_FONT } }
+  ws.getCell("B1").font = { bold: true, size: SIZE.title, color: { argb: INPUT_FONT } }
+  ws.getCell("B1").fill = solid(INPUT_FILL)
   ws.getCell("C1").value = "Métier (Capacité)"
   ws.mergeCells("D1:F1")
   ws.getCell("D1").value = metier
@@ -568,48 +618,110 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     ws.getCell(a).font = { bold: true, color: { argb: INPUT_FONT } }
     ws.getCell(a).fill = solid(INPUT_FILL)
   }
-  for (const a of ["A1", "C1", "G1"]) ws.getCell(a).font = { color: { argb: GREY_TXT }, size: 9 }
-
-  // Rows 2-5: legend (left), local settings (J:K), load (N:AT)
-  const legend = [
-    "◯ estimation initiale   ⬤ livré à l'heure   ▲ livré en retard   △ ré-estimation   △ sur fond orange = prévision après la dernière estimation   ◌ prévision plus tôt",
-    "Barres : gris = prévu, bleu = en cours, vert = livré, rouge = au-delà de l'estimation initiale ◯, orange = glissement non jugé, rose = ajout à valider",
-    "Statut : On track, Risque (avec mesure) = contre-mesure obligatoire, Risque (sans mesure) = pas de contre-mesure",
-    "Charge (en haut) : violet à partir de la semaine où le cumul dépasse le budget du métier sur la période. Un renfort est alors à discuter (onglet Renforts).",
+  for (const a of ["A1", "C1", "G1", "P1"]) {
+    ws.getCell(a).font = { color: { argb: GREY_TXT }, size: SIZE.small }
+    ws.getCell(a).alignment = { horizontal: "right", vertical: "middle" }
+  }
+  ws.getCell("P1").value = "Charge par semaine (j-h)"
+  const KEY = [
+    [
+      11,
+      {
+        richText: [
+          sym("◯"),
+          txt(" estimation initiale   "),
+          sym("⬤"),
+          txt(" livré à l'heure   "),
+          sym("▲", RED_TXT),
+          txt(" livré en retard\n"),
+          sym("△"),
+          txt(" ré-estimation   "),
+          sym("◌"),
+          txt(" prévision plus tôt"),
+        ],
+      },
+    ],
+    [2, "prévu", PLANNED],
+    [2, "en cours", BLUE],
+    [2, "livré", GREEN],
+    [3, { richText: [txt("au-delà de ", INK), sym("◯")] }, SLIP],
+    [4, { richText: [txt("glissement non jugé ", INK), sym("△", ORANGE_TXT)] }, ORANGE],
+    [3, "ajout à valider", PINK],
+    [3, "budget dépassé", PURPLE],
   ]
-  legend.forEach((t, i) => {
+  let keyCol = G0
+  for (const [span, value, fill] of KEY) {
+    const a = `${col(keyCol)}1`
+    ws.mergeCells(`${a}:${col(keyCol + span - 1)}1`)
+    const cell = ws.getCell(a)
+    cell.value = value
+    cell.font = { size: SIZE.small }
+    cell.alignment = { horizontal: fill ? "center" : "left", vertical: "middle", wrapText: !fill }
+    if (fill) {
+      cell.fill = solid(fill)
+      cell.border = { left: line(WHITE, "medium") }
+    }
+    keyCol += span
+  }
+  if (keyCol !== GN + 1) throw new Error("The key of the chart must span the weeks exactly")
+
+  // Rows 2-5: context and reading rules (left), budget and load of each expertise (P, then the weeks)
+  const notes = [
+    f(
+      `"Période de capacité du "&TEXT($K$2,"dd/mm/yy")&" au "&TEXT($K$3,"dd/mm/yy")&". Semaine courante ▼ : "&TEXT($K$5,"dd/mm/yy")&"."`,
+    ),
+    {
+      richText: [
+        strong("Statut  "),
+        swatch(BLUE),
+        txt("On track   "),
+        swatch(ORANGE),
+        txt("Risque (avec mesure) : contre-mesure obligatoire   "),
+        swatch(RED),
+        txt("Risque (sans mesure) : pas de contre-mesure"),
+      ],
+    },
+    {
+      richText: [
+        strong("Charge  "),
+        swatch(PURPLE),
+        txt(
+          "violet à partir de la semaine où le cumul dépasse le budget du métier sur la période. Un renfort est alors à discuter (onglet Renforts).",
+        ),
+      ],
+    },
+    {
+      richText: [
+        strong("Saisie  "),
+        txt(
+          "les cellules bleutées se remplissent. Pour lire le plan, replier les colonnes C à O avec le bouton placé au-dessus d'elles.",
+        ),
+      ],
+    },
+  ]
+  notes.forEach((value, i) => {
     const r = 2 + i
     ws.mergeCells(`A${r}:I${r}`)
-    ws.getCell(`A${r}`).value = t
-    ws.getCell(`A${r}`).font = { size: 8, color: { argb: GREY_TXT } }
+    ws.getCell(`A${r}`).value = value
+    ws.getCell(`A${r}`).font = { size: SIZE.small, bold: i === 0, color: { argb: INK } }
   })
   const locals = [
-    ["Période du", f("Periode_debut"), "dd/mm/yy"],
-    ["au", f("Periode_fin"), "dd/mm/yy"],
-    ["Seuil charge", f("Seuil_charge"), "0%"],
-    ["Sem. courante", f("Semaine_courante"), "dd/mm/yy"],
+    [f("Periode_debut"), "dd/mm/yy"],
+    [f("Periode_fin"), "dd/mm/yy"],
+    [f("Seuil_charge"), "0%"],
+    [f("Semaine_courante"), "dd/mm/yy"],
   ]
-  locals.forEach(([l, v, fmt], i) => {
-    const r = 2 + i
-    ws.getCell(`J${r}`).value = f(`"${l} "&TEXT(K${r},"${fmt}")`)
-    ws.getCell(`J${r}`).font = { size: 8, color: { argb: GREY_TXT } }
-    ws.getCell(`J${r}`).alignment = { horizontal: "right" }
-    ws.getCell(`K${r}`).value = v
-    ws.getCell(`K${r}`).numFmt = fmt
-    ws.getCell(`K${r}`).font = { size: 8, color: { argb: GREY_TXT } }
+  locals.forEach(([v], i) => {
+    ws.getCell(`K${2 + i}`).value = v
+    ws.getCell(`K${2 + i}`).numFmt = ";;;"
   })
-  ws.getCell("L2").value = "Budget du métier sur la période (j-h)"
-  ws.mergeCells("L2:M5")
-  ws.getCell("L2").alignment = { wrapText: true, vertical: "middle", horizontal: "right" }
-  ws.getCell("L2").font = { size: 8, color: { argb: GREY_TXT } }
   EXPERTISES.forEach((e, k) => {
     const r = 2 + k
-    ws.getCell(`N${r}`).value = f(`IFERROR(INDEX(Allocations,MATCH($D$1,Metiers,0),${k + 1}),0)`)
-    ws.getCell(`N${r}`).numFmt = '0;-0;"—"'
-    ws.getCell(`N${r}`).font = { size: 9, color: { argb: GREY_TXT } }
-    ws.mergeCells(`O${r}:P${r}`)
-    ws.getCell(`O${r}`).value = `Charge ${e} (j-h)`
-    ws.getCell(`O${r}`).font = { size: 9, bold: true }
+    // The label is the number format: the cell stays the budget that the purple rule compares with.
+    ws.getCell(`P${r}`).value = f(`IFERROR(INDEX(Allocations,MATCH($D$1,Metiers,0),${k + 1}),0)`)
+    ws.getCell(`P${r}`).numFmt = `"${e}, budget "0" j-h";"${e}, budget "-0" j-h";"${e}, sans budget"`
+    ws.getCell(`P${r}`).font = { size: SIZE.small, bold: true }
+    ws.getCell(`P${r}`).alignment = { horizontal: "right", vertical: "middle" }
     for (let c = G0; c <= GN; c++) {
       const L = col(c)
       const w = `${L}$8`
@@ -617,8 +729,9 @@ function buildBinome(ws, { title, metier, lead, rows }) {
         `SUMIFS(${rng(LOAD_PW[k])},${rng(H.rs)},"<="&${w},${rng(H.re)},">="&${w})`,
       )
       ws.getCell(`${L}${r}`).numFmt = LOAD_FMT
-      ws.getCell(`${L}${r}`).font = { size: 8 }
-      ws.getCell(`${L}${r}`).alignment = { horizontal: "center" }
+      ws.getCell(`${L}${r}`).font = { size: SIZE.dense }
+      ws.getCell(`${L}${r}`).alignment = { horizontal: "center", vertical: "middle" }
+      ws.getCell(`${L}${r}`).border = { left: line(), bottom: line() }
     }
   })
   // Hidden rows 64-67: accepted arbitrages for this métier, j-h/week per expertise.
@@ -642,7 +755,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   cf(
     ws,
     loadRef,
-    `AND(${inPeriod},${GRID_FIRST}2>0,${cumul}>$N2+${netArb}+0.0001)`,
+    `AND(${inPeriod},${GRID_FIRST}2>0,${cumul}>$P2+${netArb}+0.0001)`,
     fillStyle(PURPLE, { font: { bold: true, color: { argb: PURPLE_TXT } } }),
     1,
   )
@@ -657,7 +770,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
         : f(
             `IF(${L}$8=Semaine_courante,"▼",IF(MONTH(${L}$8)<>MONTH(${prev}$8),TEXT(${L}$8,"mmm"),""))`,
           )
-    ws.getCell(`${L}6`).font = { size: 8, bold: true }
+    ws.getCell(`${L}6`).font = { size: SIZE.small, bold: true }
     const w = `${L}$8`
     const msRange = (c) => `$${c}$${MS_FIRST}:$${c}$${MS_LAST}`
     const net = `${L}$${ARB_ROW0}:${L}$${ARB_ROW0 + 3}`
@@ -667,31 +780,31 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       `IF((Feries_date>=${w})*(Feries_date<=${w}+4),"Férié "&Feries_nom,"")`,
       `IF(ABS(${net})>0.001,"⇄ "&$P$${ARB_ROW0}:$P$${ARB_ROW0 + 3}&" "&IF(${net}>0,"+","")&ROUND(${net},1),"")`,
     ]
-    ws.getCell(`${L}7`).value = fArray(`TRIM(TEXTJOIN(" ",TRUE,\n${labels.join(",\n")}))`, `${L}7`)
+    // One label per line: in a rotated cell each line is a column of text, so two labels on a week stay whole.
+    ws.getCell(`${L}7`).value = fArray(`TEXTJOIN(CHAR(10),TRUE,\n${labels.join(",\n")})`, `${L}7`)
     ws.getCell(`${L}7`).alignment = { textRotation: 90, vertical: "bottom", horizontal: "center" }
-    ws.getCell(`${L}7`).font = { size: 8 }
+    ws.getCell(`${L}7`).font = { size: SIZE.dense }
     ws.getCell(`${L}8`).value = c === G0 ? f(mon("Axe_debut")) : f(`${prev}8+7`)
     header(ws.getCell(`${L}8`), ws.getCell(`${L}8`).value)
     ws.getCell(`${L}8`).numFmt = "dd"
   }
-  ws.getRow(7).height = 70
+  ws.getRow(7).height = 84
   ws.getCell("P7").value = "Jalons ◆, pauses ⏸, fériés, renforts ⇄ (j-h/sem.)"
-  ws.getCell("P7").alignment = { wrapText: true }
-  ws.getCell("P7").font = { size: 8, color: { argb: GREY_TXT } }
-  ws.getCell("P7").alignment = { vertical: "bottom", horizontal: "right" }
+  ws.getCell("P7").font = { size: SIZE.small, color: { argb: GREY_TXT } }
+  ws.getCell("P7").alignment = { vertical: "bottom", horizontal: "right", wrapText: true }
   const nowHdr = `${GRID_FIRST}6:${GRID_LAST}8`
   cf(
     ws,
     nowHdr,
     `${GRID_FIRST}$8=$K$5`,
-    fillStyle(NOW_HEAD, { font: { bold: true, color: { argb: "FFFFFFFF" } } }),
+    fillStyle(NOW_HEAD, { font: { bold: true, color: { argb: WHITE } } }),
     3,
   )
   cf(
     ws,
     `${GRID_FIRST}7:${GRID_LAST}7`,
     `ISNUMBER(SEARCH("◆",${GRID_FIRST}7))`,
-    fillStyle("FFFFE699"),
+    fillStyle(MILESTONE),
     4,
   )
 
@@ -717,7 +830,10 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     AX: "Contrôles",
     ...Object.fromEntries(HELPERS.map(([k, label]) => [H[k], label])),
   }
-  for (const [c, t] of Object.entries(heads)) header(ws.getCell(`${c}8`), t)
+  const textHeads = ["A", "B", "C", "F", "I", "J", "P", "AU", "AV", "AW", "AX"]
+  for (const [c, t] of Object.entries(heads))
+    header(ws.getCell(`${c}8`), t, textHeads.includes(c) ? "left" : "center")
+  header(ws.getCell("K8"), "")
   ws.getRow(8).height = 32
   ws.getCell("D8").note =
     "Durée prévue en semaines. Si la cellule est vide, la durée est l'arrondi supérieur du plus grand j-h ÷ 5 (une personne à temps plein par expertise) ou, sans j-h, la durée par défaut du type d'étape. Au démarrage, figer la durée ici. Un retard s'écrit ensuite dans Ré-estim."
@@ -829,8 +945,8 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       `IF(AND($H${r}<>"",${h("dw")}<${h("rs")}),"Livrée avant son début : vérifier les dates. ","")`,
     ]
     set("AX", `IF(${h("actif")}=0,"",TRIM(\n${checks.join("\n&")}))`)
-    ws.getCell(`AX${r}`).font = { size: 8, color: { argb: "FFC00000" } }
-    ws.getCell(`P${r}`).font = { size: 9 }
+    ws.getCell(`AX${r}`).font = { size: SIZE.small, color: { argb: DANGER } }
+    ws.getCell(`P${r}`).font = { size: SIZE.small }
 
     for (let c = G0; c <= GN; c++) {
       const L = col(c)
@@ -844,8 +960,9 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       const cell = ws.getCell(`${L}${r}`)
       cell.value = f(formula)
       cell.alignment = { horizontal: "center", vertical: "middle" }
-      cell.font = { name: "Noto Sans Symbols 2", size: 12 }
-      cell.border = { left: { style: "hair", color: { argb: "FFD0D0D0" } } }
+      cell.font = { name: SYMBOLS, size: 12, color: { argb: INK } }
+      // Sheets drops its gridlines under a fill: these hairlines keep each week of a bar, and each row, apart.
+      cell.border = { left: line(), bottom: line() }
     }
 
     const data = rows[r - FIRST]
@@ -870,7 +987,11 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     ]
     for (const c of inputCols) {
       const cell = ws.getCell(`${c}${r}`)
-      cell.font = { color: { argb: INPUT_FONT }, size: c === "B" || c === "A" ? 10 : 9 }
+      cell.font = {
+        color: { argb: INPUT_FONT },
+        size: c === "B" || c === "A" ? SIZE.body : SIZE.small,
+      }
+      cell.fill = solid(INPUT_FILL)
       if (["AU", "AV", "AW", "B"].includes(c))
         cell.alignment = { wrapText: true, vertical: "middle" }
     }
@@ -947,8 +1068,9 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       if (data.status) ws.getCell(`J${r}`).value = data.status
       ;(data.load ?? []).forEach((v, k) => v && (ws.getCell(`${LOAD_IN[k]}${r}`).value = v))
     }
-    ws.getRow(r).height = 26
+    ws.getRow(r).height = 24
   }
+  ruleRows(ws, FIRST, LAST, 1, num("AX"))
 
   // Grid formatting (first matching rule wins in Google Sheets)
   const g = `${GRID_FIRST}${FIRST}:${GRID_LAST}${LAST}`
@@ -960,14 +1082,14 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     ws,
     g,
     `AND($${H.actif}${FIRST}=1,$H${FIRST}="",${gc}>$${H.le}${FIRST},${gc}<=$${H.re}${FIRST})`,
-    fillStyle(ORANGE, { font: { color: { argb: "FFB45F06" } } }),
+    fillStyle(ORANGE, { font: { color: { argb: ORANGE_TXT } } }),
     prio++,
   )
   cf(
     ws,
     g,
     `AND(${inBar},${gc}>$${H.po}${FIRST})`,
-    fillStyle(SLIP, { font: { color: { argb: "FF990000" } } }),
+    fillStyle(SLIP, { font: { color: { argb: RED_TXT } } }),
     prio++,
   )
   cf(ws, g, `AND(${inBar},$H${FIRST}<>"")`, fillStyle(GREEN), prio++)
@@ -990,7 +1112,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     ws,
     readRef,
     `LEFT($P${FIRST},6)="Glisse"`,
-    fillStyle(ORANGE, { font: { bold: true, size: 9 } }),
+    fillStyle(ORANGE, { font: { bold: true } }),
     prio++,
   )
   cf(ws, readRef, `LEFT($P${FIRST},6)="Risque"`, fillStyle(ORANGE), prio++)
@@ -998,30 +1120,42 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     ws,
     `A${FIRST}:B${LAST}`,
     `$I${FIRST}="Ajout - à valider"`,
-    fillStyle(PINK, { font: { bold: true, color: { argb: "FF8E2A7E" } } }),
+    fillStyle(PINK, { font: { bold: true, color: { argb: PINK_TXT } } }),
     prio++,
   )
   cf(
     ws,
     `A${FIRST}:P${LAST}`,
     `$I${FIRST}="Ajout - refusé"`,
-    { font: { strike: true, color: { argb: "FF999999" } } },
+    { font: { strike: true, color: { argb: STRUCK } } },
+    prio++,
+  )
+
+  // The first step of a périmètre carries its name in bold, so a group of steps reads as a block.
+  cf(
+    ws,
+    `A${FIRST}:A${LAST}`,
+    `AND($A${FIRST}<>"",$A${FIRST}<>$A${FIRST - 1})`,
+    { font: { bold: true } },
     prio++,
   )
 
   // Milestones
   ws.getCell(`A${MS_FIRST - 2}`).value = "Jalons business"
-  ws.getCell(`A${MS_FIRST - 2}`).font = { bold: true, size: 12 }
-  header(ws.getCell(`A${MS_FIRST - 1}`), "Jalon")
+  ws.getCell(`A${MS_FIRST - 2}`).font = { bold: true, size: SIZE.section }
+  header(ws.getCell(`A${MS_FIRST - 1}`), "Jalon", "left")
   header(ws.getCell(`B${MS_FIRST - 1}`), "Semaine")
   ws.mergeCells(`C${MS_FIRST - 1}:H${MS_FIRST - 1}`)
-  header(ws.getCell(`C${MS_FIRST - 1}`), "Périmètres requis (séparés par des virgules)")
+  header(ws.getCell(`C${MS_FIRST - 1}`), "Périmètres requis (séparés par des virgules)", "left")
   ws.mergeCells(`I${MS_FIRST - 1}:K${MS_FIRST - 1}`)
-  header(ws.getCell(`I${MS_FIRST - 1}`), "État")
+  header(ws.getCell(`I${MS_FIRST - 1}`), "État", "left")
   for (let r = MS_FIRST; r <= MS_LAST; r++) {
     ws.mergeCells(`C${r}:H${r}`)
     ws.mergeCells(`I${r}:K${r}`)
-    for (const c of ["A", "B", "C"]) ws.getCell(`${c}${r}`).font = { color: { argb: INPUT_FONT } }
+    for (const c of ["A", "B", "C"]) {
+      ws.getCell(`${c}${r}`).font = { color: { argb: INPUT_FONT } }
+      ws.getCell(`${c}${r}`).fill = solid(INPUT_FILL)
+    }
     ws.getCell(`B${r}`).numFmt = "dd/mm/yy"
     // Hidden helpers: the milestone's Monday, its required périmètres, and how many of their steps are on time.
     const m = (k) => `$${MS[k]}${r}`
@@ -1066,8 +1200,34 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     prio++,
   )
 
+  ruleRows(ws, MS_FIRST, MS_LAST, 1, num("K"))
   ws.views = [{ state: "frozen", xSplit: 2, ySplit: 8, zoomScale: 90 }]
 }
+
+// Rows of the Consolidé tab: the week axis, the three sections, the list of tabs, then hidden calculations.
+const W0 = num("H")
+const WN = W0 + WEEKS - 1
+const WF = col(W0)
+const WL = col(WN)
+const NM = CAPACITY.length
+const BLOCK = NM + 2
+const AXIS_MONTHS = 6
+// Hidden: 1 when the week is inside the capacity period, then the Monday of each week.
+const IN = 7
+const DT = 8
+const S1 = 10
+const S2 = S1 + 4 * 3 + 3
+const S3 = S2 + 4 * BLOCK + 2
+const S3_FIRST = S3 + 1
+const TAB_COUNT = 15
+const S3_LAST = S3 + TAB_COUNT * 4
+const TAB_HEAD = S3_LAST + 3
+const TAB_FIRST = TAB_HEAD + 1
+const TAB_LAST = TAB_FIRST + TAB_COUNT - 1
+const S2B = TAB_LAST + 4
+// Hidden: each period week's share of the period capacity, by working days (1 for a full week, 0 outside the period).
+const WDAYS = S2B - 2
+const OFF = S2B - S2
 
 const modele = wb.addWorksheet("_Modèle", { properties: { tabColor: { argb: "FFBFBFBF" } } })
 buildBinome(modele, { title: "Nom du binôme", metier: "", lead: "", rows: [] })
@@ -1085,37 +1245,32 @@ if (TEST)
     arb,
     conso,
     metiers: CAPACITY.map((c) => c[0]),
-    firstFreeTab: 6 + DATA.duos.length,
+    firstFreeTab: TAB_FIRST + DATA.duos.length,
   })
 
 // ---------------------------------------------------------------- Consolidé
-const W0 = num("H")
-const WN = W0 + WEEKS - 1
-const WF = col(W0)
-const WL = col(WN)
-const TAB_FIRST = 6
-const TAB_LAST = 20
-const NM = CAPACITY.length
-const BLOCK = NM + 2
-const S1 = 25
-const S2 = S1 + 4 * 3 + 3 // 40
-const S3 = S2 + 4 * BLOCK + 2
-const S3_FIRST = S3 + 1
-const S3_LAST = S3 + (TAB_LAST - TAB_FIRST + 1) * 4
-const S2B = S3_LAST + 4
-// Hidden: each period week's share of the period capacity, by working days (1 for a full week, 0 outside the period).
-const WDAYS = S2B - 2
-const OFF = S2B - S2
-
 conso.getColumn("A").width = 16
 conso.getColumn("B").width = 26
 for (const c of ["C", "D", "E", "F", "G"]) conso.getColumn(c).width = 10
 for (let c = W0; c <= WN; c++) conso.getColumn(c).width = 5.2
+conso.getRow(1).height = 30
 conso.getCell("A1").value = "Macroplan consolidé : charge et capacité de la tech"
-conso.getCell("A1").font = { bold: true, size: 16 }
-conso.getCell("A2").value =
-  "🔴 Rupture de capacité : toute la tech est à court.   🟠 Rupture de charge : demande sous le seuil (rien de prêt).   🟣 Renfort à discuter : un métier dépasse son budget de la période (cumul).   🟢 Peut aider : budget pas encore planifié."
-conso.getCell("A2").font = { size: 9, color: { argb: GREY_TXT } }
+conso.getCell("A1").font = { bold: true, size: SIZE.title }
+// Row 2: the key, each entry on the fill it explains.
+const CONSO_KEY = [
+  ["A", "B", "🔴 Rupture de capacité : toute la tech est à court.", RED],
+  ["C", "G", "🟠 Rupture de charge : demande sous le seuil (rien de prêt).", ORANGE],
+  [WF, col(W0 + 10), "🟣 Renfort à discuter : un métier dépasse son budget de la période (cumul).", PURPLE],
+  [col(W0 + 11), col(W0 + 18), "🟢 Peut aider : budget pas encore planifié.", LEND],
+]
+for (const [from, to, text, fill] of CONSO_KEY) {
+  conso.mergeCells(`${from}2:${to}2`)
+  conso.getCell(`${from}2`).value = text
+  conso.getCell(`${from}2`).font = { size: SIZE.small }
+  conso.getCell(`${from}2`).fill = solid(fill)
+  conso.getCell(`${from}2`).border = { left: line(WHITE, "medium") }
+}
+conso.getRow(2).height = 22
 conso.getCell("A3").value = "Seuil de charge"
 conso.getCell("B3").value = f("Seuil_charge")
 conso.getCell("B3").numFmt = "0%"
@@ -1124,11 +1279,73 @@ conso.getCell("F3").value = f("Compter_ajouts_a_valider")
 conso.getCell("A4").value = "Semaine courante"
 conso.getCell("B4").value = f("Semaine_courante")
 conso.getCell("B4").numFmt = "dd/mm/yy"
-header(conso.getCell("A5"), "Onglet du binôme")
-header(conso.getCell("B5"), "Métier")
-conso.mergeCells("B5:D5")
-header(conso.getCell("E5"), "État")
-conso.mergeCells("E5:G5")
+for (const a of ["A3", "C3", "A4"])
+  conso.getCell(a).font = { size: SIZE.small, color: { argb: GREY_TXT } }
+for (const a of ["B3", "F3", "B4"]) {
+  conso.getCell(a).font = { bold: true }
+  conso.getCell(a).alignment = { horizontal: "left" }
+}
+// The list of tabs sits below the sections: its health is summed up here, next to the settings.
+const tabStates = `$E$${TAB_FIRST}:$E$${TAB_LAST}`
+conso.mergeCells("C4:G4")
+conso.getCell("C4").value = f(
+  `"Onglets lus : "&COUNTIF(${tabStates},"OK")&IF(COUNTIF(${tabStates},"⚠*")>0,", à corriger : "&COUNTIF(${tabStates},"⚠*")&" (section 4)","")`,
+)
+conso.getCell("C4").font = { size: SIZE.small, color: { argb: GREY_TXT } }
+cf(
+  conso,
+  "C4:G4",
+  `ISNUMBER(SEARCH("corriger",$C$4))`,
+  fillStyle(RED, { font: { bold: true, color: { argb: RED_TXT } } }),
+  1,
+)
+
+conso.getCell(`G${IN}`).value = "Dans la période"
+conso.getCell(`G${DT}`).value = "Semaine (lundi)"
+conso.getCell(`G${WDAYS}`).value = "Part de capacité (jours ouvrés)"
+conso.getRow(WDAYS).hidden = true
+for (let c = W0; c <= WN; c++) {
+  const L = col(c)
+  conso.getCell(`${L}${WDAYS}`).value = f(
+    `IF(${L}$${IN}=0,0,NETWORKDAYS(${L}$${DT},${L}$${DT}+4,Feries_date)*Nb_semaines/NETWORKDAYS(${mon("Periode_debut")},${mon("Periode_fin")}+4,Feries_date))`,
+  )
+  conso.getCell(`${L}${WDAYS}`).numFmt = "0.00"
+  conso.getCell(`${L}${IN}`).value = f(
+    `IF(AND(${L}$${DT}>=${mon("Periode_debut")},${L}$${DT}<=${mon("Periode_fin")}),1,0)`,
+  )
+  conso.getCell(`${L}${DT}`).value = c === W0 ? f(mon("Axe_debut")) : f(`${col(c - 1)}${DT}+7`)
+  conso.getCell(`${L}${DT}`).numFmt = "dd/mm"
+  // Month names, and ▼ on the current week as on the binôme tabs.
+  const month =
+    c === W0
+      ? `TEXT(${L}$${DT},"mmm")`
+      : `IF(MONTH(${L}$${DT})<>MONTH(${col(c - 1)}$${DT}),TEXT(${L}$${DT},"mmm"),"")`
+  conso.getCell(`${L}${AXIS_MONTHS}`).value = f(`IF(${L}$${DT}=Semaine_courante,"▼",${month})`)
+  conso.getCell(`${L}${AXIS_MONTHS}`).font = { size: SIZE.small, bold: true }
+}
+conso.getRow(IN).hidden = true
+conso.getRow(DT).hidden = true
+let consoPrio = 2
+const markCurrentWeek = (row) =>
+  cf(
+    conso,
+    `${WF}${row}:${WL}${row}`,
+    `${WF}$${DT}=$B$4`,
+    fillStyle(NOW_HEAD, { font: { bold: true, color: { argb: WHITE } } }),
+    consoPrio++,
+  )
+markCurrentWeek(AXIS_MONTHS)
+
+// List of the binôme tabs (section 4)
+conso.getCell(`A${TAB_HEAD - 1}`).value =
+  "4. Onglets des binômes : écrire le nom exact de chaque onglet, l'état doit afficher OK"
+conso.getCell(`A${TAB_HEAD - 1}`).font = { bold: true, size: SIZE.section }
+header(conso.getCell(`A${TAB_HEAD}`), "Onglet du binôme", "left")
+header(conso.getCell(`B${TAB_HEAD}`), "Métier", "left")
+conso.mergeCells(`B${TAB_HEAD}:D${TAB_HEAD}`)
+header(conso.getCell(`E${TAB_HEAD}`), "État", "left")
+conso.mergeCells(`E${TAB_HEAD}:G${TAB_HEAD}`)
+conso.getRow(TAB_HEAD).height = 30
 for (let r = TAB_FIRST; r <= TAB_LAST; r++) {
   conso.getCell(`A${r}`).font = { color: { argb: INPUT_FONT }, bold: true }
   conso.getCell(`A${r}`).fill = solid(INPUT_FILL)
@@ -1140,61 +1357,46 @@ for (let r = TAB_FIRST; r <= TAB_LAST; r++) {
   )
 }
 DATA.duos.forEach((duo, i) => (conso.getCell(`A${TAB_FIRST + i}`).value = duo.tab))
-cf(conso, `E${TAB_FIRST}:E${TAB_LAST}`, `LEFT($E${TAB_FIRST},1)="⚠"`, fillStyle(RED), 1)
+cf(conso, `E${TAB_FIRST}:E${TAB_LAST}`, `LEFT($E${TAB_FIRST},1)="⚠"`, fillStyle(RED), consoPrio++)
+ruleRows(conso, TAB_FIRST, TAB_LAST, 1, 7)
 
-conso.getCell("G22").value = "Dans la période"
-conso.getCell(`G${WDAYS}`).value = "Part de capacité (jours ouvrés)"
-conso.getRow(WDAYS).hidden = true
-for (let c = W0; c <= WN; c++) {
-  const L = col(c)
-  conso.getCell(`${L}${WDAYS}`).value = f(
-    `IF(${L}$22=0,0,NETWORKDAYS(${L}$23,${L}$23+4,Feries_date)*Nb_semaines/NETWORKDAYS(${mon("Periode_debut")},${mon("Periode_fin")}+4,Feries_date))`,
-  )
-  conso.getCell(`${L}${WDAYS}`).numFmt = "0.00"
-  conso.getCell(`${L}22`).value = f(
-    `IF(AND(${L}$23>=${mon("Periode_debut")},${L}$23<=${mon("Periode_fin")}),1,0)`,
-  )
-  conso.getCell(`${L}23`).value = c === W0 ? f(mon("Axe_debut")) : f(`${col(c - 1)}23+7`)
-  conso.getCell(`${L}23`).numFmt = "dd/mm"
-  conso.getCell(`${L}23`).font = { size: 7, bold: true }
-  conso.getCell(`${L}23`).alignment = { textRotation: 90, horizontal: "center" }
-  conso.getCell(`${L}21`).value =
-    c === W0
-      ? f(`TEXT(${L}$23,"mmm")`)
-      : f(`IF(MONTH(${L}$23)<>MONTH(${col(c - 1)}$23),TEXT(${L}$23,"mmm"),"")`)
-  conso.getCell(`${L}21`).font = { size: 8, bold: true }
-}
-cf(
-  conso,
-  `${WF}21:${WL}23`,
-  `${WF}$23=$B$4`,
-  fillStyle(NOW_HEAD, { font: { bold: true, color: { argb: "FFFFFFFF" } } }),
-  2,
-)
-conso.getRow(23).height = 36
-conso.getRow(22).hidden = true
-
-const sectionHeader = (row, labels, title) => {
-  conso.getCell(`A${row - 1}`).value = title
-  conso.getCell(`A${row - 1}`).font = { bold: true, size: 12 }
-  labels.forEach((l, i) => header(conso.getCell(row, i + 1), l))
+const sectionHeader = (row, labels, title, titleRow = row - 1, textCols = 2) => {
+  conso.getCell(`A${titleRow}`).value = title
+  conso.getCell(`A${titleRow}`).font = { bold: true, size: SIZE.section }
+  labels.forEach((l, i) => header(conso.getCell(row, i + 1), l, i < textCols ? "left" : "center"))
   for (let c = W0; c <= WN; c++) {
     const L = col(c)
-    conso.getCell(`${L}${row}`).value = f(`${L}$23`)
+    conso.getCell(`${L}${row}`).value = f(`${L}$${DT}`)
     header(conso.getCell(`${L}${row}`), conso.getCell(`${L}${row}`).value)
     conso.getCell(`${L}${row}`).numFmt = "dd"
   }
   conso.getRow(row).height = 30
+  markCurrentWeek(row)
+}
+// Hairlines of a section's rows, a border set afterwards (end of an expertise) replacing only its side.
+const ruleSection = (r1, r2) => {
+  ruleRows(conso, r1, r2, 1, WN)
+  for (let r = r1; r <= r2; r++)
+    for (let c = W0; c <= WN; c++) {
+      const cell = conso.getCell(r, c)
+      cell.border = { ...cell.border, left: line() }
+    }
+}
+const underline = (row, border) => {
+  for (let c = 1; c <= WN; c++) {
+    const cell = conso.getCell(row, c)
+    cell.border = { ...cell.border, bottom: border }
+  }
 }
 const s3Weekly = (L) => `${L}$${S3_FIRST}:${L}$${S3_LAST}`
-const periodSum = (r) => `SUMPRODUCT($${WF}$22:$${WL}$22,${WF}${r}:${WL}${r})`
+const periodSum = (r) => `SUMPRODUCT($${WF}$${IN}:$${WL}$${IN},${WF}${r}:${WL}${r})`
 const weekCell = (cell, grey) => {
   cell.numFmt = LOAD_FMT
-  cell.font = { size: 8, color: grey ? { argb: GREY_TXT } : undefined }
-  cell.alignment = { horizontal: "center" }
+  cell.font = { size: SIZE.dense, color: { argb: grey ? GREY_TXT : INK } }
+  cell.alignment = { horizontal: "center", vertical: "middle" }
 }
 const CAP_COLS = ["F", "G", "H", "I"]
-const BOLD_RED = { bold: true, color: { argb: "FF990000" } }
+const BOLD_RED = { bold: true, color: { argb: RED_TXT } }
 const BOLD_PURPLE = { bold: true, color: { argb: PURPLE_TXT } }
 
 // Section 1: pooled capacity, where the red capacity break is judged
@@ -1202,7 +1404,9 @@ sectionHeader(
   S1 - 1,
   ["Expertise", "Ligne", "Allocation", "", "Capa/sem.", "Planifié période", "% alloc."],
   "1. Toute la tech : ruptures de capacité et de charge",
+  AXIS_MONTHS,
 )
+ruleSection(S1, S1 + 11)
 EXPERTISES.forEach((e, k) => {
   const rd = S1 + k * 3
   const rc = rd + 1
@@ -1216,7 +1420,7 @@ EXPERTISES.forEach((e, k) => {
     conso.getCell(`B${r}`).value = l
     conso.getCell(`A${r}`).font = {
       bold: r === rd,
-      color: r === rd ? undefined : { argb: "FFFFFFFF" },
+      color: r === rd ? undefined : { argb: WHITE },
     }
   }
   conso.getCell(`C${rd}`).value = f(`${C}!$${CAP_COLS[k]}$${CAP_TOTAL}`)
@@ -1231,12 +1435,11 @@ EXPERTISES.forEach((e, k) => {
     conso.getCell(`${L}${rd}`).value = f(
       `SUMIFS(${s3Weekly(L)},$C$${S3_FIRST}:$C$${S3_LAST},$A${rd})`,
     )
-    conso.getCell(`${L}${rc}`).value = f(`IF(${L}$22=1,$E${rd}*${L}$${WDAYS},"")`)
+    conso.getCell(`${L}${rc}`).value = f(`IF(${L}$${IN}=1,$E${rd}*${L}$${WDAYS},"")`)
     conso.getCell(`${L}${rs}`).value = f(`IF(${L}${rc}="","",${L}${rc}-${L}${rd})`)
     for (const r of [rd, rc, rs]) weekCell(conso.getCell(`${L}${r}`), r === rc)
   }
-  for (let c = 1; c <= WN; c++)
-    conso.getCell(rs, c).border = { bottom: { style: "thin", color: { argb: "FFBFBFBF" } } }
+  underline(rs, line(RULE_STRONG))
 })
 const s1 = `${WF}${S1}:${WL}${S1 + 11}`
 cf(
@@ -1244,23 +1447,23 @@ cf(
   s1,
   `AND($B${S1}="Demande",ISNUMBER(${WF}${S1 + 1}),${WF}${S1}>${WF}${S1 + 1}+0.0001)`,
   fillStyle(RED, { font: BOLD_RED }),
-  3,
+  consoPrio++,
 )
 cf(
   conso,
   s1,
   `AND($B${S1}="Demande",ISNUMBER(${WF}${S1 + 1}),${WF}${S1 + 1}>0,${WF}${S1}<${WF}${S1 + 1}*$B$3)`,
   fillStyle(ORANGE),
-  4,
+  consoPrio++,
 )
 cf(
   conso,
   s1,
   `AND($B${S1}="Solde",ISNUMBER(${WF}${S1}),${WF}${S1}<-0.0001)`,
   fillStyle(RED, { font: BOLD_RED }),
-  5,
+  consoPrio++,
 )
-cf(conso, `G${S1}:G${S1 + 11}`, `AND(ISNUMBER($G${S1}),$G${S1}>1)`, fillStyle(RED), 6)
+cf(conso, `G${S1}:G${S1 + 11}`, `AND(ISNUMBER($G${S1}),$G${S1}>1)`, fillStyle(RED), consoPrio++)
 
 // Section 2: per expertise, each métier's budget for the period (after accepted arbitrages)
 sectionHeader(
@@ -1268,6 +1471,7 @@ sectionHeader(
   ["Expertise", "Métier", "Allocation", "Renforts", "Planifié période", "Reste", "% alloc."],
   "2. Par expertise et par métier : budget de la période (🟣 renfort à discuter, 🟢 peut aider)",
 )
+ruleSection(S2, S2 + 4 * BLOCK - 1)
 conso.getCell(`D${S2 - 1}`).note =
   "Jours reçus en renfort moins jours donnés en renfort sur la période (renforts acceptés)."
 conso.getCell(`F${S2 - 1}`).note =
@@ -1281,7 +1485,7 @@ EXPERTISES.forEach((e, k) => {
     conso.getCell(`A${r}`).value = e
     conso.getCell(`A${r}`).font = {
       bold: i === 0,
-      color: i === 0 ? undefined : { argb: "FFFFFFFF" },
+      color: i === 0 ? undefined : { argb: WHITE },
     }
     conso.getCell(`B${r}`).value = f(`${C}!$A$${CAP_FIRST + i}`)
     conso.getCell(`C${r}`).value = f(`${C}!$${CAP_COLS[k]}$${CAP_FIRST + i}`)
@@ -1308,7 +1512,7 @@ EXPERTISES.forEach((e, k) => {
       )
       weekCell(conso.getCell(`${L}${r}`))
       conso.getCell(`${L}${rb}`).value = f(
-        `${L}$${WDAYS}*$D${rb}\n+${arbNet(`$A${rb}`, `$B${rb}`, `${L}$23`)}`,
+        `${L}$${WDAYS}*$D${rb}\n+${arbNet(`$A${rb}`, `$B${rb}`, `${L}$${DT}`)}`,
       )
       conso.getCell(`${L}${rb}`).numFmt = "0.00"
     }
@@ -1317,23 +1521,22 @@ EXPERTISES.forEach((e, k) => {
   const rv = last + 2
   conso.getCell(`B${rn}`).value = `${e} : renforts à discuter`
   conso.getCell(`B${rv}`).value = `${e} : peut aider (binômes saisis)`
-  for (const r of [rn, rv]) conso.getCell(`B${r}`).font = { bold: true, size: 9 }
+  for (const r of [rn, rv]) conso.getCell(`B${r}`).font = { bold: true, size: SIZE.small }
   const blk = (c) => `$${c}$${first}:$${c}$${last}`
   const has = `$C$${first + OFF}:$C$${last + OFF}`
   conso.getCell(`F${rn}`).value = f(`-SUMPRODUCT((${blk("F")}<0)*(-${blk("F")}))`)
   conso.getCell(`F${rv}`).value = f(`SUMPRODUCT(${has}*(${blk("F")}>0)*${blk("F")})`)
   for (const r of [rn, rv]) conso.getCell(`F${r}`).numFmt = '+0.0;-0.0;"—"'
-  for (let c = 1; c <= WN; c++)
-    conso.getCell(rv, c).border = { bottom: { style: "medium", color: { argb: "FF7F7F7F" } } }
+  underline(rv, line(RULE_STRONG, "medium"))
 })
 const s2Last = S2 + 4 * BLOCK - 1
 const s2 = `${WF}${S2}:${WL}${s2Last}`
 cf(
   conso,
   s2,
-  `AND($A${S2}<>"",${WF}$22=1,${WF}${S2}>0,SUMPRODUCT($${WF}$22:${WF}$22,$${WF}${S2}:${WF}${S2})>$C${S2}+$D${S2}+0.0001)`,
+  `AND($A${S2}<>"",${WF}$${IN}=1,${WF}${S2}>0,SUMPRODUCT($${WF}$${IN}:${WF}$${IN},$${WF}${S2}:${WF}${S2})>$C${S2}+$D${S2}+0.0001)`,
   fillStyle(PURPLE, { font: BOLD_PURPLE }),
-  7,
+  consoPrio++,
 )
 const resteRef = `F${S2}:F${s2Last}`
 cf(
@@ -1341,21 +1544,21 @@ cf(
   resteRef,
   `AND(ISNUMBER($F${S2}),$F${S2}<-0.0001)`,
   fillStyle(PURPLE, { font: BOLD_PURPLE }),
-  8,
+  consoPrio++,
 )
 cf(
   conso,
   resteRef,
   `AND(ISNUMBER($F${S2}),$F${S2}>0.0001,OR($C${S2 + OFF}=1,ISNUMBER(SEARCH("peut aider",$B${S2}))))`,
   fillStyle(LEND),
-  9,
+  consoPrio++,
 )
 cf(
   conso,
   `G${S2}:G${s2Last}`,
   `OR($G${S2}="hors alloc.",AND(ISNUMBER($G${S2}),$G${S2}>1))`,
   fillStyle(PURPLE, { font: BOLD_PURPLE }),
-  11,
+  consoPrio++,
 )
 
 // Section 3: per binôme (source)
@@ -1363,8 +1566,11 @@ sectionHeader(
   S3,
   ["Onglet", "Métier", "Expertise", "", "", "Planifié période", ""],
   "3. Charge par binôme (lue dans chaque onglet)",
+  S3 - 1,
+  3,
 )
-for (let t = 0; t <= TAB_LAST - TAB_FIRST; t++) {
+ruleSection(S3_FIRST, S3_LAST)
+for (let t = 0; t < TAB_COUNT; t++) {
   EXPERTISES.forEach((e, k) => {
     const r = S3_FIRST + t * 4 + k
     conso.getCell(`A${r}`).value = f(`IF($A$${TAB_FIRST + t}="","",$A$${TAB_FIRST + t})`)
@@ -1384,18 +1590,19 @@ for (let t = 0; t <= TAB_LAST - TAB_FIRST; t++) {
 conso.getCell(`A${S2B - 1}`).value =
   "Calcul : capacité hebdomadaire par métier après renforts acceptés"
 for (let r = S2B - 1; r < S2B + 4 * BLOCK; r++) conso.getRow(r).hidden = true
-conso.views = [{ state: "frozen", xSplit: 7, ySplit: 0, zoomScale: 90 }]
+conso.views = [{ state: "frozen", xSplit: 7, ySplit: 4, zoomScale: 90 }]
 
 // ---------------------------------------------------------------- Lisez-moi
-readme.getColumn(1).width = 120
+readme.getColumn(1).width = 104
+const HEADING = { bold: true, size: SIZE.heading }
 const lines = [
-  [`Macroplans de la tech ${DATA.org}`, { bold: true, size: 18 }],
+  [`Macroplans de la tech ${DATA.org}`, { bold: true, size: 22 }],
   [
     "Chaque binôme tient son macroplan dans son onglet. L'onglet Consolidé compare la charge de tous les binômes à la capacité de la tech.",
-    { italic: true },
+    { size: SIZE.lead, color: { argb: GREY_TXT } },
   ],
   [""],
-  ["Les onglets", { bold: true, size: 13 }],
+  ["Les onglets", HEADING],
   [
     "• Capacité : allocation de la période en jours-hommes par métier et par expertise (Backend, Frontend, iOS, Android). Saisir la période et le seuil de rupture de charge.",
   ],
@@ -1411,16 +1618,16 @@ const lines = [
   ],
   ["• _Modèle : l'onglet vierge à dupliquer pour un nouveau binôme."],
   [""],
-  ["Ajouter un binôme", { bold: true, size: 13 }],
+  ["Ajouter un binôme", HEADING],
   ["1. Clic droit sur l'onglet « _Modèle », choisir Dupliquer, puis renommer la copie (ex. « Retail »)."],
   [
     "2. Dans la copie : saisir le nom en B1 et choisir le métier en D1 (liste de l'onglet Capacité).",
   ],
   [
-    "3. Dans « Consolidé », écrire le nom exact de l'onglet dans la liste « Onglet du binôme » (colonne A). L'état doit afficher OK.",
+    "3. Dans « Consolidé », section 4, écrire le nom exact de l'onglet dans la liste « Onglet du binôme » (colonne A). L'état doit afficher OK.",
   ],
   [""],
-  ["Remplir un macroplan (cellules en bleu)", { bold: true, size: 13 }],
+  ["Remplir un macroplan (cellules bleutées)", HEADING],
   [
     "• Une ligne décrit une étape. Le Périmètre regroupe les étapes d'un même livrable (Cadrage, EPIC 1…). Ses étapes s'enchaînent et occupent des lignes qui se suivent.",
   ],
@@ -1455,8 +1662,11 @@ const lines = [
     "• Charge : jours-hommes de l'étape par expertise. Ils sont répartis à parts égales sur ses semaines actuelles et suivent donc les glissements.",
   ],
   ["• La colonne Contrôles signale ce qui enfreint les règles."],
+  [
+    "• Pour lire le plan, replier les colonnes de saisie (C à O) avec le bouton placé au-dessus d'elles. Les semaines occupent alors l'écran, sous leur légende.",
+  ],
   [""],
-  ["Lire le consolidé", { bold: true, size: 13 }],
+  ["Lire le consolidé", HEADING],
   [
     "• Section 1 (toute la tech) : comme on peut changer qui travaille sur quoi, une rupture de capacité se juge sur l'ensemble de la tech. 🔴 Rupture de capacité : la demande dépasse la capacité de toute la tech (ex. deux équipes ont besoin d'iOS la même semaine). Il faut alors décaler ou renoncer. 🟠 Rupture de charge : la demande est sous le seuil, signe que rien n'est prêt à développer.",
   ],
@@ -1471,7 +1681,7 @@ const lines = [
   ],
   ["• Section 3 (par binôme) : la charge lue dans chaque onglet, d'où viennent les sections 1 et 2."],
   [""],
-  ["Demander un renfort", { bold: true, size: 13 }],
+  ["Demander un renfort", HEADING],
   [
     "1. Dans l'onglet Renforts, ajouter une ligne avec les semaines, l'expertise, les j-h (total), l'équipe qui aide, l'équipe aidée et le statut « À discuter ».",
   ],
@@ -1488,9 +1698,22 @@ const lines = [
 lines.forEach(([t, font], i) => {
   const cell = readme.getCell(`A${i + 1}`)
   cell.value = t
-  if (font) cell.font = font
+  cell.font = font ?? { size: SIZE.lead }
   cell.alignment = { wrapText: true, vertical: "top" }
+  if (font === HEADING) cell.border = { bottom: line(RULE_STRONG) }
 })
+
+// Every tab: the typeface, ink text and centred rows wherever a cell did not choose otherwise, and no gridlines.
+for (const ws of wb.worksheets) {
+  ws.views = (ws.views.length ? ws.views : [{}]).map((v) => ({ ...v, showGridLines: false }))
+  ws.eachRow({ includeEmpty: true }, (row) =>
+    row.eachCell({ includeEmpty: true }, (cell) => {
+      const font = { name: FONT, size: SIZE.body, ...cell.font }
+      cell.font = { ...font, color: font.color ?? { argb: INK } }
+      cell.alignment = { vertical: "middle", ...cell.alignment }
+    }),
+  )
+}
 
 wb.views = [{ activeTab: 3 }]
 await wb.xlsx.writeFile(OUT)
