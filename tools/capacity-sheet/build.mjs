@@ -178,8 +178,8 @@ const readme = wb.addWorksheet("Lisez-moi", { properties: { tabColor: { argb: NA
 const params = wb.addWorksheet("Paramètres")
 const capa = wb.addWorksheet("Capacité")
 // Tab colours only group the tabs (shared tabs in navy, binômes in blue): red and orange stay for states.
-const arb = wb.addWorksheet("Renforts", { properties: { tabColor: { argb: NAVY } } })
 const conso = wb.addWorksheet("Consolidé", { properties: { tabColor: { argb: NAVY } } })
+const arb = wb.addWorksheet("Renforts", { properties: { tabColor: { argb: NAVY } } })
 for (const [name, ref] of Object.entries(NAMES)) wb.definedNames.add(ref, name)
 
 // ---------------------------------------------------------------- Paramètres
