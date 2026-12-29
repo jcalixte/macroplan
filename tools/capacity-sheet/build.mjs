@@ -676,7 +676,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   // Rows 2-5: context and reading rules (left), budget and load of each expertise (P, then the weeks)
   const notes = [
     f(
-      `"Période de capacité du "&TEXT($K$2,"dd/mm/yy")&" au "&TEXT($K$3,"dd/mm/yy")&". Semaine courante ▼ : "&TEXT($K$5,"dd/mm/yy")&"."`,
+      `"Période de capacité du "&TEXT($K$2,"dd/mm/yy")&" au "&TEXT($K$3,"dd/mm/yy")&"."`,
     ),
     {
       richText: [
