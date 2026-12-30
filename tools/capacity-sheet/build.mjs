@@ -49,8 +49,7 @@ const AXIS_START = DATA.axisStart
 const PERIOD_START = DATA.periodStart
 const PERIOD_END = DATA.periodEnd
 
-// The tab name uses the division slash ∕ (U+2215): xlsx forbids « / » in tab names.
-const CONSO_TAB = "Charge ∕ Capacité"
+const CONSO_TAB = "Charge | Capacité"
 const P = "'Paramètres'"
 const C = "'Capacité'"
 const AR = "'Renforts'"
