@@ -1073,6 +1073,10 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       if (data.delivered) ws.getCell(`H${r}`).value = data.delivered
       ws.getCell(`I${r}`).value = data.scope ?? "Initial"
       if (data.status) ws.getCell(`J${r}`).value = data.status
+      if (data.problem) ws.getCell(`AU${r}`).value = data.problem
+      if (data.counter) ws.getCell(`AV${r}`).value = data.counter
+      if (data.learning) ws.getCell(`AW${r}`).value = data.learning
+      if (data.note) ws.getCell(`B${r}`).note = data.note
       ;(data.load ?? []).forEach((v, k) => v && (ws.getCell(`${LOAD_IN[k]}${r}`).value = v))
     }
     ws.getRow(r).height = 24
