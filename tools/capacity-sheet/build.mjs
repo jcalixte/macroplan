@@ -1265,9 +1265,14 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     `COUNTIF(${R("grav")},2)+COUNTIF(${msBad},"✖*")+COUNTIF(${msBad},"⚠*")`,
   )
   ws.getCell(`C${SUM_ROW + 1}`).value = f(`COUNTIF(${R("grav")},1)`)
+  // Pourquoi: a red step, else a red milestone, else an orange step, so it always explains the worst colour of État.
+  const badMs = `COUNTIF(${msBad},"✖*")+COUNTIF(${msBad},"⚠*")`
+  const stepWhy = (g) =>
+    `XLOOKUP(${g},${R("grav")},${rng("A")}&", "&${rng("B")}&CHAR(10)&${R("raison")})`
   ws.getCell(`C${SUM_ROW + 2}`).value = fArray(
-    `IFS(MAX(${R("grav")})>0,XLOOKUP(MAX(${R("grav")}),${R("grav")},${rng("B")}&CHAR(10)&${R("raison")}),\n` +
-      `COUNTIF(${msBad},"✖*")+COUNTIF(${msBad},"⚠*")>0,INDEX(FILTER($A$${MS_FIRST}:$A$${MS_LAST}&" : "&${msBad},(LEFT(${msBad},1)="✖")+(LEFT(${msBad},1)="⚠")),1),\n` +
+    `IFS(MAX(${R("grav")})=2,${stepWhy(2)},\n` +
+      `${badMs}>0,INDEX(FILTER("Jalon "&$A$${MS_FIRST}:$A$${MS_LAST}&CHAR(10)&${msBad},(LEFT(${msBad},1)="✖")+(LEFT(${msBad},1)="⚠")),1),\n` +
+      `MAX(${R("grav")})=1,${stepWhy(1)},\n` +
       `TRUE,"")`,
     `C${SUM_ROW + 2}`,
   )
@@ -1774,7 +1779,7 @@ vue.getCell(`A${V_FIRST}`).value = fArray(
   `A${V_FIRST}:${VCL}${V_LAST}`,
 )
 for (let r = V_FIRST; r <= V_LAST; r++) {
-  vue.getRow(r).height = 30
+  vue.getRow(r).height = 44
   vue.getCell(`A${r}`).font = { bold: true }
   vue.getCell(`C${r}`).font = { bold: true }
   vue.getCell(`D${r}`).font = { size: SIZE.small }
