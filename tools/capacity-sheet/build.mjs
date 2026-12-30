@@ -517,6 +517,8 @@ const GRID_LAST = col(GN)
 const MS_FIRST = 53
 const MS_LAST = 62
 const ARB_ROW0 = 65
+// Hidden rows read by the Vue d'ensemble: week state code, week symbol, milestone; C holds the line's counts and Pourquoi.
+const SUM_ROW = 70
 
 // Hidden helper columns, one per intermediate result: the visible formulas only combine them.
 const HELPERS = [
@@ -545,6 +547,8 @@ const HELPERS = [
   ["mLiv", "Symbole livraison"],
   ["reList", "Ré-estimations (liste)"],
   ["mPrev", "Symbole prévision"],
+  ["grav", "Gravité"],
+  ["raison", "Raison (vue d'ensemble)"],
 ]
 const H0 = num("AX")
 const H = Object.fromEntries(HELPERS.map(([k], i) => [k, col(H0 + i)]))
@@ -929,6 +933,25 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     )
 
     set(
+      H.grav,
+      `IFS(OR(${h("actif")}=0,$H${r}<>""),0,\n` +
+        `OR(${h("re")}>${h("po")},$J${r}="Risque (sans mesure)"),2,\n` +
+        `OR(${h("re")}>${h("le")},$I${r}="Ajout - à valider",$J${r}="Risque (avec mesure)"),1,\n` +
+        `TRUE,0)`,
+    )
+    // What the Vue d'ensemble says about this step: the team's own words, else what makes it red or orange.
+    const weeks = (a, b) => `ROUND((${h(a)}-${h(b)})/7,0)&" sem."`
+    set(
+      H.raison,
+      `IFS(${h("grav")}=0,"",\n` +
+        `$AU${r}<>"",$AU${r},\n` +
+        `${h("re")}>${h("po")},"dépasse ◯ de "&${weeks("re", "po")},\n` +
+        `${h("re")}>${h("le")},"glisse de "&${weeks("re", "le")}&", à juger",\n` +
+        `$I${r}="Ajout - à valider","ajout à valider",\n` +
+        `TRUE,LOWER($J${r}))`,
+    )
+
+    set(
       "P",
       `IFS(${h("actif")}=0,"",\n` +
         `${h("rs")}=0,"Début à préciser",\n` +
@@ -1212,6 +1235,42 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   )
 
   ruleRows(ws, MS_FIRST, MS_LAST, 1, num("K"))
+
+  // Hidden summary of the whole plan, one line read by the Vue d'ensemble (same tests as the grid colours above).
+  ws.getCell(`A${SUM_ROW - 1}`).value = "Calcul : synthèse pour la vue d'ensemble"
+  ws.getCell(`B${SUM_ROW}`).value = "Rouges / état de la semaine"
+  ws.getCell(`B${SUM_ROW + 1}`).value = "Oranges / symbole"
+  ws.getCell(`B${SUM_ROW + 2}`).value = "Pourquoi / jalon"
+  const R = (k) => rng(H[k])
+  for (let c = G0; c <= GN; c++) {
+    const L = col(c)
+    const w = `${L}$8`
+    const inBarA = `(${R("actif")}=1)*(${R("rs")}>0)*(${w}>=${R("rs")})*(${w}<=${R("barEnd")})`
+    const orangeA =
+      `((${inBarA}*(${rng("I")}="Ajout - à valider"))+` +
+      `((${R("actif")}=1)*(${rng("H")}="")*(${w}>${R("le")})*(${w}<=${R("re")}))>0)`
+    ws.getCell(`${L}${SUM_ROW}`).value = fArray(
+      `MAX(IF(${orangeA},4,\nIF(${inBarA}*(${w}>${R("po")}),5,\nIF(${inBarA}*(${R("rs")}<=$K$5),3,\nIF(${inBarA}*(${rng("H")}<>""),2,\nIF(${inBarA},1,0))))))`,
+      `${L}${SUM_ROW}`,
+    )
+    const has = (s) => `COUNTIF(${L}$${FIRST}:${L}$${LAST},"*${s}*")>0,"${s}"`
+    ws.getCell(`${L}${SUM_ROW + 1}`).value = f(
+      `IFS(${has("▲")},${has("△")},${has("◯")},${has("⬤")},TRUE,"")`,
+    )
+    ws.getCell(`${L}${SUM_ROW + 2}`).value = f(`IF(ISNUMBER(SEARCH("◆",${L}$7)),"◆","")`)
+  }
+  const msBad = `$I$${MS_FIRST}:$I$${MS_LAST}`
+  ws.getCell(`C${SUM_ROW}`).value = f(
+    `COUNTIF(${R("grav")},2)+COUNTIF(${msBad},"✖*")+COUNTIF(${msBad},"⚠*")`,
+  )
+  ws.getCell(`C${SUM_ROW + 1}`).value = f(`COUNTIF(${R("grav")},1)`)
+  ws.getCell(`C${SUM_ROW + 2}`).value = fArray(
+    `IFS(MAX(${R("grav")})>0,XLOOKUP(MAX(${R("grav")}),${R("grav")},${rng("B")}&" : "&${R("raison")}),\n` +
+      `COUNTIF(${msBad},"✖*")+COUNTIF(${msBad},"⚠*")>0,INDEX(FILTER($A$${MS_FIRST}:$A$${MS_LAST}&" : "&${msBad},(LEFT(${msBad},1)="✖")+(LEFT(${msBad},1)="⚠")),1),\n` +
+      `TRUE,"")`,
+    `C${SUM_ROW + 2}`,
+  )
+  for (let r = SUM_ROW - 1; r <= SUM_ROW + 2; r++) ws.getRow(r).hidden = true
   ws.views = [{ state: "frozen", xSplit: 2, ySplit: 8, zoomScale: 90 }]
 }
 
