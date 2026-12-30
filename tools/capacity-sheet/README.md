@@ -2,6 +2,8 @@
 
 Builds the Google Sheet that tech teams use to plan their own work: capacity per métier, one macroplan per binôme following this repo's rules, a Renforts tab, and a consolidated view that flags capacity and load breaks.
 
+The « Vue d’ensemble » tab, opened first, puts every binôme macroplan on one line each, sorted with the late and at-risk ones first. It reads hidden summary rows (69 to 72) that each binôme tab computes.
+
 ```sh
 pnpm install
 node build.mjs out.xlsx           # team data from team-data/local.mjs, else team-data/example.mjs

@@ -175,6 +175,7 @@ const wb = new ExcelJS.Workbook()
 wb.creator = "Macroplan"
 
 const readme = wb.addWorksheet("Lisez-moi", { properties: { tabColor: { argb: NAVY } } })
+const vue = wb.addWorksheet("Vue d’ensemble", { properties: { tabColor: { argb: NAVY } } })
 const params = wb.addWorksheet("Paramètres")
 const capa = wb.addWorksheet("Capacité")
 // Tab colours only group the tabs (shared tabs in navy, binômes in blue): red and orange stay for states.
@@ -1250,7 +1251,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       `((${inBarA}*(${rng("I")}="Ajout - à valider"))+` +
       `((${R("actif")}=1)*(${rng("H")}="")*(${w}>${R("le")})*(${w}<=${R("re")}))>0)`
     ws.getCell(`${L}${SUM_ROW}`).value = fArray(
-      `MAX(IF(${orangeA},4,\nIF(${inBarA}*(${w}>${R("po")}),5,\nIF(${inBarA}*(${R("rs")}<=$K$5),3,\nIF(${inBarA}*(${rng("H")}<>""),2,\nIF(${inBarA},1,0))))))`,
+      `MAX(IF(${orangeA},4,\nIF(${inBarA}*(${w}>${R("po")}),5,\nIF(${inBarA}*(${rng("H")}<>""),2,\nIF(${inBarA}*(${R("rs")}<=$K$5),3,\nIF(${inBarA},1,0))))))`,
       `${L}${SUM_ROW}`,
     )
     const has = (s) => `COUNTIF(${L}$${FIRST}:${L}$${LAST},"*${s}*")>0,"${s}"`
@@ -1265,7 +1266,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   )
   ws.getCell(`C${SUM_ROW + 1}`).value = f(`COUNTIF(${R("grav")},1)`)
   ws.getCell(`C${SUM_ROW + 2}`).value = fArray(
-    `IFS(MAX(${R("grav")})>0,XLOOKUP(MAX(${R("grav")}),${R("grav")},${rng("B")}&" : "&${R("raison")}),\n` +
+    `IFS(MAX(${R("grav")})>0,XLOOKUP(MAX(${R("grav")}),${R("grav")},${rng("B")}&CHAR(10)&${R("raison")}),\n` +
       `COUNTIF(${msBad},"✖*")+COUNTIF(${msBad},"⚠*")>0,INDEX(FILTER($A$${MS_FIRST}:$A$${MS_LAST}&" : "&${msBad},(LEFT(${msBad},1)="✖")+(LEFT(${msBad},1)="⚠")),1),\n` +
       `TRUE,"")`,
     `C${SUM_ROW + 2}`,
@@ -1662,6 +1663,146 @@ conso.getCell(`A${S2B - 1}`).value =
 for (let r = S2B - 1; r < S2B + 4 * BLOCK; r++) conso.getRow(r).hidden = true
 conso.views = [{ state: "frozen", xSplit: 7, ySplit: 4, zoomScale: 90 }]
 
+// ---------------------------------------------------------------- Vue d'ensemble
+// One line per binôme, worst first: a hidden source block reads each tab's summary rows (SUM_ROW),
+// and one SORT formula fills the visible block. The week colours read the sorted codes on the same row.
+const V_FIRST = 5
+const V_LAST = V_FIRST + TAB_COUNT - 1
+const V_SRC = V_LAST + 4
+const V_SRC_LAST = V_SRC + TAB_COUNT - 1
+const VW0 = num("E")
+const VWN = VW0 + WEEKS - 1
+const VWF = col(VW0)
+const VWL = col(VWN)
+const V_RED = col(VWN + 1)
+const V_ORANGE = col(VWN + 2)
+const V_NOW = col(VWN + 3)
+const VC0 = VWN + 4
+const VCF = col(VC0)
+const VCL = col(VC0 + WEEKS - 1)
+const CO = "'Consolidé'"
+const SUM_MARK = "Calcul : synthèse pour la vue d'ensemble"
+
+vue.getColumn("A").width = 22
+vue.getColumn("B").width = 16
+vue.getColumn("C").width = 12
+vue.getColumn("D").width = 46
+for (let c = VW0; c <= VWN; c++) vue.getColumn(c).width = 4.8
+for (let c = VWN + 1; c <= VC0 + WEEKS - 1; c++) vue.getColumn(c).hidden = true
+vue.getRow(1).height = 30
+vue.getCell("A1").value = "Vue d'ensemble : un macroplan par ligne, les problèmes en premier"
+vue.getCell("A1").font = { bold: true, size: SIZE.title }
+// Row 2: the key, as on the binôme tabs.
+const VUE_KEY = [
+  ["A", "D", "Une ligne par binôme. État compte les étapes en retard ou en risque aujourd'hui.", null],
+  [5, "au-delà de ◯", SLIP],
+  [5, "à décider", ORANGE],
+  [4, "en cours", DOING],
+  [4, "livré", GREEN],
+  [4, "prévu", PLANNED],
+  [4, "◆ jalon", MILESTONE],
+]
+vue.mergeCells("A2:D2")
+vue.getCell("A2").value = VUE_KEY[0][2]
+vue.getCell("A2").font = { size: SIZE.small, color: { argb: GREY_TXT } }
+let vk = VW0
+for (const [span, text, fill] of VUE_KEY.slice(1)) {
+  const a = `${col(vk)}2`
+  vue.mergeCells(`${a}:${col(vk + span - 1)}2`)
+  const cell = vue.getCell(a)
+  cell.value = text
+  cell.font = { size: SIZE.small, color: { argb: fill === SLIP ? RED_TXT : INK } }
+  cell.alignment = { horizontal: "center", vertical: "middle" }
+  cell.fill = solid(fill)
+  cell.border = { left: line(WHITE, "medium") }
+  vk += span
+}
+vue.getRow(2).height = 22
+// Hidden: the current week, for the conditional formats (they cannot read a named range).
+vue.getCell(`${V_NOW}1`).value = f("Semaine_courante")
+vue.getCell(`${V_NOW}1`).numFmt = "dd/mm/yy"
+for (let c = VW0; c <= VWN; c++) {
+  const L = col(c)
+  vue.getCell(`${L}4`).value = c === VW0 ? f(mon("Axe_debut")) : f(`${col(c - 1)}4+7`)
+  header(vue.getCell(`${L}4`), vue.getCell(`${L}4`).value)
+  vue.getCell(`${L}4`).numFmt = "dd"
+  const month =
+    c === VW0
+      ? `TEXT(${L}$4,"mmm")`
+      : `IF(MONTH(${L}$4)<>MONTH(${col(c - 1)}$4),TEXT(${L}$4,"mmm"),"")`
+  vue.getCell(`${L}3`).value = f(`IF(${L}$4=Semaine_courante,"▼",${month})`)
+  vue.getCell(`${L}3`).font = { size: SIZE.small, bold: true }
+}
+;["Binôme", "Métier", "État", "Pourquoi (étape la plus grave)"].forEach((t, i) =>
+  header(vue.getCell(4, i + 1), t, "left"),
+)
+vue.getRow(4).height = 30
+
+// Hidden source block, one row per slot of the Consolidé list (section 4).
+vue.getCell(`A${V_SRC - 1}`).value = "Calcul : lecture des onglets des binômes, avant le tri"
+for (let t = 0; t < TAB_COUNT; t++) {
+  const r = V_SRC + t
+  const slot = TAB_FIRST + t
+  const at = (ref) => `INDIRECT("'"&$A${r}&"'!${ref}")`
+  const broken = `OR($A${r}="",${CO}!$E$${slot}<>"OK",IFERROR(${at(`A${SUM_ROW - 1}`)},"")<>"${SUM_MARK}")`
+  vue.getCell(`A${r}`).value = f(`IF(${CO}!$A$${slot}="","",${CO}!$A$${slot})`)
+  vue.getCell(`B${r}`).value = f(`IF($A${r}="","",${CO}!$B$${slot})`)
+  vue.getCell(`${V_RED}${r}`).value = f(`IF($A${r}="","",IF(${broken},999,N(${at(`C${SUM_ROW}`)})))`)
+  vue.getCell(`${V_ORANGE}${r}`).value = f(
+    `IF(OR($A${r}="",$${V_RED}${r}=999),0,N(${at(`C${SUM_ROW + 1}`)}))`,
+  )
+  vue.getCell(`C${r}`).value = f(
+    `IFS($A${r}="","",\n${CO}!$E$${slot}<>"OK",${CO}!$E$${slot},\n$${V_RED}${r}=999,"⚠ onglet à régénérer",\n` +
+      `TRUE,TEXTJOIN(", ",TRUE,IF($${V_RED}${r}>0,"🔴 "&$${V_RED}${r},""),IF($${V_ORANGE}${r}>0,"🟠 "&$${V_ORANGE}${r},""),IF($${V_RED}${r}+$${V_ORANGE}${r}=0,"🟢","")))`,
+  )
+  vue.getCell(`D${r}`).value = f(`IF(OR($A${r}="",$${V_RED}${r}=999),"",${at(`C${SUM_ROW + 2}`)})`)
+  // An invalid address on an empty or broken slot: IFERROR then leaves the weeks blank.
+  const tab = `IF(OR($A${r}="",$${V_RED}${r}=999),"#","'"&$A${r}&"'")`
+  const row = (n) => `INDIRECT(${tab}&"!${GRID_FIRST}${n}:${GRID_LAST}${n}")`
+  vue.getCell(`${VWF}${r}`).value = fArray(
+    `IFERROR(${row(SUM_ROW + 1)}&${row(SUM_ROW + 2)},"")`,
+    `${VWF}${r}:${VWL}${r}`,
+  )
+  vue.getCell(`${VCF}${r}`).value = fArray(`IFERROR(${row(SUM_ROW)},0)`, `${VCF}${r}:${VCL}${r}`)
+}
+for (let r = V_SRC - 1; r <= V_SRC_LAST; r++) vue.getRow(r).hidden = true
+
+// Visible block: the source sorted by red count, then orange count, then name.
+const src = `$A$${V_SRC}:$${VCL}$${V_SRC_LAST}`
+vue.getCell(`A${V_FIRST}`).value = fArray(
+  `IFERROR(SORT(FILTER(${src},$A$${V_SRC}:$A$${V_SRC_LAST}<>""),${VWN + 1},FALSE,${VWN + 2},FALSE,1,TRUE),"")`,
+  `A${V_FIRST}:${VCL}${V_LAST}`,
+)
+for (let r = V_FIRST; r <= V_LAST; r++) {
+  vue.getRow(r).height = 30
+  vue.getCell(`A${r}`).font = { bold: true }
+  vue.getCell(`C${r}`).font = { bold: true }
+  vue.getCell(`D${r}`).font = { size: SIZE.small }
+  vue.getCell(`D${r}`).alignment = { wrapText: true, vertical: "middle" }
+  for (let c = VW0; c <= VWN; c++) {
+    const cell = vue.getCell(r, c)
+    cell.font = { name: SYMBOLS, size: 12, color: { argb: INK } }
+    cell.alignment = { horizontal: "center", vertical: "middle" }
+    cell.border = { left: line(), bottom: line() }
+  }
+}
+ruleRows(vue, V_FIRST, V_LAST, 1, 4)
+
+let vuePrio = 1
+const vueWeeks = `${VWF}${V_FIRST}:${VWL}${V_LAST}`
+const code = `${VCF}${V_FIRST}`
+cf(vue, `${VWF}3:${VWL}4`, `${VWF}$4=$${V_NOW}$1`, fillStyle(NOW_HEAD, { font: { bold: true, color: { argb: WHITE } } }), vuePrio++)
+cf(vue, vueWeeks, `${code}=5`, fillStyle(SLIP, { font: { color: { argb: RED_TXT } } }), vuePrio++)
+cf(vue, vueWeeks, `${code}=4`, fillStyle(ORANGE, { font: { color: { argb: ORANGE_TXT } } }), vuePrio++)
+cf(vue, vueWeeks, `${code}=3`, fillStyle(DOING), vuePrio++)
+cf(vue, vueWeeks, `${code}=2`, fillStyle(GREEN), vuePrio++)
+cf(vue, vueWeeks, `${code}=1`, fillStyle(PLANNED), vuePrio++)
+cf(vue, vueWeeks, `ISNUMBER(SEARCH("◆",${VWF}${V_FIRST}))`, fillStyle(MILESTONE), vuePrio++)
+const etat = `C${V_FIRST}:C${V_LAST}`
+cf(vue, etat, `OR(ISNUMBER(SEARCH("🔴",$C${V_FIRST})),LEFT($C${V_FIRST},1)="⚠")`, fillStyle(RED, { font: BOLD_RED }), vuePrio++)
+cf(vue, etat, `ISNUMBER(SEARCH("🟠",$C${V_FIRST}))`, fillStyle(ORANGE, { font: BOLD_ORANGE }), vuePrio++)
+vue.views = [{ state: "frozen", xSplit: 4, ySplit: 4, zoomScale: 90 }]
+
 // ---------------------------------------------------------------- Lisez-moi
 readme.getColumn(1).width = 104
 const HEADING = { bold: true, size: SIZE.heading }
@@ -1678,6 +1819,9 @@ const lines = [
   ],
   [
     `• Un onglet par binôme (ex. « ${DATA.duos[0]?.tab ?? "Retail"} ») : son macroplan semaine par semaine, avec la charge de chaque étape par expertise.`,
+  ],
+  [
+    "• Vue d'ensemble : un macroplan par ligne, un par binôme, avec les binômes en difficulté en premier.",
   ],
   ["• Consolidé : la demande de tous les binômes, semaine par semaine, comparée à la capacité."],
   [
@@ -1739,6 +1883,20 @@ const lines = [
     "• Pour lire le plan, replier les colonnes de saisie (C à O) avec le bouton placé au-dessus d'elles. Les semaines occupent alors l'écran, sous leur légende.",
   ],
   [""],
+  ["Lire la vue d'ensemble", HEADING],
+  [
+    "• Chaque ligne résume le macroplan d'un binôme, sur le même axe de semaines. Les binômes qui ont des étapes en rouge viennent en premier, puis ceux qui attendent une décision (orange), puis les autres.",
+  ],
+  [
+    "• Une semaine prend la couleur la plus grave de ses étapes, avec les mêmes couleurs que l'onglet du binôme. Elle affiche le symbole le plus fort (▲, △, ◯ puis ⬤) et ◆ pour un jalon.",
+  ],
+  [
+    "• État compte ce qui pose problème aujourd'hui : 🔴 les étapes non livrées qui dépassent leur ◯, les risques sans mesure et les jalons manqués ou menacés, 🟠 les glissements à juger, les ajouts à valider et les risques avec mesure. Une étape déjà livrée en retard reste rouge dans les semaines mais ne compte plus.",
+  ],
+  [
+    "• Pourquoi donne l'étape la plus grave, avec son problème et sa contre-mesure quand le binôme les a écrits. La ligne se lit dans l'onglet du binôme, rien ne se saisit ici.",
+  ],
+  [""],
   ["Lire le consolidé", HEADING],
   [
     "• Section 1 (toute la tech) : comme on peut changer qui travaille sur quoi, une rupture de capacité se juge sur l'ensemble de la tech. 🔴 Rupture de capacité : la demande dépasse la capacité de toute la tech (ex. deux équipes ont besoin d'iOS la même semaine). Il faut alors décaler ou renoncer. 🟠 Rupture de charge : la demande est sous le seuil, signe que rien n'est prêt à développer.",
@@ -1788,6 +1946,6 @@ for (const ws of wb.worksheets) {
   )
 }
 
-wb.views = [{ activeTab: 3 }]
+wb.views = [{ activeTab: 1 }]
 await wb.xlsx.writeFile(OUT)
 console.log("wrote", OUT)
