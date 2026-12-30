@@ -1240,9 +1240,9 @@ function buildBinome(ws, { title, metier, lead, rows }) {
 
   // Hidden summary of the whole plan, one line read by the Vue d'ensemble (same tests as the grid colours above).
   ws.getCell(`A${SUM_ROW - 1}`).value = "Calcul : synthèse pour la vue d'ensemble"
-  ws.getCell(`B${SUM_ROW}`).value = "Rouges / état de la semaine"
-  ws.getCell(`B${SUM_ROW + 1}`).value = "Oranges / symbole"
-  ws.getCell(`B${SUM_ROW + 2}`).value = "Pourquoi / jalon"
+  ws.getCell(`B${SUM_ROW}`).value = "En C, les rouges. Dans les semaines, leur état"
+  ws.getCell(`B${SUM_ROW + 1}`).value = "En C, les oranges. Dans les semaines, leur symbole"
+  ws.getCell(`B${SUM_ROW + 2}`).value = "En C, le pourquoi. Dans les semaines, les jalons"
   const R = (k) => rng(H[k])
   for (let c = G0; c <= GN; c++) {
     const L = col(c)
@@ -1415,7 +1415,7 @@ markCurrentWeek(AXIS_MONTHS)
 
 // List of the binôme tabs (section 4)
 conso.getCell(`A${TAB_HEAD - 1}`).value =
-  "4. Onglets des binômes : écrire le nom exact de chaque onglet, l'état doit afficher OK"
+  "4. Onglets des binômes : écrire le nom exact de chaque onglet, puis vérifier que l'état affiche OK"
 conso.getCell(`A${TAB_HEAD - 1}`).font = { bold: true, size: SIZE.section }
 header(conso.getCell(`A${TAB_HEAD}`), "Onglet du binôme", "left")
 header(conso.getCell(`B${TAB_HEAD}`), "Métier", "left")
@@ -1700,7 +1700,7 @@ vue.getCell("A1").value = "Vue d'ensemble : un macroplan par ligne, les problèm
 vue.getCell("A1").font = { bold: true, size: SIZE.title }
 // Row 2: the key, as on the binôme tabs.
 const VUE_KEY = [
-  ["A", "D", "Une ligne par binôme. État compte les étapes en retard ou en risque aujourd'hui.", null],
+  ["A", "D", "Triée par nombre d'étapes en rouge, puis en orange. Le détail est dans l'onglet de chaque binôme.", null],
   [5, "au-delà de ◯", SLIP],
   [5, "à décider", ORANGE],
   [4, "en cours", DOING],
@@ -1827,7 +1827,7 @@ const lines = [
     `• Un onglet par binôme (ex. « ${DATA.duos[0]?.tab ?? "Retail"} ») : son macroplan semaine par semaine, avec la charge de chaque étape par expertise.`,
   ],
   [
-    "• Vue d'ensemble : un macroplan par ligne, un par binôme, avec les binômes en difficulté en premier.",
+    "• Vue d'ensemble : le macroplan de chaque binôme sur une ligne, en commençant par les binômes en difficulté.",
   ],
   [`• ${CONSO_TAB} : la demande de tous les binômes, semaine par semaine, comparée à la capacité.`],
   [
@@ -1897,10 +1897,10 @@ const lines = [
     "• Une semaine prend la couleur la plus grave de ses étapes, avec les mêmes couleurs que l'onglet du binôme. Elle affiche le symbole le plus fort (▲, △, ◯ puis ⬤) et ◆ pour un jalon.",
   ],
   [
-    "• État compte ce qui pose problème aujourd'hui : 🔴 les étapes non livrées qui dépassent leur ◯, les risques sans mesure et les jalons manqués ou menacés, 🟠 les glissements à juger, les ajouts à valider et les risques avec mesure. Une étape déjà livrée en retard reste rouge dans les semaines mais ne compte plus.",
+    "• État compte ce qui pose problème aujourd'hui. En 🔴 : les étapes non livrées qui dépassent leur ◯, les risques sans mesure et les jalons manqués ou menacés. En 🟠 : les glissements à juger, les ajouts à valider et les risques avec mesure. Une étape déjà livrée en retard reste rouge dans les semaines mais ne compte plus.",
   ],
   [
-    "• Pourquoi donne l'étape la plus grave, avec son problème et sa contre-mesure quand le binôme les a écrits. La ligne se lit dans l'onglet du binôme, rien ne se saisit ici.",
+    "• Pourquoi nomme le périmètre et l'étape la plus grave. Dessous, il reprend le problème et la contre-mesure écrits par le binôme, ou à défaut le retard (ex. « dépasse ◯ de 2 sem. »). Sans étape en rouge, un jalon manqué passe avant les étapes en orange.",
   ],
   [""],
   [`Lire l'onglet ${CONSO_TAB}`, HEADING],
@@ -1926,7 +1926,7 @@ const lines = [
     "2. Les deux équipes et leurs directions en discutent, puis on écrit ce que l'équipe qui aide met de côté (obligatoire pour accepter) et qui a décidé.",
   ],
   [
-    "3. Passer le statut à « Accepté » : les jours passent de l'équipe qui aide à l'équipe aidée sur ces semaines. L'orange disparaît quand le renfort couvre le dépassement, et le macroplan de chaque binôme concerné affiche ⇄ (ex. « ⇄ iOS -2 ») au-dessus de la semaine.",
+    "3. Passer le statut à « Accepté » : les jours passent de l'équipe qui aide à l'équipe aidée sur ces semaines. L'orange disparaît quand le renfort couvre le dépassement. Au-dessus de ces semaines, le macroplan de chaque binôme concerné affiche ⇄ (ex. « ⇄ iOS -2 »).",
   ],
   [
     "4. « Refusé » : la ligne reste visible, barrée, et ne déplace aucun jour. La colonne Contrôles signale un renfort hors de la période de capacité, qui ne change aucun budget.",
