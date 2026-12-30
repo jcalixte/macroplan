@@ -2,7 +2,7 @@
 
 Builds the Google Sheet that tech teams use to plan their own work: capacity per métier, one macroplan per binôme following this repo's rules, a Renforts tab, and a « Charge | Capacité » tab that flags capacity and load breaks.
 
-The « Vue d’ensemble » tab, opened first, shows each binôme's macroplan on its own line, with the late and at-risk ones first. It reads hidden summary rows (69 to 72) that each binôme tab computes.
+The « Vue d’ensemble » tab, opened first, shows each binôme's macroplan on its own line, with the late and at-risk ones first. It reads the hidden summary rows that each binôme tab computes, found by their label so rows inserted in a tab don't break it.
 
 ```sh
 pnpm install

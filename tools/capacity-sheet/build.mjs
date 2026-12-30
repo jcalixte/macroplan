@@ -520,7 +520,9 @@ const MS_FIRST = 53
 const MS_LAST = 62
 const ARB_ROW0 = 65
 // Hidden rows read by the Vue d'ensemble: week state code, week symbol, milestone; C holds the line's counts and Pourquoi.
+// The Vue d'ensemble finds them under SUM_MARK, wherever inserted rows have pushed them.
 const SUM_ROW = 70
+const SUM_MARK = "Calcul : synthèse pour la vue d'ensemble"
 
 // Hidden helper columns, one per intermediate result: the visible formulas only combine them.
 const HELPERS = [
@@ -864,20 +866,22 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     "Jours-hommes de l'étape par expertise, répartis à parts égales sur ses semaines actuelles."
 
   for (let r = FIRST; r <= LAST; r++) {
-    const p = r - 1
-    const first = r === FIRST
     const set = (c, formula, fmt) => {
       const cell = ws.getCell(`${c}${r}`)
       cell.value = f(formula)
       if (fmt) cell.numFmt = fmt
     }
     const h = (k) => `$${H[k]}${r}`
-    const prevMax = (k) => (first ? 0 : `$${H[k]}${p}`)
+    // The row above and the rows above, found from this row's own column A (an input, so no circular reference):
+    // after a row is inserted or deleted, each step still reads the step just above it.
+    const up = (c) => `OFFSET($A${r},-1,${num(c) - 1})`
+    const above = (c) => `$${c}$8:${up(c)}`
+    const prevMax = (k) => `N(${up(H[k])})`
     const key = `$A${r}&"›"&$F${r}`
     // Start of a step: its own date, the step named in « Démarre avec », or the week after the previous steps.
     // 0 when it can't be resolved (no Début on a 1st step, unknown « Démarre avec », or a step above it that is itself unresolved): the step then draws and counts nothing.
     const start = (own, max) =>
-      `IFS(${h("actif")}=0,0,\nISNUMBER($E${r}),${mon(`$E${r}`)},\n$F${r}<>"",XLOOKUP(${key},${rng(H.cle)},${rng(H[own])},XLOOKUP($F${r},$B$8:$B${p},$${H[own]}$8:$${H[own]}${p},0)),\n${h("premier")}=1,0,\nTRUE,IF($${H[max]}${p}=0,0,$${H[max]}${p}+7))`
+      `IFS(${h("actif")}=0,0,\nISNUMBER($E${r}),${mon(`$E${r}`)},\n$F${r}<>"",XLOOKUP(${key},${rng(H.cle)},${rng(H[own])},XLOOKUP($F${r},${above("B")},${above(H[own])},0)),\n${h("premier")}=1,0,\nTRUE,IF(${prevMax(max)}=0,0,${prevMax(max)}+7))`
     const runningMax = (max, end) =>
       `IFS(${h("actif")}=0,${prevMax(max)},${h("ancre")}=1,${h(end)},TRUE,MAX(${prevMax(max)},${h(end)}))`
     const lastWeek = `${h("rs")}+7*(${h("durAct")}-1)`
@@ -885,7 +889,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     set(H.actif, `IF(OR($A${r}="",$B${r}="",$I${r}="Ajout - refusé"),0,1)`)
     set(
       H.premier,
-      `IF(AND(${h("actif")}=1,COUNTIFS($A$8:$A${p},$A${r},$${H.actif}$8:$${H.actif}${p},1)=0),1,0)`,
+      `IF(AND(${h("actif")}=1,COUNTIFS(${above("A")},$A${r},${above(H.actif)},1)=0),1,0)`,
     )
     set(H.ancre, `IF(OR(${h("premier")}=1,$E${r}<>""),1,0)`)
     set(H.cle, `IF(${h("actif")}=0,"",$A${r}&"›"&$B${r})`)
@@ -966,9 +970,9 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     const checks = [
       `IF(AND(${h("premier")}=1,$E${r}="",$F${r}=""),"Début ou « Démarre avec » requis sur la 1re étape du périmètre. ","")`,
       `IF(AND($E${r}<>"",$F${r}<>""),"Début et « Démarre avec » s'excluent. ","")`,
-      `IF(AND($F${r}<>"",COUNTIF($B$8:$B${p},$F${r})=0),"« Démarre avec » doit nommer une étape au-dessus. ","")`,
+      `IF(AND($F${r}<>"",COUNTIF(${above("B")},$F${r})=0),"« Démarre avec » doit nommer une étape au-dessus. ","")`,
       `IF(COUNTIF(${rng(H.cle)},${h("cle")})>1,"Étape en double dans le périmètre. ","")`,
-      `IF(AND($A${r}<>$A${p},COUNTIF($A$8:$A${p},$A${r})>0),"Périmètre non contigu : regrouper ses étapes. ","")`,
+      `IF(AND($A${r}<>${up("A")},COUNTIF(${above("A")},$A${r})>0),"Périmètre non contigu : regrouper ses étapes. ","")`,
       `IF(AND(LEFT($I${r},5)="Ajout",COUNTIF(${rng("A")},$A${r})>COUNTIFS(${rng("A")},$A${r},${rng("I")},"Ajout*")),"Un ajout doit être un périmètre à part. ","")`,
       `IF(AND($H${r}="",LEFT($J${r},6)="Risque",$AU${r}=""),"En risque : décrire le problème et sa contre-mesure. ","")`,
       `IF(AND($H${r}="",OR($J${r}="",$J${r}="On track"),$AU${r}<>""),"Problème → contre-mesure se remplit seulement en risque. ","")`,
@@ -1043,15 +1047,14 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       allowBlank: true,
       formulae: [`"${STATUSES.join(",")}"`],
     }
-    // « Démarre avec » lists only the steps above this line, so a line can't pick itself. The Contrôles column checks the périmètre.
-    if (r > FIRST)
-      ws.getCell(`F${r}`).dataValidation = {
-        type: "list",
-        allowBlank: true,
-        formulae: [`$B$${FIRST}:$B$${r - 1}`],
-        showErrorMessage: true,
-        error: "Choisir une étape au-dessus de cette ligne.",
-      }
+    // « Démarre avec » lists every step, so the list stays whole after a row is inserted. The Contrôles column checks that it names a step above.
+    ws.getCell(`F${r}`).dataValidation = {
+      type: "list",
+      allowBlank: true,
+      formulae: [`$B$${FIRST}:$B$${LAST}`],
+      showErrorMessage: true,
+      error: "Choisir une étape du macroplan.",
+    }
     ws.getCell(`D${r}`).dataValidation = {
       type: "whole",
       operator: "between",
@@ -1239,7 +1242,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   ruleRows(ws, MS_FIRST, MS_LAST, 1, num("K"))
 
   // Hidden summary of the whole plan, one line read by the Vue d'ensemble (same tests as the grid colours above).
-  ws.getCell(`A${SUM_ROW - 1}`).value = "Calcul : synthèse pour la vue d'ensemble"
+  ws.getCell(`A${SUM_ROW - 1}`).value = SUM_MARK
   ws.getCell(`B${SUM_ROW}`).value = "En C, les rouges. Dans les semaines, leur état"
   ws.getCell(`B${SUM_ROW + 1}`).value = "En C, les oranges. Dans les semaines, leur symbole"
   ws.getCell(`B${SUM_ROW + 2}`).value = "En C, le pourquoi. Dans les semaines, les jalons"
@@ -1686,15 +1689,16 @@ const V_NOW = col(VWN + 3)
 const VC0 = VWN + 4
 const VCF = col(VC0)
 const VCL = col(VC0 + WEEKS - 1)
+// Row of each tab's summary label, so rows inserted or deleted above it don't lose the tab.
+const V_MARK = col(VC0 + WEEKS)
 const CO = `'${CONSO_TAB}'`
-const SUM_MARK = "Calcul : synthèse pour la vue d'ensemble"
 
 vue.getColumn("A").width = 22
 vue.getColumn("B").width = 16
 vue.getColumn("C").width = 12
 vue.getColumn("D").width = 46
 for (let c = VW0; c <= VWN; c++) vue.getColumn(c).width = 4.8
-for (let c = VWN + 1; c <= VC0 + WEEKS - 1; c++) vue.getColumn(c).hidden = true
+for (let c = VWN + 1; c <= VC0 + WEEKS; c++) vue.getColumn(c).hidden = true
 vue.getRow(1).height = 30
 vue.getCell("A1").value = "Vue d'ensemble des macroplans"
 vue.getCell("A1").font = { bold: true, size: SIZE.title }
@@ -1749,27 +1753,32 @@ vue.getCell(`A${V_SRC - 1}`).value = "Calcul : lecture des onglets des binômes,
 for (let t = 0; t < TAB_COUNT; t++) {
   const r = V_SRC + t
   const slot = TAB_FIRST + t
-  const at = (ref) => `INDIRECT("'"&$A${r}&"'!${ref}")`
-  const broken = `OR($A${r}="",${CO}!$E$${slot}<>"OK",IFERROR(${at(`A${SUM_ROW - 1}`)},"")<>"${SUM_MARK}")`
+  const mark = `$${V_MARK}${r}`
+  const at = (c, k) => `INDIRECT("'"&$A${r}&"'!${c}"&(${mark}+${k}))`
+  const broken = `OR($A${r}="",${CO}!$E$${slot}<>"OK",${mark}=0)`
   vue.getCell(`A${r}`).value = f(`IF(${CO}!$A$${slot}="","",${CO}!$A$${slot})`)
+  vue.getCell(`${V_MARK}${r}`).value = f(
+    `IF($A${r}="",0,IFERROR(MATCH("${SUM_MARK}",INDIRECT("'"&$A${r}&"'!A:A"),0),0))`,
+  )
   vue.getCell(`B${r}`).value = f(`IF($A${r}="","",${CO}!$B$${slot})`)
-  vue.getCell(`${V_RED}${r}`).value = f(`IF($A${r}="","",IF(${broken},999,N(${at(`C${SUM_ROW}`)})))`)
+  vue.getCell(`${V_RED}${r}`).value = f(`IF($A${r}="","",IF(${broken},999,N(${at("C", 1)})))`)
   vue.getCell(`${V_ORANGE}${r}`).value = f(
-    `IF(OR($A${r}="",$${V_RED}${r}=999),0,N(${at(`C${SUM_ROW + 1}`)}))`,
+    `IF(OR($A${r}="",$${V_RED}${r}=999),0,N(${at("C", 2)}))`,
   )
   vue.getCell(`C${r}`).value = f(
     `IFS($A${r}="","",\n${CO}!$E$${slot}<>"OK",${CO}!$E$${slot},\n$${V_RED}${r}=999,"⚠ onglet à régénérer",\n` +
       `TRUE,TEXTJOIN(", ",TRUE,IF($${V_RED}${r}>0,"🔴 "&$${V_RED}${r},""),IF($${V_ORANGE}${r}>0,"🟠 "&$${V_ORANGE}${r},""),IF($${V_RED}${r}+$${V_ORANGE}${r}=0,"🟢","")))`,
   )
-  vue.getCell(`D${r}`).value = f(`IF(OR($A${r}="",$${V_RED}${r}=999),"",${at(`C${SUM_ROW + 2}`)})`)
+  vue.getCell(`D${r}`).value = f(`IF(OR($A${r}="",$${V_RED}${r}=999),"",${at("C", 3)})`)
   // An invalid address on an empty or broken slot: IFERROR then leaves the weeks blank.
   const tab = `IF(OR($A${r}="",$${V_RED}${r}=999),"#","'"&$A${r}&"'")`
-  const row = (n) => `INDIRECT(${tab}&"!${GRID_FIRST}${n}:${GRID_LAST}${n}")`
+  const row = (k) =>
+    `INDIRECT(${tab}&"!${GRID_FIRST}"&(${mark}+${k})&":${GRID_LAST}"&(${mark}+${k}))`
   vue.getCell(`${VWF}${r}`).value = fArray(
-    `IFERROR(${row(SUM_ROW + 1)}&${row(SUM_ROW + 2)},"")`,
+    `IFERROR(${row(2)}&${row(3)},"")`,
     `${VWF}${r}:${VWL}${r}`,
   )
-  vue.getCell(`${VCF}${r}`).value = fArray(`IFERROR(${row(SUM_ROW)},0)`, `${VCF}${r}:${VCL}${r}`)
+  vue.getCell(`${VCF}${r}`).value = fArray(`IFERROR(${row(1)},0)`, `${VCF}${r}:${VCL}${r}`)
 }
 for (let r = V_SRC - 1; r <= V_SRC_LAST; r++) vue.getRow(r).hidden = true
 
@@ -1850,6 +1859,9 @@ const lines = [
   ["Remplir un macroplan (cellules bleutées)", HEADING],
   [
     "• Une ligne décrit une étape. Le Périmètre regroupe les étapes d'un même livrable (Cadrage, EPIC 1…). Ses étapes s'enchaînent et occupent des lignes qui se suivent.",
+  ],
+  [
+    "• Insérer une étape entre deux autres : clic droit sur le numéro de la ligne du dessous, « Insérer 1 ligne au-dessus ». Copier la ligne du dessus entière (clic sur son numéro, Ctrl+C), la coller sur la nouvelle ligne (Ctrl+V), puis remplacer les cellules bleutées. Pour retirer une étape, supprimer sa ligne.",
   ],
   [
     "• L'unité est la semaine. Quand Sem. est vide, la durée vient des j-h (arrondi supérieur du plus grand j-h ÷ 5, soit une personne à temps plein par expertise) ou, sans j-h, du type d'étape. Au démarrage, recopier la durée dans Sem. pour la figer. La 1re étape d'un périmètre porte sa date de Début (ou démarre avec une étape au-dessus). Les suivantes s'enchaînent après elle.",
