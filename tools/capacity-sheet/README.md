@@ -17,6 +17,14 @@ Upload the xlsx to Google Drive and convert it to a Google Sheet.
 
 `team-data/local.mjs` holds the real names and capacities. It is git-ignored because this repo is public. `team-data/example.mjs` has the same shape with fictional data.
 
+## Moving to a new version of the generator
+
+The teams type into the live Google Sheet, so read their entries back before rebuilding:
+
+1. Export the live sheet as xlsx (File › Download › Microsoft Excel).
+2. `node import-sheet.mjs export.xlsx > team-data/local.mjs`. It lists on stderr what it can't carry: milestones, renforts, pauses and a forced current week.
+3. `node build.mjs`, then upload the new xlsx and convert it to a Google Sheet.
+
 ## Checking a formula change
 
 Google Sheets computes the values, so compare its exports rather than the generated file:
