@@ -1696,7 +1696,7 @@ vue.getColumn("D").width = 46
 for (let c = VW0; c <= VWN; c++) vue.getColumn(c).width = 4.8
 for (let c = VWN + 1; c <= VC0 + WEEKS - 1; c++) vue.getColumn(c).hidden = true
 vue.getRow(1).height = 30
-vue.getCell("A1").value = "Vue d'ensemble : un macroplan par ligne, les problèmes en premier"
+vue.getCell("A1").value = "Vue d'ensemble des macroplans"
 vue.getCell("A1").font = { bold: true, size: SIZE.title }
 // Row 2: the key, as on the binôme tabs.
 const VUE_KEY = [
@@ -1739,7 +1739,7 @@ for (let c = VW0; c <= VWN; c++) {
   vue.getCell(`${L}3`).value = f(`IF(${L}$4=Semaine_courante,"▼",${month})`)
   vue.getCell(`${L}3`).font = { size: SIZE.small, bold: true }
 }
-;["Binôme", "Métier", "État", "Pourquoi (étape la plus grave)"].forEach((t, i) =>
+;["Binôme", "Métier", "État", "Étape la plus grave"].forEach((t, i) =>
   header(vue.getCell(4, i + 1), t, "left"),
 )
 vue.getRow(4).height = 30
@@ -1900,7 +1900,7 @@ const lines = [
     "• État compte ce qui pose problème aujourd'hui. En 🔴 : les étapes non livrées qui dépassent leur ◯, les risques sans mesure et les jalons manqués ou menacés. En 🟠 : les glissements à juger, les ajouts à valider et les risques avec mesure. Une étape déjà livrée en retard reste rouge dans les semaines mais ne compte plus.",
   ],
   [
-    "• Pourquoi nomme le périmètre et l'étape la plus grave. Dessous, il reprend le problème et la contre-mesure écrits par le binôme, ou à défaut le retard (ex. « dépasse ◯ de 2 sem. »). Sans étape en rouge, un jalon manqué passe avant les étapes en orange.",
+    "• « Étape la plus grave » nomme son périmètre et l'étape. Dessous, elle reprend le problème et la contre-mesure écrits par le binôme, ou à défaut le retard (ex. « dépasse ◯ de 2 sem. »). Sans étape en rouge, un jalon manqué passe avant les étapes en orange.",
   ],
   [""],
   [`Lire l'onglet ${CONSO_TAB}`, HEADING],
