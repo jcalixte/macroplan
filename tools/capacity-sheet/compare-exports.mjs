@@ -11,7 +11,7 @@ const SHARED_TABS = ["Lisez-moi", "Capacité", "Renforts"]
 const isHelper = (sheet, c, r) => {
   if (sheet === "Paramètres") return c >= colNum("E") && r >= 23
   if (sheet === "Consolidé") return (r === 4 && c <= 2) || (r >= 160 && c === colNum("D"))
-  return !SHARED_TABS.includes(sheet) && c >= colNum("AY")
+  return !SHARED_TABS.includes(sheet) && c >= colNum("AX")
 }
 
 async function values(file) {

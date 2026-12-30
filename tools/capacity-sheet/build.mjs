@@ -506,7 +506,7 @@ ruleRows(arb, ARB_FIRST, ARB_LAST, 1, 12)
 arb.views = [{ state: "frozen", ySplit: 5 }]
 
 // ---------------------------------------------------------------- Binôme tab
-// Inputs A:O (K, a sliver, holds the period and current week for formulas), reading P, grid Q:AT, texts AU:AX, helpers AY:BW (hidden).
+// Inputs A:O (K, a sliver, holds the period and current week for formulas), reading P, grid Q:AT, texts AU:AW, helpers AX:BV (hidden).
 // C:O form a column group: folded, the tab shows only périmètre, étape, reading and the weeks.
 const FIRST = 9
 const LAST = 48
@@ -546,7 +546,7 @@ const HELPERS = [
   ["reList", "Ré-estimations (liste)"],
   ["mPrev", "Symbole prévision"],
 ]
-const H0 = num("AY")
+const H0 = num("AX")
 const H = Object.fromEntries(HELPERS.map(([k], i) => [k, col(H0 + i)]))
 const HN = H0 + HELPERS.length - 1
 // Milestone rows reuse the first hidden columns.
@@ -588,10 +588,9 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   ws.properties.outlineLevelCol = 2
   for (let c = num("C"); c <= num("O"); c++) ws.getColumn(c).outlineLevel = 1
   for (let c = G0; c <= GN; c++) ws.getColumn(c).width = 4.8
-  ws.getColumn("AU").width = 36
+  ws.getColumn("AU").width = 44
   ws.getColumn("AV").width = 36
-  ws.getColumn("AW").width = 36
-  ws.getColumn("AX").width = 40
+  ws.getColumn("AW").width = 40
   for (let c = H0; c <= HN; c++) {
     ws.getColumn(c).width = 10
     ws.getColumn(c).hidden = true
@@ -831,13 +830,12 @@ function buildBinome(ws, { title, metier, lead, rows }) {
     N: "iOS j-h",
     O: "Andr. j-h",
     P: "Lecture",
-    AU: "Problème",
-    AV: "Contre-mesure",
-    AW: "Apprentissage",
-    AX: "Contrôles",
+    AU: "Problème → contre-mesure",
+    AV: "Apprentissage",
+    AW: "Contrôles",
     ...Object.fromEntries(HELPERS.map(([k, label]) => [H[k], label])),
   }
-  const textHeads = ["A", "B", "C", "F", "I", "J", "P", "AU", "AV", "AW", "AX"]
+  const textHeads = ["A", "B", "C", "F", "I", "J", "P", "AU", "AV", "AW"]
   for (const [c, t] of Object.entries(heads))
     header(ws.getCell(`${c}8`), t, textHeads.includes(c) ? "left" : "center")
   header(ws.getCell("K8"), "")
@@ -853,6 +851,9 @@ function buildBinome(ws, { title, metier, lead, rows }) {
   ws.getCell("H8").note = "N'importe quel jour de la semaine de livraison."
   ws.getCell("I8").note =
     "Un ajout forme son propre périmètre, ce qui lui donne sa propre estimation initiale."
+  ws.getCell("AU8").note =
+    "En risque : le problème, puis la contre-mesure après une flèche, « API pas prête → bouchon ». Sans contre-mesure, le statut est « Risque (sans mesure) »."
+  ws.getCell("AV8").note = "Une fois l'étape livrée : ce que l'équipe en retient."
   ws.getCell("L8").note =
     "Jours-hommes de l'étape par expertise, répartis à parts égales sur ses semaines actuelles."
 
@@ -944,15 +945,14 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       `IF(COUNTIF(${rng(H.cle)},${h("cle")})>1,"Étape en double dans le périmètre. ","")`,
       `IF(AND($A${r}<>$A${p},COUNTIF($A$8:$A${p},$A${r})>0),"Périmètre non contigu : regrouper ses étapes. ","")`,
       `IF(AND(LEFT($I${r},5)="Ajout",COUNTIF(${rng("A")},$A${r})>COUNTIFS(${rng("A")},$A${r},${rng("I")},"Ajout*")),"Un ajout doit être un périmètre à part. ","")`,
-      `IF(AND($H${r}="",$J${r}="Risque (avec mesure)",$AV${r}=""),"Contre-mesure requise. ","")`,
-      `IF(AND($H${r}="",$J${r}="Risque (sans mesure)",$AV${r}<>""),"Une contre-mesure fait passer en « avec mesure ». ","")`,
-      `IF(AND($H${r}="",OR($J${r}="",$J${r}="On track"),OR($AU${r}<>"",$AV${r}<>"")),"Problème et contre-mesure se remplissent seulement en risque. ","")`,
+      `IF(AND($H${r}="",LEFT($J${r},6)="Risque",$AU${r}=""),"En risque : décrire le problème et sa contre-mesure. ","")`,
+      `IF(AND($H${r}="",OR($J${r}="",$J${r}="On track"),$AU${r}<>""),"Problème → contre-mesure se remplit seulement en risque. ","")`,
       `IF(AND($D${r}="",MAX($L${r}:$O${r})>0,${h("rs")}>0,${h("rs")}<=Semaine_courante),"Démarrée : figer la durée dans Sem. (sinon modifier les j-h déplace l'estimation initiale). ","")`,
       `IF(AND($G${r}<>"",${h("durAct")}<=${h("dur")}),"Une ré-estimation allonge la durée. ","")`,
       `IF(AND($H${r}<>"",${h("dw")}<${h("rs")}),"Livrée avant son début : vérifier les dates. ","")`,
     ]
-    set("AX", `IF(${h("actif")}=0,"",TRIM(\n${checks.join("\n&")}))`)
-    ws.getCell(`AX${r}`).font = { size: SIZE.small, color: { argb: DANGER } }
+    set("AW", `IF(${h("actif")}=0,"",TRIM(\n${checks.join("\n&")}))`)
+    ws.getCell(`AW${r}`).font = { size: SIZE.small, color: { argb: DANGER } }
     ws.getCell(`P${r}`).font = { size: SIZE.small }
 
     for (let c = G0; c <= GN; c++) {
@@ -990,7 +990,6 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       "O",
       "AU",
       "AV",
-      "AW",
     ]
     for (const c of inputCols) {
       const cell = ws.getCell(`${c}${r}`)
@@ -999,7 +998,7 @@ function buildBinome(ws, { title, metier, lead, rows }) {
         size: c === "B" || c === "A" ? SIZE.body : SIZE.small,
       }
       cell.fill = solid(INPUT_FILL)
-      if (["AU", "AV", "AW", "B"].includes(c))
+      if (["AU", "AV", "B"].includes(c))
         cell.alignment = { wrapText: true, vertical: "middle" }
     }
     for (const c of ["E", "H"]) ws.getCell(`${c}${r}`).numFmt = "dd/mm/yy"
@@ -1073,15 +1072,14 @@ function buildBinome(ws, { title, metier, lead, rows }) {
       if (data.delivered) ws.getCell(`H${r}`).value = data.delivered
       ws.getCell(`I${r}`).value = data.scope ?? "Initial"
       if (data.status) ws.getCell(`J${r}`).value = data.status
-      if (data.problem) ws.getCell(`AU${r}`).value = data.problem
-      if (data.counter) ws.getCell(`AV${r}`).value = data.counter
-      if (data.learning) ws.getCell(`AW${r}`).value = data.learning
+      if (data.issue) ws.getCell(`AU${r}`).value = data.issue
+      if (data.learning) ws.getCell(`AV${r}`).value = data.learning
       if (data.note) ws.getCell(`B${r}`).note = data.note
       ;(data.load ?? []).forEach((v, k) => v && (ws.getCell(`${LOAD_IN[k]}${r}`).value = v))
     }
     ws.getRow(r).height = 24
   }
-  ruleRows(ws, FIRST, LAST, 1, num("AX"))
+  ruleRows(ws, FIRST, LAST, 1, num("AW"))
 
   // Grid formatting (first matching rule wins in Google Sheets)
   const g = `${GRID_FIRST}${FIRST}:${GRID_LAST}${LAST}`
@@ -1669,7 +1667,7 @@ const lines = [
     "• Une étape non livrée dont la fin est passée est reportée à la semaine courante. Son glissement apparaît (△ sur fond orange) et pousse les étapes suivantes du périmètre.",
   ],
   [
-    "• Statut : On track, Risque (avec mesure) ou Risque (sans mesure). En risque, on écrit le problème, plus la contre-mesure quand le statut est « avec mesure ». Une fois l'étape livrée, on écrit l'apprentissage.",
+    "• Statut : On track, Risque (avec mesure) ou Risque (sans mesure). En risque, on écrit le problème, suivi de « → contre-mesure » quand le statut est « avec mesure ». Une fois l'étape livrée, on écrit l'apprentissage.",
   ],
   [
     "• Scope : un ajout forme son propre périmètre. « À valider » s'affiche en orange, le temps que quelqu'un décide. « Refusé » est barré et sort du calcul.",

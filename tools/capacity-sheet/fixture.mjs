@@ -53,8 +53,7 @@ const RETAIL_ROWS = [
     step: "G2",
     type: "Specs & tickets",
     status: "Risque (sans mesure)",
-    problem: "API pas prête",
-    counter: "Bouchon",
+    issue: "API pas prête → Bouchon",
   },
   {
     per: "Glisse",
@@ -64,7 +63,7 @@ const RETAIL_ROWS = [
     weeks: 2,
     reest: "3;5",
     status: "On track",
-    problem: "Rien",
+    issue: "Rien",
   },
   { per: "Glisse", step: "G4", type: "Tests", start: d(2027, 3, 15), with: "G1" },
   { per: "Glisse", step: "G5", type: "Tests", with: "Inexistante" },
@@ -122,8 +121,7 @@ const RETAIL_ROWS = [
     start: d(2027, 1, 11),
     weeks: 4,
     status: "Risque (avec mesure)",
-    problem: "Charge",
-    counter: "Renfort",
+    issue: "Charge → Renfort",
     load: [0, 0, 0, 12],
   },
   { per: "Orphelin", step: "O1", type: "Maquettes" },
@@ -208,9 +206,8 @@ export default function applyFixture({
   buildBinome(tab, { title: "Test", metier: m(7), lead: "", rows: RETAIL_ROWS })
   RETAIL_ROWS.forEach((row, i) => {
     const r = 9 + i
-    if (row.problem) tab.getCell(`AU${r}`).value = row.problem
-    if (row.counter) tab.getCell(`AV${r}`).value = row.counter
-    if (row.learning) tab.getCell(`AW${r}`).value = row.learning
+    if (row.issue) tab.getCell(`AU${r}`).value = row.issue
+    if (row.learning) tab.getCell(`AV${r}`).value = row.learning
   })
   RETAIL_MILESTONES.forEach((m, i) =>
     m.forEach((v, j) => v !== null && v !== "" && (tab.getCell(53 + i, j + 1).value = v)),
