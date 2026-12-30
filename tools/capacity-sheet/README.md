@@ -1,6 +1,6 @@
 # Capacity sheet
 
-Builds the Google Sheet that tech teams use to plan their own work: capacity per métier, one macroplan per binôme following this repo's rules, a Renforts tab, and a consolidated view that flags capacity and load breaks.
+Builds the Google Sheet that tech teams use to plan their own work: capacity per métier, one macroplan per binôme following this repo's rules, a Renforts tab, and a « Charge ∕ Capacité » tab that flags capacity and load breaks.
 
 The « Vue d’ensemble » tab, opened first, puts every binôme macroplan on one line each, sorted with the late and at-risk ones first. It reads hidden summary rows (69 to 72) that each binôme tab computes.
 
@@ -25,4 +25,4 @@ Google Sheets computes the values, so compare its exports rather than the genera
 2. Upload both as Google Sheets, then export each one back as xlsx.
 3. Run `node compare-exports.mjs before.export.xlsx after.export.xlsx`. It lists the cells whose values changed and any formula errors.
 
-`node read-cells.mjs export.xlsx "Consolidé" A1 H10:AK21` prints the values Google computed for some cells.
+`node read-cells.mjs export.xlsx "Charge ∕ Capacité" A1 H10:AK21` prints the values Google computed for some cells.

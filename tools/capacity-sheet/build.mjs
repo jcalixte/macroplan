@@ -49,6 +49,8 @@ const AXIS_START = DATA.axisStart
 const PERIOD_START = DATA.periodStart
 const PERIOD_END = DATA.periodEnd
 
+// The tab name uses the division slash ∕ (U+2215): xlsx forbids « / » in tab names.
+const CONSO_TAB = "Charge ∕ Capacité"
 const P = "'Paramètres'"
 const C = "'Capacité'"
 const AR = "'Renforts'"
@@ -179,7 +181,7 @@ const vue = wb.addWorksheet("Vue d’ensemble", { properties: { tabColor: { argb
 const params = wb.addWorksheet("Paramètres")
 const capa = wb.addWorksheet("Capacité")
 // Tab colours only group the tabs (shared tabs in navy, binômes in blue): red and orange stay for states.
-const conso = wb.addWorksheet("Consolidé", { properties: { tabColor: { argb: NAVY } } })
+const conso = wb.addWorksheet(CONSO_TAB, { properties: { tabColor: { argb: NAVY } } })
 const arb = wb.addWorksheet("Renforts", { properties: { tabColor: { argb: NAVY } } })
 for (const [name, ref] of Object.entries(NAMES)) wb.definedNames.add(ref, name)
 
@@ -194,7 +196,7 @@ const paramRows = [
   [
     "Début de l'axe des semaines (lundi)",
     AXIS_START,
-    "Première colonne de chaque macroplan et du consolidé.",
+    `Première colonne de chaque macroplan et de l'onglet ${CONSO_TAB}.`,
   ],
   [
     "Forcer la semaine courante (sinon aujourd'hui)",
@@ -303,7 +305,7 @@ if (HOLIDAYS.length > FER_LAST - FER_FIRST + 1)
 header(params.getCell(`A${FER_FIRST - 1}`), "Jour férié (France)", "left")
 header(params.getCell(`B${FER_FIRST - 1}`), "Date")
 params.getCell(`D${FER_FIRST - 1}`).value =
-  "Affiché au-dessus de sa semaine dans les macroplans. Dans le consolidé, la capacité d'une semaine suit ses jours ouvrés."
+  `Affiché au-dessus de sa semaine dans les macroplans. Dans l'onglet ${CONSO_TAB}, la capacité d'une semaine suit ses jours ouvrés.`
 params.getCell(`D${FER_FIRST - 1}`).font = { color: { argb: GREY_TXT }, size: SIZE.small }
 for (let r = FER_FIRST; r <= FER_LAST; r++) {
   for (const c of ["A", "B"]) {
@@ -398,7 +400,7 @@ arb.getCell("A1").font = { bold: true, size: SIZE.title }
 arb.getCell("A2").value =
   "Une équipe peut venir en renfort d'une autre, à condition d'en discuter et de l'écrire ici. Un renfort « Accepté » déplace ses jours de l'équipe qui aide vers l'équipe aidée, sur ses semaines."
 arb.getCell("A3").value =
-  "Tant qu'il n'est pas accepté, le dépassement reste orange (renfort à discuter) dans le Consolidé et sur le macroplan du binôme."
+  `Tant qu'il n'est pas accepté, le dépassement reste orange (renfort à discuter) dans l'onglet ${CONSO_TAB} et sur le macroplan du binôme.`
 for (const a of ["A2", "A3"])
   arb.getCell(a).font = { size: SIZE.small, color: { argb: GREY_TXT } }
 const arbHeads = [
@@ -1330,7 +1332,7 @@ conso.getColumn("B").width = 26
 for (const c of ["C", "D", "E", "F", "G"]) conso.getColumn(c).width = 10
 for (let c = W0; c <= WN; c++) conso.getColumn(c).width = 5.2
 conso.getRow(1).height = 30
-conso.getCell("A1").value = "Macroplan consolidé : charge et capacité de la tech"
+conso.getCell("A1").value = "Charge et capacité de la tech"
 conso.getCell("A1").font = { bold: true, size: SIZE.title }
 // Row 2: the key, each entry on the fill it explains.
 const CONSO_KEY = [
@@ -1685,7 +1687,7 @@ const V_NOW = col(VWN + 3)
 const VC0 = VWN + 4
 const VCF = col(VC0)
 const VCL = col(VC0 + WEEKS - 1)
-const CO = "'Consolidé'"
+const CO = `'${CONSO_TAB}'`
 const SUM_MARK = "Calcul : synthèse pour la vue d'ensemble"
 
 vue.getColumn("A").width = 22
@@ -1814,7 +1816,7 @@ const HEADING = { bold: true, size: SIZE.heading }
 const lines = [
   [`Macroplans de la tech ${DATA.org}`, { bold: true, size: 22 }],
   [
-    "Chaque binôme tient son macroplan dans son onglet. L'onglet Consolidé compare la charge de tous les binômes à la capacité de la tech.",
+    `Chaque binôme tient son macroplan dans son onglet. L'onglet ${CONSO_TAB} compare la charge de tous les binômes à la capacité de la tech.`,
     { size: SIZE.lead, color: { argb: GREY_TXT } },
   ],
   [""],
@@ -1828,7 +1830,7 @@ const lines = [
   [
     "• Vue d'ensemble : un macroplan par ligne, un par binôme, avec les binômes en difficulté en premier.",
   ],
-  ["• Consolidé : la demande de tous les binômes, semaine par semaine, comparée à la capacité."],
+  [`• ${CONSO_TAB} : la demande de tous les binômes, semaine par semaine, comparée à la capacité.`],
   [
     "• Paramètres : début de l'axe, semaine courante, types d'étape et leur durée par défaut, pauses, jours fériés.",
   ],
@@ -1843,7 +1845,7 @@ const lines = [
     "2. Dans la copie : saisir le nom en B1 et choisir le métier en D1 (liste de l'onglet Capacité).",
   ],
   [
-    "3. Dans « Consolidé », section 4, écrire le nom exact de l'onglet dans la liste « Onglet du binôme » (colonne A). L'état doit afficher OK.",
+    `3. Dans « ${CONSO_TAB} », section 4, écrire le nom exact de l'onglet dans la liste « Onglet du binôme » (colonne A). L'état doit afficher OK.`,
   ],
   [""],
   ["Remplir un macroplan (cellules bleutées)", HEADING],
@@ -1902,7 +1904,7 @@ const lines = [
     "• Pourquoi donne l'étape la plus grave, avec son problème et sa contre-mesure quand le binôme les a écrits. La ligne se lit dans l'onglet du binôme, rien ne se saisit ici.",
   ],
   [""],
-  ["Lire le consolidé", HEADING],
+  [`Lire l'onglet ${CONSO_TAB}`, HEADING],
   [
     "• Section 1 (toute la tech) : comme on peut changer qui travaille sur quoi, une rupture de capacité se juge sur l'ensemble de la tech. 🔴 Rupture de capacité : la demande dépasse la capacité de toute la tech (ex. deux équipes ont besoin d'iOS la même semaine). Il faut alors décaler ou renoncer. 🟠 Rupture de charge : la demande est sous le seuil, signe que rien n'est prêt à développer.",
   ],

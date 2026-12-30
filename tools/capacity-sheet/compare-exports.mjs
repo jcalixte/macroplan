@@ -10,7 +10,7 @@ const colNum = (s) => s.split("").reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 
 const SHARED_TABS = ["Lisez-moi", "Capacité", "Renforts"]
 const isHelper = (sheet, c, r) => {
   if (sheet === "Paramètres") return c >= colNum("E") && r >= 23
-  if (sheet === "Consolidé") return (r === 4 && c <= 2) || (r >= 160 && c === colNum("D"))
+  if (sheet === "Consolidé" || sheet === "Charge ∕ Capacité") return (r === 4 && c <= 2) || (r >= 160 && c === colNum("D"))
   return !SHARED_TABS.includes(sheet) && c >= colNum("AX")
 }
 
